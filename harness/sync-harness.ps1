@@ -70,6 +70,14 @@ else {
     $out = & node $test 2>&1
     if ($LASTEXITCODE -ne 0) { "WARN guard-hook self-check failed:"; $out; $warn++ } else { "$out" }
 }
+# Codex silently skips hooks it has not trusted; ask Codex itself (hooks/list) instead of recomputing its hash.
+$trust = Join-Path $HomeDir '.claude\check-codex-hooks.js'
+if ((Test-Path (Join-Path $HomeDir '.codex\hooks.json')) -and (Get-Command codex -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path $trust)) { "WARN missing $trust"; $warn++ }
+    else {
+        foreach ($line in @(& node $trust $HomeDir 2>&1)) { "$line"; if ("$line" -like 'WARN*') { $warn++ } }
+    }
+}
 if ($warn -eq 0) { "hooks OK" } else { "$warn warning(s)" }
 "Note: Codex re-approval is needed after any hook command change (run interactive codex)."
 $global:LASTEXITCODE = 0

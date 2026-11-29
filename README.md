@@ -119,9 +119,9 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 
 비밀 파일 예외: `.env.example`, `.env.sample`, `.env.template`, `*.pub`는 막지 않습니다. 파일 읽기 도구와 `cat`, `type`, `Get-Content`, `more`, `less`, `head`, `tail` 명령을 검사합니다.
 
-막거나 확인을 요청한 호출은 `사용자 폴더\.claude\guard-log.jsonl`에 한 줄씩 남습니다(시간, 프로그램, 도구, 규칙, 결정, 대상 경로나 명령 앞 200자). 파일 내용은 기록하지 않습니다. 너무 자주 막힌다 싶으면 이 파일을 보면 됩니다.
+막거나 확인을 요청한 호출은 `사용자 폴더\.claude\guard-log.jsonl`에 한 줄씩 남습니다(시간, 프로그램, 도구, 규칙, 결정, 대상 경로나 명령 앞 200자). 파일 내용은 기록하지 않습니다. 너무 자주 막힌다 싶으면 이 파일을 보면 됩니다. 1MB를 넘으면 `guard-log.1.jsonl`로 옮기고 새로 시작합니다(이전 것 하나만 보관).
 
-막힌 이유는 AI에게 그대로 전달되므로, AI가 안전한 방법(편집 도구 등)으로 다시 시도합니다. Codex는 훅이 바뀌면 `codex`를 한 번 실행해 다시 승인해야 합니다.
+막힌 이유는 AI에게 그대로 전달되므로, AI가 안전한 방법(편집 도구 등)으로 다시 시도합니다. Codex는 훅이 바뀌면 `codex`를 한 번 실행해 다시 승인해야 합니다. 승인하지 않으면 Codex가 훅을 조용히 건너뛰므로, 점검(`점검하기.bat`)이 `WARN codex hook not trusted`로 알려줍니다.
 
 `-AgyDefaults`가 넣는 값 (`~/.gemini/antigravity-cli/settings.json`). 이미 값이 있으면 덮어쓰지 않습니다.
 
@@ -147,6 +147,7 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 | `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 매 턴 다시 알려주는 핵심 규칙 9줄 (dev와 unity는 같은 파일) |
 | `harness/guard-hook.js` | `~/.claude/` | 안전 훅. 위험한 명령을 실행 전에 막음 |
 | `harness/guard-hook.test.js` | `~/.claude/` | 안전 훅 자체 점검 (`node guard-hook.test.js`) |
+| `harness/check-codex-hooks.js` | `~/.claude/` | Codex가 우리 훅을 승인(신뢰)했는지 Codex에 물어 확인. 승인 전이면 점검 때 `WARN` |
 | `harness/harness-reminder.js` | `~/.claude/` | 위 규칙을 각 프로그램 형식으로 넣어주는 스크립트 |
 | `harness/sync-harness.ps1` | `~/.claude/` | `CLAUDE.base.md` + `CLAUDE.local.md`로 `CLAUDE.md`를 만들어 Codex, agy로 복사하고, 훅이 빠졌는지 점검 |
 | `tools/merge-config.js` | (설치 안 함) | 설정 파일에 항목을 **추가만** 하는 도구. 기존 설정은 지우지 않음 |

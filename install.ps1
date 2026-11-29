@@ -103,7 +103,7 @@ Step '1/5 기존 파일 백업'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $backup = Join-Path $HomeDir ".claude\backups\harness-install-$stamp"
 $targets = @('.claude\CLAUDE.md', '.claude\CLAUDE.base.md', '.claude\harness-reminder.md', '.claude\harness-reminder.js', '.claude\sync-harness.ps1',
-    '.claude\guard-hook.js', '.claude\guard-hook.test.js',
+    '.claude\guard-hook.js', '.claude\guard-hook.test.js', '.claude\check-codex-hooks.js',
     '.claude\settings.json', '.codex\hooks.json', '.codex\AGENTS.md',
     '.gemini\GEMINI.md', '.gemini\config\hooks.json', '.gemini\antigravity-cli\settings.json')
 $n = 0
@@ -154,7 +154,7 @@ if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($
     Copy-Item $reminderSrc (Join-Path $p.claudeDir 'harness-reminder.md') -Force
 }
 "  CLAUDE.base.md, harness-reminder.md ($Rules $HarnessVersion)"
-foreach ($f in 'harness-reminder.js', 'sync-harness.ps1', 'guard-hook.js', 'guard-hook.test.js') {
+foreach ($f in 'harness-reminder.js', 'sync-harness.ps1', 'guard-hook.js', 'guard-hook.test.js', 'check-codex-hooks.js') {
     if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir $f), 'copy')) {
         Copy-Item (Join-Path $h $f) (Join-Path $p.claudeDir $f) -Force
     }

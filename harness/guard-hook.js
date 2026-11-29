@@ -88,6 +88,8 @@ function logEntry(input, host, d, now = new Date()) {
   return { time: now.toISOString(), cli: host, tool: String(tool || ''), rule: d[2], decision: d[0], target: target.slice(0, 200) };
 }
 
+const LOG_MAX = 1024 * 1024;
+
 if (require.main === module) {
   const host = process.argv[2] || 'claude';
   // agy treats a reply without "decision" as deny, so allow must be explicit there.
@@ -107,7 +109,10 @@ if (require.main === module) {
     const d = input ? decide(input, host) : null;
     if (d) {
       try {
-        fs.appendFileSync(require('path').join(__dirname, 'guard-log.jsonl'), JSON.stringify(logEntry(input, host, d)) + '\n', 'utf8');
+        const log = require('path').join(__dirname, 'guard-log.jsonl');
+        // Size cap: past 1 MB the log becomes guard-log.1.jsonl (replacing the older one), so at most ~2 MB is kept.
+        if (fs.existsSync(log) && fs.statSync(log).size > LOG_MAX) fs.renameSync(log, log.replace(/\.jsonl$/, '.1.jsonl'));
+        fs.appendFileSync(log, JSON.stringify(logEntry(input, host, d)) + '\n', 'utf8');
       } catch (e) { process.stderr.write(`guard-hook: log failed: ${e.message}\n`); } // never let logging change the decision
     }
     if (d && host === 'agy') out = { decision: d[0], reason: d[1] };

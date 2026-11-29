@@ -114,8 +114,14 @@ const blocked = { tool_name: 'Edit', tool_input: { file_path: 'Main.unity' } };
 assert.strictEqual(run(blocked).hookSpecificOutput.permissionDecision, 'deny');
 run({ tool_name: 'Edit', tool_input: { file_path: 'A.cs' } });
 assert.strictEqual(fs.readFileSync(path.join(tmp, 'guard-log.jsonl'), 'utf8').trim().split('\n').length, 1, 'only blocked calls logged');
+// Size cap: a log past 1 MB moves to guard-log.1.jsonl (replacing the older one) and a fresh log starts.
+fs.writeFileSync(path.join(tmp, 'guard-log.1.jsonl'), 'OLDEST\n');
+fs.writeFileSync(path.join(tmp, 'guard-log.jsonl'), 'x'.repeat(1024 * 1024 + 1));
+assert.strictEqual(run(blocked).hookSpecificOutput.permissionDecision, 'deny');
+assert.strictEqual(fs.statSync(path.join(tmp, 'guard-log.1.jsonl')).size, 1024 * 1024 + 1, 'full log rotated to .1');
+assert.strictEqual(fs.readFileSync(path.join(tmp, 'guard-log.jsonl'), 'utf8').trim().split('\n').length, 1, 'fresh log has one line');
 fs.rmSync(path.join(tmp, 'guard-log.jsonl')); fs.mkdirSync(path.join(tmp, 'guard-log.jsonl')); // append now fails
 assert.strictEqual(run(blocked).hookSpecificOutput.permissionDecision, 'deny', 'log failure keeps the decision');
 fs.rmSync(tmp, { recursive: true, force: true });
-const logChecks = 8;
+const logChecks = 11;
 console.log(`guard-hook: ${cases.length + hostCases.length + logChecks} cases OK`);
