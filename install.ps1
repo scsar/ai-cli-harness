@@ -8,13 +8,15 @@
   .\install.ps1 -Yes           # same, without the Y/N question
   .\install.ps1 -AgyDefaults   # agy asks less: sandboxed commands, auto-approved workspace edits
   .\install.ps1 -Rules dev     # rules for developers (basic = non-developers, unity = developers + Unity)
+  .\install.ps1 -NoPlugins     # skip caveman + ponytail (no downloads from GitHub)
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [ValidateSet('basic', 'dev', 'unity')][string]$Rules = 'basic',
     [string]$HomeDir = $HOME,
     [switch]$Yes,
-    [switch]$AgyDefaults
+    [switch]$AgyDefaults,
+    [switch]$NoPlugins
 )
 $ErrorActionPreference = 'Stop'
 $HarnessVersion = 'v1.0'  # written into the CLAUDE.md stamp; bump on each release
@@ -22,6 +24,11 @@ $pkg = $PSScriptRoot
 $dry = [bool]$WhatIfPreference
 $realHome = ((Resolve-Path $HomeDir).Path -eq (Resolve-Path $HOME).Path)
 $merge = Join-Path $pkg 'tools\merge-config.js'
+# Plugins are pinned to reviewed release tags; bump a tag only after reading that release.
+$plugins = [ordered]@{
+    caveman  = @{ repo = 'JuliusBrussee/caveman'; tag = 'v5.0.0' }
+    ponytail = @{ repo = 'DietrichGebert/ponytail'; tag = 'v5.3.3' }
+}
 
 function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
 function Stop-Install($msg) { Write-Host "`n[중단] $msg" -ForegroundColor Yellow; exit 1 }
@@ -82,9 +89,14 @@ Write-Host @'
   - AI 작업 규칙 파일(CLAUDE.md)을 새로 넣습니다. 기존 파일은 백업한 뒤 교체합니다.
   - 매번 대화할 때 핵심 규칙을 다시 알려주는 장치(알림 훅)를 등록합니다.
   - 한글 파일을 깨뜨리는 명령, 위험한 git 명령을 실행 전에 막는 장치(안전 훅)를 등록합니다.
-  - caveman(짧은 답변), ponytail(코드는 필요한 만큼만) 플러그인을 인터넷(GitHub)에서 받아 설치합니다.
-  - 바꾸기 전 원본은 모두 사용자 폴더\.claude\backups 에 보관합니다.
 '@
+if ($NoPlugins) { Write-Host '  - 플러그인은 설치하지 않습니다 (-NoPlugins).' }
+else {
+    Write-Host '  - caveman(짧은 답변), ponytail(코드는 필요한 만큼만) 플러그인을 인터넷(GitHub)에서 받아 설치합니다. 버전은 고정되어 있습니다.'
+    foreach ($k in $plugins.Keys) { Write-Host "      $k $($plugins[$k].tag)  https://github.com/$($plugins[$k].repo)" }
+    Write-Host '    받지 않으려면 -NoPlugins 옵션으로 실행하세요.'
+}
+Write-Host '  - 바꾸기 전 원본은 모두 사용자 폴더\.claude\backups 에 보관합니다.'
 if (-not $Yes -and -not $dry) {
     $answer = Read-Host '설치할까요? (Y/N)'
     if ($answer -notmatch '^[yY]') { Stop-Install '설치를 취소했습니다. 아무것도 바뀌지 않았습니다.' }
@@ -180,23 +192,35 @@ if ($AgyDefaults) {
 
 # 4. Plugins (use the CLIs, so only against the real home)
 Step '4/5 플러그인 설치: caveman, ponytail'
-if (-not $realHome) { Write-Warning '건너뜀: 플러그인은 실제 사용자 폴더에만 설치됩니다.' }
+if ($NoPlugins) { '  건너뜀: -NoPlugins' }
+elseif (-not $realHome) { Write-Warning '건너뜀: 플러그인은 실제 사용자 폴더에만 설치됩니다.' }
 elseif ($PSCmdlet.ShouldProcess('caveman, ponytail', 'install plugins')) {
-    $repos = @{ caveman = 'JuliusBrussee/caveman'; ponytail = 'DietrichGebert/ponytail' }
+    # A marketplace already added from an unpinned source cannot be re-added pinned (both CLIs refuse); keep it and say so.
+    $unpinned = @()
     # The Claude desktop app alone has no `claude` command; plugins installed by the CLI also reach the app's Code tab
     if (Install-WithWinget claude 'Anthropic.ClaudeCode' 'Claude Code(플러그인 설치용)') {
-        foreach ($name in $repos.Keys) {
-            claude plugin marketplace add $repos[$name]; claude plugin install "$name@$name"
+        try { $known = @((claude plugin marketplace list --json) -join "`n" | ConvertFrom-Json) } catch { $known = @() }
+        foreach ($name in $plugins.Keys) {
+            $pl = $plugins[$name]; $cur = $known | Where-Object { $_.name -eq $name }
+            if (-not $cur) { claude plugin marketplace add "$($pl.repo)#$($pl.tag)" }
+            elseif ($cur.ref -ne $pl.tag) { $unpinned += "Claude $name" }
+            claude plugin install "$name@$name"
         }
     } else { Write-Warning '건너뜀: claude 명령이 없어 Claude 플러그인을 설치하지 못했습니다. 규칙은 설치됩니다. 나중에 Claude Code를 설치하고 설치하기.bat를 다시 실행하세요.' }
     if ($has.codex -and -not (Get-Command codex -ErrorAction SilentlyContinue)) {
         Write-Warning '건너뜀: codex 명령이 없어 Codex 플러그인을 설치하지 못했습니다. 규칙은 설치됩니다.'
     } elseif ($has.codex) {
-        codex plugin marketplace add $repos.ponytail; codex plugin add 'ponytail@ponytail'
+        $pl = $plugins.ponytail
+        $toml = Join-Path $HomeDir '.codex\config.toml'
+        $cfg = if (Test-Path $toml) { [IO.File]::ReadAllText($toml) } else { '' }
+        if ($cfg -notmatch '(?m)^\[marketplaces\.ponytail\]') { codex plugin marketplace add $pl.repo --ref $pl.tag }
+        elseif ($cfg -notmatch "(?m)^\[marketplaces\.ponytail\][^\[]*^ref = `"$([regex]::Escape($pl.tag))`"") { $unpinned += 'Codex ponytail' }
+        codex plugin add 'ponytail@ponytail'
         # caveman has no Codex marketplace; its own installer adds the Codex skills + SessionStart hook
-        npx -y "github:$($repos.caveman)" -- --only codex
+        npx -y "github:$($plugins.caveman.repo)#$($plugins.caveman.tag)" -- --only codex
     }
     if ($has.agy) { & $(if (Get-Command agy -ErrorAction SilentlyContinue) { 'agy' } else { $agyExe }) plugin import claude }
+    if ($unpinned) { Write-Host "  참고: 이미 설치된 플러그인($($unpinned -join ', '))은 버전 고정 없이 그대로 둡니다. 고정하는 방법은 README의 '플러그인 버전 고정'을 보세요." -ForegroundColor Yellow }
 }
 
 # 5. Sync harness copies

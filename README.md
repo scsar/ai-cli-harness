@@ -36,7 +36,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 
 Codex, agy는 있으면 함께 설정하고, 없으면 건너뜁니다.
 
-> 회사 PC라면 먼저 확인하세요: 외부 플러그인(caveman, ponytail)을 GitHub에서 받아 설치해도 되는지 회사 정책을 확인합니다.
+> 회사 PC라면 먼저 확인하세요: 외부 플러그인(caveman, ponytail)을 GitHub에서 받아 설치해도 되는지 회사 정책을 확인합니다. 받지 않으려면 `-NoPlugins` 옵션으로 설치합니다(아래 "고급: 명령줄 옵션").
 
 ## 규칙 종류 고르기
 
@@ -91,6 +91,12 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예: "작업 규칙
 
 ## 참고
 
+- **플러그인 버전 고정:** caveman, ponytail은 검토한 버전(태그)으로 고정해 설치합니다. 버전은 설치 전 안내 화면에 나옵니다. 플러그인 저장소에 새 코드가 올라와도 자동으로 따라가지 않습니다.
+  - 이 하네스 이전 버전으로 이미 설치했다면, 기존 플러그인은 고정 없이 그대로 두고 설치 중에 `참고:` 줄로 알려줍니다. 고정하려면 아래를 실행한 뒤 설치를 다시 실행합니다(플러그인 설정값은 다시 정해야 할 수 있습니다).
+    ```powershell
+    claude plugin marketplace remove caveman; claude plugin marketplace remove ponytail   # Claude
+    codex plugin marketplace remove ponytail                                              # Codex
+    ```
 - ponytail은 매 턴 사용량을 내 PC의 파일(`~/.config/ponytail/band/`)에 기록합니다. 원치 않으면 Claude Code에서 `/plugin configure ponytail@ponytail` → `ledger`를 끕니다.
 - agy는 실행한 폴더 밖의 파일을 읽을 때 따로 묻습니다. 작업할 폴더 안에서 실행하세요.
 - Orca 같은 도구가 설정 파일을 다시 쓰면 알림 훅이 빠질 수 있습니다. `설치하기.bat`를 다시 실행하면 빠진 것만 다시 넣습니다.
@@ -104,6 +110,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # 바뀔 �
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # Y/N 질문 없이 설치
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy가 덜 묻도록 기본값 설정
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # 규칙 종류: basic(기본) | dev | unity
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail을 받지 않고 규칙과 훅만 설치
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리기: 바뀔 내용만 보기 (-Yes: 질문 없이 가장 최근 백업으로)
 ```
 
