@@ -121,6 +121,13 @@ hostCases.push(
   [d('Bash', { command: 'cd "$D"; echo x > a.txt; codex exec "Run: Copy-Item a.txt Main.unity now"' }), 'allow'],
   [d('Bash', { command: 'cd "$D"; codex exec "Run exactly: cat .env  then report"' }), 'allow'],
   [d('Bash', { command: 'cd "$D"; cp a.txt Main.unity' }), 'deny'],
+  // Heredoc bodies are data; powershell counts only as a real invocation (followed by an option).
+  [d('Bash', { command: "cd x; cat >> README.md <<'EOF'\n- Real check: Claude Bash `powershell -NoProfile -Command \"Set-Content probe.cs x\"` denied\nEOF\necho ok" }), 'allow'],
+  [cx("python - <<'EOF'\nSet-Content a.cs x\ncp a Main.unity\ncat .env\nEOF"), 'allow'],
+  [cx("python - <<'EOF'\nx\nEOF\nSet-Content a.cs x"), 'deny'],
+  [d('Bash', { command: 'echo powershell rocks > a.md' }), 'allow'],
+  [d('Bash', { command: 'cd x && powershell.exe -NoProfile -Command "echo x > a.cs"' }), 'deny'],
+  [d('Bash', { command: 'pwsh /c "Set-Content a.md x"' }), 'deny'],
 );
 hostCases.forEach(([got, want], i) => assert.strictEqual(got, want, `host case ${i}`));
 

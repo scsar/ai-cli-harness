@@ -52,15 +52,19 @@ const writesUnity = (cmd) => {
   return UNITY_REDIRECT.test(c) || [...c.matchAll(WRITER)].some((m) => m[1].split(/\s+/).some((a) => UNITY_EXT.test(a.replace(/['"]/g, ''))));
 };
 // PowerShell started from another shell (Bash -> powershell -Command ...) gets the PowerShell write rules too.
+// Only a real invocation counts: powershell/pwsh followed by an option, not the word in some text.
 // shortcut: then a plain Bash `>` in the same command line is also denied; rare, accept until it shows up in guard-log.
-const NESTED_PS = /\b(powershell|pwsh)(\.exe)?\b/i;
+const NESTED_PS = /(?:^|[\s;&|(])(?:powershell|pwsh)(?:\.exe)?\s+[-/]/i;
+// Heredoc bodies (<<'EOF' ... EOF) are data written somewhere, not commands: drop them before scanning.
+// shortcut: a heredoc piped into a shell (powershell -Command - <<EOF) is then not checked; rare.
+const dropHeredocs = (cmd) => cmd.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, '<<heredoc');
 
 // Map each host's PreToolUse input to { ps, sh, cmd, writePaths, readPaths }.
 // Codex runs PowerShell through a tool named "Bash"; agy's run_command shell is unknown: check both rule sets.
 function normalize(input, host) {
   if (host === 'agy') {
     const tc = input.toolCall || {}, a = tc.args || {}, name = tc.name || '';
-    if (name === 'run_command') return { ps: true, sh: true, cmd: String(a.CommandLine || '') };
+    if (name === 'run_command') return { ps: true, sh: true, cmd: dropHeredocs(String(a.CommandLine || '')) };
     const p = String(a.Path || a.TargetFile || a.AbsolutePath || '');
     if (/^read_|^view_/.test(name)) return { readPaths: [p] };
     if (/^list_|^grep|^find/.test(name)) return {};
@@ -69,8 +73,10 @@ function normalize(input, host) {
   const tool = input.tool_name || '', ti = input.tool_input || {};
   // Codex edits files with apply_patch (as its own tool or a shell heredoc); its PreToolUse hook sees the patch text.
   const writePaths = host === 'codex' ? patchPaths(ti) : [];
-  if (tool === 'Bash' || tool === 'PowerShell')
-    return { ps: tool === 'PowerShell' || host === 'codex' || NESTED_PS.test(String(ti.command || '')), sh: tool === 'Bash', cmd: String(ti.command || ''), writePaths };
+  if (tool === 'Bash' || tool === 'PowerShell') {
+    const cmd = dropHeredocs(String(ti.command || ''));
+    return { ps: tool === 'PowerShell' || host === 'codex' || NESTED_PS.test(cmd), sh: tool === 'Bash', cmd, writePaths };
+  }
   if (['Edit', 'Write', 'MultiEdit'].includes(tool)) writePaths.push(String(ti.file_path || ''));
   if (tool === 'Read') return { writePaths, readPaths: [String(ti.file_path || '')] };
   return { writePaths };
