@@ -8,10 +8,16 @@ const PS_CMDLET = new RegExp(`\\b(Set-Content|Add-Content|Out-File)\\b[^|;]*?\\.
 const PS_REDIRECT = new RegExp(`(^|[^0-9&])>>?\\s*['"]?[^\\s'"|;]+\\.(${CODE_EXT})\\b`, 'i');
 // Drop quoted strings (e.g. a search pattern "> a.txt") unless they are the redirect target itself.
 const stripQuoted = (cmd) => cmd.replace(/(>>?\s*)?(["'])(?:(?!\2).)*\2/g, (m, redir) => (redir ? m : '""'));
-const PS_WRITE = { test: (cmd) => PS_CMDLET.test(cmd) || PS_REDIRECT.test(stripQuoted(cmd)) };
+// Nested PowerShell (powershell -Command "echo x > a.cs"): the script sits inside quotes, so check each quoted part too.
+const quotedParts = (cmd) => [...cmd.matchAll(/(["'])((?:(?!\1).)*)\1/g)].map((m) => m[2]);
+const PS_WRITE = {
+  test: (cmd) => PS_CMDLET.test(cmd) || PS_REDIRECT.test(stripQuoted(cmd))
+    || (NESTED_PS.test(cmd) && quotedParts(cmd).some((q) => PS_REDIRECT.test(stripQuoted(q)))),
+};
 const SED_INPLACE = /\bsed\b[^|;&]*\s(-[a-zA-Z]*i[a-zA-Z.]*|--in-place)(\s|=|$)/;
 const GIT_RISKY = [
-  [/\bgit\b[^|;&]*\bpush\b[^|;&]*\s(--force(-with-lease)?|-f)(\s|=|$)/, 'git push --force'],
+  // `+ref` in a push refspec forces that ref too.
+  [/\bgit\b[^|;&]*\bpush\b[^|;&]*\s((--force(-with-lease)?|-f)(\s|=|$)|\+\S)/, 'git push --force'],
   [/\bgit\b[^|;&]*\breset\b[^|;&]*\s--hard\b/, 'git reset --hard'],
   [/\bgit\b[^|;&]*\s(--no-verify|--no-gpg-sign)\b/, 'git --no-verify / --no-gpg-sign'],
 ];
@@ -33,9 +39,21 @@ const isSecret = (p) => {
 };
 // Quoted text with spaces (e.g. a prompt passed to another CLI) is prose, not a path: drop it before scanning.
 // shortcut: so a quoted secret path containing spaces is missed; fine for typical .env/key paths.
-const QUOTED_PROSE = /(["'])(?:(?!\1).)*\s(?:(?!\1).)*\1/g;
-const READER = /(?:^|[\s;&|(])(?:cat|type|Get-Content|more|less|head|tail)(?:\.exe)?\s+([^;&|]*)/gi;
-const readsSecret = (cmd) => [...cmd.replace(QUOTED_PROSE, '""').matchAll(READER)].some((m) => m[1].split(/\s+/).some(isSecret));
+// Pair quotes left to right (a pattern that requires a space inside would pair one string's closing quote with the next one's opening quote).
+const dropProse = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => (/\s/.test(m) ? '""' : m));
+const READER = /(?:^|[\s;&|(])(?:cat|type|Get-Content|gc|more|less|head|tail)(?:\.exe)?\s+([^;&|]*)/gi;
+const readsSecret = (cmd) => [...dropProse(cmd).matchAll(READER)].some((m) => m[1].split(/\s+/).some(isSecret));
+
+// Shell commands that write, copy or move onto Unity files (reading them, e.g. cat/grep, stays allowed).
+const WRITER = /(?:^|[\s;&|(])(?:cp|mv|copy|move|ren|rename|Copy-Item|Move-Item|Rename-Item|tee|Tee-Object|Set-Content|Add-Content|Out-File)(?:\.exe)?\s+([^;&|]*)/gi;
+const UNITY_REDIRECT = />>?\s*['"]?[^\s'"|;&]+\.(unity|prefab|asset|meta)(?=['"\s;|&]|$)/i;
+const writesUnity = (cmd) => {
+  const c = dropProse(cmd);
+  return UNITY_REDIRECT.test(c) || [...c.matchAll(WRITER)].some((m) => m[1].split(/\s+/).some((a) => UNITY_EXT.test(a.replace(/['"]/g, ''))));
+};
+// PowerShell started from another shell (Bash -> powershell -Command ...) gets the PowerShell write rules too.
+// shortcut: then a plain Bash `>` in the same command line is also denied; rare, accept until it shows up in guard-log.
+const NESTED_PS = /\b(powershell|pwsh)(\.exe)?\b/i;
 
 // Map each host's PreToolUse input to { ps, sh, cmd, writePaths, readPaths }.
 // Codex runs PowerShell through a tool named "Bash"; agy's run_command shell is unknown: check both rule sets.
@@ -52,7 +70,7 @@ function normalize(input, host) {
   // Codex edits files with apply_patch (as its own tool or a shell heredoc); its PreToolUse hook sees the patch text.
   const writePaths = host === 'codex' ? patchPaths(ti) : [];
   if (tool === 'Bash' || tool === 'PowerShell')
-    return { ps: tool === 'PowerShell' || host === 'codex', sh: tool === 'Bash', cmd: String(ti.command || ''), writePaths };
+    return { ps: tool === 'PowerShell' || host === 'codex' || NESTED_PS.test(String(ti.command || '')), sh: tool === 'Bash', cmd: String(ti.command || ''), writePaths };
   if (['Edit', 'Write', 'MultiEdit'].includes(tool)) writePaths.push(String(ti.file_path || ''));
   if (tool === 'Read') return { writePaths, readPaths: [String(ti.file_path || '')] };
   return { writePaths };
@@ -74,7 +92,7 @@ function decide(input, host = 'claude') {
     if (n.sh && SED_INPLACE.test(n.cmd))
       return ['deny', 'Harness: no `sed -i` - it converts CRLF files to LF. Use the Edit tool (or Python with explicit binary/newline handling).', 'sed-inplace'];
   }
-  if ((n.writePaths || []).some((p) => UNITY_EXT.test(p)))
+  if ((n.cmd && writesUnity(n.cmd)) || (n.writePaths || []).some((p) => UNITY_EXT.test(p)))
     return ['deny', 'Harness: never hand-edit .unity/.prefab/.asset/.meta files. Use unityMCP tools or an editor script.', 'unity-file'];
   return null;
 }

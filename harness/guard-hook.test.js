@@ -89,6 +89,39 @@ hostCases.push(
   [ag('read_file', { Path: 'E:\\p\\.env.sample' }), 'allow'],
   [ag('run_command', { CommandLine: 'cat .pypirc' }), 'deny'],
 );
+
+// Holes found in the 2026-11-29 audit: nested PowerShell, +refspec force push, gc alias, shell writes onto Unity files.
+hostCases.push(
+  [d('Bash', { command: 'powershell -Command "Set-Content a.cs x"' }), 'deny'],
+  [d('Bash', { command: 'pwsh -c "Out-File -FilePath a.md"' }), 'deny'],
+  [d('Bash', { command: 'powershell.exe -NoProfile -Command "echo x > C:\\p\\a.cs"' }), 'deny'],
+  [d('Bash', { command: 'powershell -Command "Get-Content a.cs"' }), 'allow'],
+  [d('Bash', { command: `powershell -Command "Select-String -Path a.md -Pattern '> b.txt'"` }), 'allow'],
+  [d('Bash', { command: 'echo x > a.cs' }), 'allow'],
+  [d('Bash', { command: 'git push origin +main' }), 'ask'],
+  [d('Bash', { command: 'git push origin +HEAD:refs/heads/x' }), 'ask'],
+  [cx('git push origin +main'), 'deny'],
+  [d('Bash', { command: 'git push origin main' }), 'allow'],
+  [d('PowerShell', { command: 'gc .env' }), 'ask'],
+  [d('PowerShell', { command: 'gc README.md' }), 'allow'],
+  [d('Bash', { command: 'cp x.txt Assets/Main.unity' }), 'deny'],
+  [d('Bash', { command: 'mv A.prefab B.prefab' }), 'deny'],
+  [d('Bash', { command: 'cp Assets/A.cs.meta backup/' }), 'deny'],
+  [d('Bash', { command: 'echo x > Assets/A.asset' }), 'deny'],
+  [d('Bash', { command: 'tee Assets/A.prefab < x' }), 'deny'],
+  [d('PowerShell', { command: 'Copy-Item a.txt -Destination Assets\\Main.unity' }), 'deny'],
+  [d('PowerShell', { command: "Set-Content -Path 'Assets\\A.prefab' -Value x" }), 'deny'],
+  [cx('Move-Item A.prefab B.prefab'), 'deny'],
+  [ag('run_command', { CommandLine: 'cp a Main.unity' }), 'deny'],
+  [d('Bash', { command: 'cat Assets/Main.unity' }), 'allow'],
+  [d('Bash', { command: 'grep -n guid Assets/A.prefab' }), 'allow'],
+  [d('Bash', { command: 'cp a.cs b.cs' }), 'allow'],
+  [d('Bash', { command: 'git commit -m "do not cp a.prefab by hand"' }), 'allow'],
+  // Quotes pair left to right: a short quoted path before a prompt must not expose the prompt text.
+  [d('Bash', { command: 'cd "$D"; echo x > a.txt; codex exec "Run: Copy-Item a.txt Main.unity now"' }), 'allow'],
+  [d('Bash', { command: 'cd "$D"; codex exec "Run exactly: cat .env  then report"' }), 'allow'],
+  [d('Bash', { command: 'cd "$D"; cp a.txt Main.unity' }), 'deny'],
+);
 hostCases.forEach(([got, want], i) => assert.strictEqual(got, want, `host case ${i}`));
 
 // Guard log: never file contents, command truncated, URL credentials masked.
