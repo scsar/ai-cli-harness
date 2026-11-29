@@ -1,4 +1,4 @@
-// Idempotent config merges for install.ps1. Adds entries, never removes existing ones.
+// Idempotent config merges for install.ps1. Adds entries, never removes existing ones (except remove-hooks, for uninstall).
 // Usage: node merge-config.js <op> <file> [args...] [--dry-run]
 // Prints one line: "changed: <file> (<what>)" or "unchanged: <file> (<what>)".
 const fs = require('fs');
@@ -72,6 +72,27 @@ const ops = {
     if (j['harness-guard'] && hasScript(j['harness-guard'].PreToolUse, 'guard-hook.js')) return finish(false, 'guard hook');
     j['harness-guard'] = { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: hookCommand(), timeout: 10 }] }] };
     finish(true, 'guard hook', j);
+  },
+  // Uninstall: drop every hook that runs harness-reminder.js or guard-hook.js (Claude/Codex hooks.*, agy named groups).
+  // Other hooks stay; a group or event list emptied by this is dropped too.
+  'remove-hooks': () => {
+    const j = readJson();
+    const ours = (h) => /harness-reminder\.js|guard-hook\.js/.test(String(h.command || ''));
+    let n = 0;
+    for (const key of ['harness-reminder', 'harness-guard']) if (key in j) { delete j[key]; n++; }
+    for (const [ev, groups] of Object.entries(j.hooks || {})) {
+      if (!Array.isArray(groups)) continue;
+      const kept = [];
+      for (const g of groups) {
+        if (!Array.isArray(g.hooks)) { if (ours(g)) n++; else kept.push(g); continue; }
+        const hs = g.hooks.filter((h) => !ours(h));
+        n += g.hooks.length - hs.length;
+        if (hs.length) kept.push(hs.length === g.hooks.length ? g : { ...g, hooks: hs });
+      }
+      if (kept.length) j.hooks[ev] = kept; else delete j.hooks[ev];
+    }
+    if (n && j.hooks && !Object.keys(j.hooks).length) delete j.hooks;
+    finish(n > 0, `removed ${n} harness hook(s)`, j);
   },
   // agy settings.json: fewer needless prompts. Fills missing keys only; existing values are kept and reported.
   'agy-defaults': () => {

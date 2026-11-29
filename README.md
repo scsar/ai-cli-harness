@@ -72,6 +72,15 @@ Codex, agy는 있으면 함께 설정하고, 없으면 건너뜁니다.
 - 설치 때 새로 생긴 파일과 플러그인(caveman, ponytail)은 지우지 않습니다.
 - Codex를 쓴다면 되돌린 뒤 `codex`를 한 번 실행해 훅을 다시 승인합니다.
 
+### 하네스를 지우고 싶을 때
+
+`제거하기.bat`을 더블클릭합니다. 되돌리기와 달리 설치 뒤에 바뀐 다른 설정은 그대로 두고, 하네스가 넣은 것만 뺍니다. 먼저 뺄 목록을 보여주고 `Y`를 물어봅니다.
+
+- 빼는 것: 알림 훅과 안전 훅(다른 훅은 그대로), `사용자 폴더\.claude`의 하네스 파일, 하네스가 만든 `CLAUDE.md`·`AGENTS.md`·`GEMINI.md`.
+- `CLAUDE.local.md`(내 규칙)가 있으면 `CLAUDE.md`·`AGENTS.md`·`GEMINI.md`에 내 규칙만 남깁니다. 없으면 이 파일들을 백업 폴더로 옮깁니다. 하네스가 만들지 않은 `CLAUDE.md`는 건드리지 않습니다.
+- 지우지 않고 `사용자 폴더\.claude\backups\harness-uninstall-<날짜시간>\`로 옮깁니다. 바꾸기 전 설정 파일도 여기에 보관합니다.
+- 플러그인(caveman, ponytail)과 agy 기본값은 그대로 둡니다. 플러그인을 지우는 명령은 마지막 화면에 나옵니다.
+
 ## 규칙을 고치고 싶을 때
 
 Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예: "작업 규칙에 '엑셀 파일은 항상 사본에서 작업한다'를 추가해줘."
@@ -157,6 +166,7 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 | `점검하기.bat` | (설치 안 함) | 더블클릭으로 훅 점검 + 규칙 복사 (`sync-harness.ps1` 실행) |
 | `install.ps1` | (설치 안 함) | 실제 설치 스크립트 |
 | `되돌리기.bat`, `restore.ps1` | (설치 안 함) | 설치 백업으로 되돌리기 (더블클릭용 / 실제 스크립트) |
+| `제거하기.bat`, `uninstall.ps1` | (설치 안 함) | 하네스만 빼기 (더블클릭용 / 실제 스크립트) |
 | `VERSION`, `CHANGELOG.md` | (설치 안 함) | 패키지 버전 (`CLAUDE.md` 첫 줄에 기록됨) / 버전별 바뀐 내용 |
 | `harness/CLAUDE.basic.md` | `~/.claude/CLAUDE.base.md` | 비개발자용 작업 규칙 |
 | `harness/CLAUDE.dev.md` | `~/.claude/CLAUDE.base.md` | 개발자용 작업 규칙. `<!-- UNITY -->` 줄 자리에 Unity 규칙이 들어감 |
