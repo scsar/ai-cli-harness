@@ -111,15 +111,22 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 
 | 막는 것 | 이유 | Claude | Codex, agy |
 |---|---|---|---|
-| PowerShell로 코드·텍스트 파일 쓰기 (`Set-Content`, `Out-File`, `>`). Git Bash 등에서 `powershell -Command ...`로 부른 경우 포함 | 한글이 깨짐 | 거부 | 거부 |
-| Git Bash `sed -i` | 줄바꿈(CRLF)이 바뀜 | 거부 | 거부 |
+| PowerShell로 코드·텍스트 파일 쓰기 (`Set-Content`, `Out-File`, `>`). `.gitignore` 같은 점 파일, `Dockerfile` 같은 확장자 없는 파일, Git Bash 등에서 `powershell -Command ...`로 부른 경우 포함 | 한글이 깨짐 | 거부 | 거부 |
+| `sed -i` (Git Bash, PowerShell 모두) | 줄바꿈(CRLF)이 바뀜 | 거부 | 거부 |
 | `.unity`, `.prefab`, `.asset`, `.meta` 직접 편집. 편집 도구, `cp`/`mv`/`Copy-Item`/`Move-Item`/`tee`/`>`로 쓰기·옮기기 포함 (읽기는 허용) | Unity 파일 손상 | 거부 | 거부 |
-| `git push --force` (`+브랜치` 형태 포함), `reset --hard`, `--no-verify` | 되돌리기 어려움 | 확인 창 | 거부 |
+| `git push --force` (`+브랜치` 형태 포함), `reset --hard`, `--no-verify`, `--no-gpg-sign` | 되돌리기 어려움 | 확인 창 | 거부 |
 | 비밀 파일 읽기 (`.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `credentials*.json`, `.npmrc`, `.pypirc`) | 키·비밀번호가 대화에 노출됨 | 확인 창 | 거부 |
 
-비밀 파일 예외: `.env.example`, `.env.sample`, `.env.template`, `*.pub`는 막지 않습니다. 파일 읽기 도구와 `cat`, `type`, `Get-Content`(`gc`), `more`, `less`, `head`, `tail` 명령을 검사합니다.
+비밀 파일 예외: `.env.example`, `.env.sample`, `.env.template`, `*.pub`는 막지 않습니다. 파일 읽기 도구와 `cat`, `type`, `Get-Content`(`gc`), `more`, `less`, `head`, `tail`, `grep`, `rg`, `findstr`, `Select-String`, `awk`, `sort`, `sed` 명령, `< .env` 입력 연결을 검사합니다.
 
-> **안전 훅은 안전벨트이지 샌드박스가 아닙니다.** 명령 글자를 보고 흔한 사고를 막을 뿐, 모든 우회를 막지는 못합니다. 예를 들어 `node -e`, `python -c`처럼 프로그램 안에서 직접 파일을 쓰거나 읽는 것은 막지 못합니다. 중요한 작업은 계획 승인과 백업 규칙이 함께 지킵니다.
+따옴표 속 문장(커밋 메시지, 검색어, 다른 AI에게 주는 지시)과 `#` 뒤 주석은 명령으로 보지 않습니다. 단 `bash -c "..."`, `powershell -Command "..."`처럼 셸에 넘기는 따옴표 속 명령은 검사합니다.
+
+> **안전 훅은 안전벨트이지 샌드박스가 아닙니다.** 명령 글자를 보고 흔한 사고를 막을 뿐, 모든 우회를 막지는 못합니다. 예를 들어 다음은 막지 못합니다.
+> - `node -e`, `python -c`처럼 프로그램 안에서 직접 파일을 쓰거나 읽는 것
+> - 경로를 변수에 담아 쓰는 것 (`$f='a.cs'; Set-Content $f x`)
+> - Unity 파일이 든 폴더를 통째로 복사·이동하는 것 (`cp -r Assets/Scenes ...`)
+>
+> 중요한 작업은 계획 승인과 백업 규칙이 함께 지킵니다.
 
 막거나 확인을 요청한 호출은 `사용자 폴더\.claude\guard-log.jsonl`에 한 줄씩 남습니다(시간, 프로그램, 도구, 규칙, 결정, 대상 경로나 명령 앞 200자). 파일 내용은 기록하지 않습니다. 너무 자주 막힌다 싶으면 이 파일을 보면 됩니다. 1MB를 넘으면 `guard-log.1.jsonl`로 옮기고 새로 시작합니다(이전 것 하나만 보관).
 

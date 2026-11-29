@@ -1,23 +1,28 @@
 // PreToolUse guard: enforce harness rules that text reminders alone do not.
 // Usage (Claude Code): node guard-hook.js   (reads hook JSON on stdin)
 // Never fails the host: on any internal error it allows the call and logs to stderr.
-const CODE_EXT = 'cs|js|mjs|cjs|ts|tsx|jsx|py|json|md|shader|hlsl|cginc|txt|ya?ml|xml|uxml|uss|html?|css|ps1|psm1|sh|csv|ini|toml|cfg';
+const CODE_EXT = 'cs|js|mjs|cjs|ts|tsx|jsx|py|json|md|shader|hlsl|cginc|txt|ya?ml|xml|uxml|uss|html?|css|s[ac]ss|less|ps1|psm1|psd1|sh|bat|cmd|csv|ini|toml|cfg|conf|properties|gradle|sql|c|cc|cpp|h|hpp|java|kt|go|rs|rb|php|swift|lua|vue|svelte';
+// Text files without a code extension: dotfiles (.gitignore, .env.local) and well-known extension-less names.
+const CODE_NAMES = '\\.[a-z][\\w-]*|\\.env\\.[\\w.-]+|dockerfile|makefile|jenkinsfile|gemfile|rakefile|procfile|license|readme|changelog';
+const CODE_TARGET = `(?:\\.(?:${CODE_EXT})\\b|[\\s\\\\/'"=:>](?:${CODE_NAMES})(?=$|[\\s'"|;&),]))`;
 const UNITY_EXT = /\.(unity|prefab|asset|meta)$/i;
 
-const PS_CMDLET = new RegExp(`\\b(Set-Content|Add-Content|Out-File)\\b[^|;]*?\\.(${CODE_EXT})\\b`, 'i');
-const PS_REDIRECT = new RegExp(`(^|[^0-9&])>>?\\s*['"]?[^\\s'"|;]+\\.(${CODE_EXT})\\b`, 'i');
+// Command position only, so a search pattern like -Pattern 'Set-Content a.cs' is not a write.
+const PS_CMDLET = new RegExp(`(?:^|[;&|({])\\s*(Set-Content|Add-Content|Out-File)\\b[^|;]*?${CODE_TARGET}`, 'im');
+const PS_REDIRECT = new RegExp(`(^|[^0-9&])>>?\\s*['"]?[^\\s'"|;]*${CODE_TARGET}`, 'i');
 // Drop quoted strings (e.g. a search pattern "> a.txt") unless they are the redirect target itself.
-const stripQuoted = (cmd) => cmd.replace(/(>>?\s*)?(["'])(?:(?!\2).)*\2/g, (m, redir) => (redir ? m : '""'));
+const stripQuoted = (cmd) => cmd.replace(/((?:<|>>?)\s*)?(["'])(?:(?!\2).)*\2/g, (m, redir) => (redir ? m : '""'));
 // Nested PowerShell (powershell -Command "echo x > a.cs"): the script sits inside quotes, so check each quoted part too.
 const quotedParts = (cmd) => [...cmd.matchAll(/(["'])((?:(?!\1).)*)\1/g)].map((m) => m[2]);
 const PS_WRITE = {
   test: (cmd) => PS_CMDLET.test(cmd) || PS_REDIRECT.test(stripQuoted(cmd))
-    || (NESTED_PS.test(cmd) && quotedParts(cmd).some((q) => PS_REDIRECT.test(stripQuoted(q)))),
+    || (NESTED_PS.test(dropProse(cmd)) && quotedParts(cmd).some((q) => PS_CMDLET.test(q) || PS_REDIRECT.test(stripQuoted(q)))),
 };
-const SED_INPLACE = /\bsed\b[^|;&]*\s(-[a-zA-Z]*i[a-zA-Z.]*|--in-place)(\s|=|$)/;
+// sed in command position (also after xargs/sudo/env or find -exec), so `rg sed -i README.md` is a search.
+const SED_INPLACE = /(?:^|[;&|(]|-exec)\s*(?:(?:xargs|sudo|env|command)\s+(?:-\S+\s+)*)?sed(?:\.exe)?(?:\s[^|;&]*?)?\s(-[a-zA-Z]*i[a-zA-Z.]*|--in-place)(\s|=|$)/m;
 const GIT_RISKY = [
-  // `+ref` in a push refspec forces that ref too.
-  [/\bgit\b[^|;&]*\bpush\b[^|;&]*\s((--force(-with-lease)?|-f)(\s|=|$)|\+\S)/, 'git push --force'],
+  // `+ref` in a push refspec forces that ref too (also when quoted: "+main").
+  [/\bgit\b[^|;&]*\bpush\b[^|;&]*\s((--force(-with-lease)?|-f)(\s|=|$)|['"]?\+\S)/, 'git push --force'],
   [/\bgit\b[^|;&]*\breset\b[^|;&]*\s--hard\b/, 'git reset --hard'],
   [/\bgit\b[^|;&]*\s(--no-verify|--no-gpg-sign)\b/, 'git --no-verify / --no-gpg-sign'],
 ];
@@ -41,16 +46,36 @@ const isSecret = (p) => {
 // shortcut: so a quoted secret path containing spaces is missed; fine for typical .env/key paths.
 // Pair quotes left to right (a pattern that requires a space inside would pair one string's closing quote with the next one's opening quote).
 const dropProse = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => (/\s/.test(m) ? '""' : m));
-const READER = /(?:^|[\s;&|(])(?:cat|type|Get-Content|gc|more|less|head|tail)(?:\.exe)?\s+([^;&|]*)/gi;
-const readsSecret = (cmd) => [...dropProse(cmd).matchAll(READER)].some((m) => m[1].split(/\s+/).some(isSecret));
+const READER = /(?:^|[\s;&|(])(cat|type|Get-Content|gc|more|less|head|tail|sort|grep|egrep|fgrep|rg|findstr|Select-String|sls|awk|sed)(?:\.exe)?\s+([^;&|]*)/gi;
+const SEARCH = /^(grep|egrep|fgrep|rg|findstr|awk|sed)$/i;
+// Search tools: the pattern (first plain argument, or the value of -e/-g/-Pattern ...) is not a file.
+const readArgs = (tool, args) => {
+  const t = args.split(/\s+/).filter(Boolean), out = [];
+  const search = SEARCH.test(tool);
+  let skipFirst = search && !t.some((a) => /^(-e|-f|--regexp|--file)$/.test(a));
+  for (let i = 0; i < t.length; i++) {
+    if ((search && /^(-e|-f|-g|--regexp|--file|--glob|--iglob)$/.test(t[i])) || /^-(Pattern|Include|Exclude|Filter)$/i.test(t[i])) { i++; continue; }
+    if (skipFirst && !t[i].startsWith('-')) { skipFirst = false; continue; }
+    out.push(t[i]);
+  }
+  return out;
+};
+const INPUT_REDIRECT = /(?<!<)<(?!<)\s*['"]?([^\s'"|;&<>]+)/g; // node app.js < .env (not <<< or <<EOF)
+const readsSecret = (c) => [...c.matchAll(READER)].some((m) => readArgs(m[1], m[2]).some(isSecret))
+  || [...stripQuoted(c).matchAll(INPUT_REDIRECT)].some((m) => isSecret(m[1]));
+// Scripts handed to a nested shell (bash -c "...", powershell -Command "...") are commands, not prose.
+const NESTED_SHELL = /(?:^|[\s;&|(])(?:bash|sh|zsh|powershell|pwsh|cmd)(?:\.exe)?\s+[-/]/i;
+// Test the command without quoted prose, plus each quoted part when a nested shell runs it.
+// shortcut: quoted positional args after the script (bash -c '...' -- 'cat .env') are checked as scripts too; rare, ask only.
+const scan = (cmd, test) => test(dropProse(cmd))
+  || (NESTED_SHELL.test(dropProse(cmd)) && quotedParts(cmd).some((q) => test(dropComments(q))));
 
 // Shell commands that write, copy or move onto Unity files (reading them, e.g. cat/grep, stays allowed).
 const WRITER = /(?:^|[\s;&|(])(?:cp|mv|copy|move|ren|rename|Copy-Item|Move-Item|Rename-Item|tee|Tee-Object|Set-Content|Add-Content|Out-File)(?:\.exe)?\s+([^;&|]*)/gi;
 const UNITY_REDIRECT = />>?\s*['"]?[^\s'"|;&]+\.(unity|prefab|asset|meta)(?=['"\s;|&]|$)/i;
-const writesUnity = (cmd) => {
-  const c = dropProse(cmd);
-  return UNITY_REDIRECT.test(c) || [...c.matchAll(WRITER)].some((m) => m[1].split(/\s+/).some((a) => UNITY_EXT.test(a.replace(/['"]/g, ''))));
-};
+// stripQuoted: a quoted literal ('a>Main.unity') is not a redirect; a quoted redirect target still is.
+const writesUnity = (c) => UNITY_REDIRECT.test(stripQuoted(c))
+  || [...c.matchAll(WRITER)].some((m) => m[1].split(/\s+/).some((a) => UNITY_EXT.test(a.replace(/['"]/g, ''))));
 // PowerShell started from another shell (Bash -> powershell -Command ...) gets the PowerShell write rules too.
 // Only a real invocation counts: powershell/pwsh followed by an option, not the word in some text.
 // shortcut: then a plain Bash `>` in the same command line is also denied; rare, accept until it shows up in guard-log.
@@ -58,13 +83,16 @@ const NESTED_PS = /(?:^|[\s;&|(])(?:powershell|pwsh)(?:\.exe)?\s+[-/]/i;
 // Heredoc bodies (<<'EOF' ... EOF) are data written somewhere, not commands: drop them before scanning.
 // shortcut: a heredoc piped into a shell (powershell -Command - <<EOF) is then not checked; rare.
 const dropHeredocs = (cmd) => cmd.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, '<<heredoc');
+// ` # ...` comments (Bash and PowerShell) are not run; a # inside quotes is kept.
+const dropComments = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1|(^|[ \t])#[^\n]*/gm, (m, q, pre) => (q ? m : pre));
+const clean = (cmd) => dropComments(dropHeredocs(String(cmd || '')));
 
-// Map each host's PreToolUse input to { ps, sh, cmd, writePaths, readPaths }.
-// Codex runs PowerShell through a tool named "Bash"; agy's run_command shell is unknown: check both rule sets.
+// Map each host's PreToolUse input to { ps, cmd, writePaths, readPaths }.
+// Codex runs PowerShell through a tool named "Bash"; agy's run_command shell is unknown: check the PowerShell rules too.
 function normalize(input, host) {
   if (host === 'agy') {
     const tc = input.toolCall || {}, a = tc.args || {}, name = tc.name || '';
-    if (name === 'run_command') return { ps: true, sh: true, cmd: dropHeredocs(String(a.CommandLine || '')) };
+    if (name === 'run_command') return { ps: true, cmd: clean(a.CommandLine) };
     const p = String(a.Path || a.TargetFile || a.AbsolutePath || '');
     if (/^read_|^view_/.test(name)) return { readPaths: [p] };
     if (/^list_|^grep|^find/.test(name)) return {};
@@ -74,8 +102,8 @@ function normalize(input, host) {
   // Codex edits files with apply_patch (as its own tool or a shell heredoc); its PreToolUse hook sees the patch text.
   const writePaths = host === 'codex' ? patchPaths(ti) : [];
   if (tool === 'Bash' || tool === 'PowerShell') {
-    const cmd = dropHeredocs(String(ti.command || ''));
-    return { ps: tool === 'PowerShell' || host === 'codex' || NESTED_PS.test(cmd), sh: tool === 'Bash', cmd, writePaths };
+    const cmd = clean(ti.command);
+    return { ps: tool === 'PowerShell' || host === 'codex' || NESTED_PS.test(dropProse(cmd)), cmd, writePaths };
   }
   if (['Edit', 'Write', 'MultiEdit'].includes(tool)) writePaths.push(String(ti.file_path || ''));
   if (tool === 'Read') return { writePaths, readPaths: [String(ti.file_path || '')] };
@@ -87,18 +115,19 @@ function decide(input, host = 'claude') {
   if (n.cmd) {
     for (const [re, name] of GIT_RISKY) {
       // only Claude has a working "ask" prompt; elsewhere the user runs it themselves
-      if (re.test(n.cmd)) return [host === 'claude' ? 'ask' : 'deny', `Harness: ${name} needs explicit user approval for this specific action.`, 'git-risky'];
+      if (scan(n.cmd, (c) => re.test(c))) return [host === 'claude' ? 'ask' : 'deny', `Harness: ${name} needs explicit user approval for this specific action.`, 'git-risky'];
     }
   }
-  if ((n.cmd && readsSecret(n.cmd)) || (n.readPaths || []).some(isSecret))
+  if ((n.cmd && scan(n.cmd, readsSecret)) || (n.readPaths || []).some(isSecret))
     return [host === 'claude' ? 'ask' : 'deny', 'Harness: reading a secret file (.env, private key, credentials) needs explicit user approval for this specific file.', 'secret-read'];
   if (n.cmd) {
     if (n.ps && PS_WRITE.test(n.cmd))
       return ['deny', 'Harness: never write code/text files through PowerShell (Set-Content/Out-File/>) - it corrupts Korean text. Use the Edit/Write tools.', 'ps-write'];
-    if (n.sh && SED_INPLACE.test(n.cmd))
+    // every shell: Git's sed is on PATH for PowerShell too
+    if (scan(n.cmd, (c) => SED_INPLACE.test(c)))
       return ['deny', 'Harness: no `sed -i` - it converts CRLF files to LF. Use the Edit tool (or Python with explicit binary/newline handling).', 'sed-inplace'];
   }
-  if ((n.cmd && writesUnity(n.cmd)) || (n.writePaths || []).some((p) => UNITY_EXT.test(p)))
+  if ((n.cmd && scan(n.cmd, writesUnity)) || (n.writePaths || []).some((p) => UNITY_EXT.test(p)))
     return ['deny', 'Harness: never hand-edit .unity/.prefab/.asset/.meta files. Use unityMCP tools or an editor script.', 'unity-file'];
   return null;
 }

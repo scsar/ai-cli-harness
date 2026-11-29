@@ -129,6 +129,67 @@ hostCases.push(
   [d('Bash', { command: 'cd x && powershell.exe -NoProfile -Command "echo x > a.cs"' }), 'deny'],
   [d('Bash', { command: 'pwsh /c "Set-Content a.md x"' }), 'deny'],
 );
+
+// Edge cases reviewed with Codex (2026-11-29): false positives (allow) and bypasses (blocked).
+hostCases.push(
+  // git: quoted prose is not a command; a quoted +ref and a nested shell script are.
+  [d('Bash', { command: "git log --grep='git push --force origin main'" }), 'allow'],
+  [d('Bash', { command: 'git push origin "+main"' }), 'ask'],
+  [d('Bash', { command: 'bash -c "git push --force"' }), 'ask'],
+  // sed: quoted script text is not an option; -i is blocked from every shell.
+  [d('Bash', { command: "sed -n -e 's/foo -i bar/baz/p' README.md" }), 'allow'],
+  [d('PowerShell', { command: 'sed -i s/a/b/ f.cs' }), 'deny'],
+  [cx('sed -i s/a/b/ f.cs'), 'deny'],
+  [d('Bash', { command: 'bash -c "sed -i s/a/b/ f.cs"' }), 'deny'],
+  [d('Bash', { command: "sed -i 's/a b/c/' f.cs" }), 'deny'],
+  // comments are not run; a # inside quotes does not start one.
+  [d('Bash', { command: 'cat README.md # See .env' }), 'allow'],
+  [d('PowerShell', { command: "Write-Output 'hello' # > notes.md" }), 'allow'],
+  [d('Bash', { command: 'git commit -m "fix #12" && git push --force' }), 'ask'],
+  // Unity: a quoted literal is not a redirect; a quoted redirect target is.
+  [d('PowerShell', { command: "Write-Output 'a>Assets/Main.unity'" }), 'allow'],
+  [d('Bash', { command: "echo x > 'Assets/Main.unity'" }), 'deny'],
+  [d('Bash', { command: 'bash -c "cp a Main.unity"' }), 'deny'],
+  // PowerShell writes: dotfiles and extension-less text files count; binary output does not.
+  [d('PowerShell', { command: 'Add-Content .gitignore node_modules' }), 'deny'],
+  [d('PowerShell', { command: 'Set-Content Dockerfile x' }), 'deny'],
+  [d('PowerShell', { command: 'echo x > .editorconfig' }), 'deny'],
+  [d('PowerShell', { command: 'echo x >> src/main.go' }), 'deny'],
+  [cx("Set-Content -Path 'C:\\p\\.env.local' -Value x"), 'deny'],
+  [d('PowerShell', { command: 'Out-File -FilePath .\\out.bin' }), 'allow'],
+  [d('PowerShell', { command: 'git log > ..\\log.bin' }), 'allow'],
+  // secret reads: search tools and input redirects count too.
+  [d('Bash', { command: 'grep API_KEY .env' }), 'ask'],
+  [d('Bash', { command: 'rg -n KEY .env.local' }), 'ask'],
+  [d('PowerShell', { command: 'Select-String -Path .env -Pattern KEY' }), 'ask'],
+  [d('Bash', { command: 'node app.js < .env' }), 'ask'],
+  [d('Bash', { command: 'bash -c "cat .env"' }), 'ask'],
+  [d('Bash', { command: 'sort .env.example' }), 'allow'],
+  [d('Bash', { command: 'node app.js < input.txt' }), 'allow'],
+  [d('Bash', { command: 'node app.js < ".env"' }), 'ask'],
+  [d('Bash', { command: 'grep -e KEY .env' }), 'ask'],
+  [d('Bash', { command: 'sed -n 1p .env' }), 'ask'],
+);
+// Codex round 2 on the fixed guard: search patterns, quoted literals and prose mentions are not commands.
+hostCases.push(
+  [d('Bash', { command: "rg -n -F '.env' README.md" }), 'allow'],
+  [d('Bash', { command: "rg --files -g '.env'" }), 'allow'],
+  [d('Bash', { command: "printf '%s\\n' '<.env'" }), 'allow'],
+  [d('Bash', { command: 'base64 <<< .env' }), 'allow'],
+  [d('Bash', { command: "bash -c 'git status # cat .env'" }), 'allow'],
+  [d('Bash', { command: "git commit -m 'document bash -c and cat .env'" }), 'allow'],
+  [d('PowerShell', { command: 'rg sed -i README.md' }), 'allow'],
+  [d('Bash', { command: 'sed s/a/b-i f.cs' }), 'allow'],
+  [d('PowerShell', { command: "Select-String -LiteralPath README.md -SimpleMatch -Pattern 'Set-Content Dockerfile'" }), 'allow'],
+  [d('PowerShell', { command: "Set-Content -LiteralPath '.cache.bin' -Encoding Byte -Value ([byte]0)" }), 'allow'],
+  // still blocked
+  [d('Bash', { command: "find . -name '*.cs' | xargs sed -i 's/a/b/'" }), 'deny'],
+  [d('Bash', { command: "find . -name '*.cs' -exec sed -i 's/a/b/' {} +" }), 'deny'],
+  [d('Bash', { command: 'cd x && sed -i s/a/b/ f.cs' }), 'deny'],
+  [d('PowerShell', { command: 'if ($a) { Set-Content a.cs x }' }), 'deny'],
+  [d('PowerShell', { command: 'Get-Date\nSet-Content a.cs x' }), 'deny'],
+  [d('PowerShell', { command: 'Set-Content -Path "C:\\My Docs\\a.cs" -Value x' }), 'deny'],
+);
 hostCases.forEach(([got, want], i) => assert.strictEqual(got, want, `host case ${i}`));
 
 // Guard log: never file contents, command truncated, URL credentials masked.
