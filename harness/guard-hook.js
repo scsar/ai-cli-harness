@@ -110,16 +110,24 @@ function normalize(input, host) {
   return { writePaths };
 }
 
-function decide(input, host = 'claude') {
+// Claude permission modes in which an "ask" is approved without showing the user a prompt (auto mode's classifier,
+// or no prompts at all): there an ask protects nothing, so it becomes a deny.
+const NO_PROMPT_MODES = new Set(['auto', 'dontAsk', 'bypassPermissions']);
+
+// opts.strict: install -Strict (harness-strict.json next to this script) means no approval path at all.
+function decide(input, host = 'claude', opts = {}) {
   const n = normalize(input, host);
+  // only Claude has a working "ask" prompt; elsewhere the user runs it themselves
+  const prompt = host === 'claude' && !opts.strict && !NO_PROMPT_MODES.has(input.permission_mode);
+  const ask = prompt ? 'ask' : 'deny';
+  const self = prompt ? '' : ' No approval prompt is available here: if the user wants it, they run it themselves.';
   if (n.cmd) {
     for (const [re, name] of GIT_RISKY) {
-      // only Claude has a working "ask" prompt; elsewhere the user runs it themselves
-      if (scan(n.cmd, (c) => re.test(c))) return [host === 'claude' ? 'ask' : 'deny', `Harness: ${name} needs explicit user approval for this specific action.`, 'git-risky'];
+      if (scan(n.cmd, (c) => re.test(c))) return [ask, `Harness: ${name} needs explicit user approval for this specific action.${self}`, 'git-risky'];
     }
   }
   if ((n.cmd && scan(n.cmd, readsSecret)) || (n.readPaths || []).some(isSecret))
-    return [host === 'claude' ? 'ask' : 'deny', 'Harness: reading a secret file (.env, private key, credentials) needs explicit user approval for this specific file.', 'secret-read'];
+    return [ask, `Harness: reading a secret file (.env, private key, credentials) needs explicit user approval for this specific file.${self}`, 'secret-read'];
   if (n.cmd) {
     if (n.ps && PS_WRITE.test(n.cmd))
       return ['deny', 'Harness: never write code/text files through PowerShell (Set-Content/Out-File/>) - it corrupts Korean text. Use the Edit/Write tools.', 'ps-write'];
@@ -138,7 +146,9 @@ function logEntry(input, host, d, now = new Date()) {
   const tool = host === 'agy' ? (input.toolCall || {}).name : input.tool_name;
   const paths = [...(n.writePaths || []), ...(n.readPaths || [])].filter(Boolean);
   const target = (paths.length ? paths.join(' ') : n.cmd || '').replace(/(\/\/)[^\s/@]+@/g, '$1***@'); // drop URL credentials
-  return { time: now.toISOString(), cli: host, tool: String(tool || ''), rule: d[2], decision: d[0], target: target.slice(0, 200) };
+  const e = { time: now.toISOString(), cli: host, tool: String(tool || ''), rule: d[2], decision: d[0], target: target.slice(0, 200) };
+  if (input.permission_mode) e.mode = String(input.permission_mode); // shows why an ask became a deny
+  return e;
 }
 
 const LOG_MAX = 1024 * 1024;
@@ -184,7 +194,7 @@ if (require.main === module && process.argv.includes('--summary')) {
       return;
     }
     const input = raw.trim() ? JSON.parse(raw) : null;
-    const d = input ? decide(input, host) : null;
+    const d = input ? decide(input, host, { strict: fs.existsSync(require('path').join(__dirname, 'harness-strict.json')) }) : null;
     if (d) {
       try {
         const log = require('path').join(__dirname, 'guard-log.jsonl');

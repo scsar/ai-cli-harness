@@ -136,6 +136,8 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 | `git push --force` (`+브랜치` 형태 포함), `reset --hard`, `--no-verify`, `--no-gpg-sign` | 되돌리기 어려움 | 확인 창 | 거부 |
 | 비밀 파일 읽기 (`.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `credentials*.json`, `.npmrc`, `.pypirc`) | 키·비밀번호가 대화에 노출됨 | 확인 창 | 거부 |
 
+**Claude 자동 모드에서는 "확인 창"이 "거부"가 됩니다.** 자동 모드(`auto`), 묻지 않는 모드(`dontAsk`, `bypassPermissions`)에서는 확인 창이 사용자에게 뜨지 않고 자동으로 넘어가기 때문입니다. 이때는 거부하고 "필요하면 직접 실행하세요"라고 안내합니다. 기본 모드와 편집 자동 승인 모드(`acceptEdits`)에서는 확인 창이 뜹니다.
+
 비밀 파일 예외: `.env.example`, `.env.sample`, `.env.template`, `*.pub`는 막지 않습니다. 파일 읽기 도구와 `cat`, `type`, `Get-Content`(`gc`), `more`, `less`, `head`, `tail`, `grep`, `rg`, `findstr`, `Select-String`, `awk`, `sort`, `sed` 명령, `< .env` 입력 연결을 검사합니다.
 
 막히면 AI 화면에 이렇게 나오고, AI는 이 안내대로 안전한 방법으로 다시 시도합니다.
@@ -158,7 +160,8 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 안전 훅 위에 **Claude 자체 차단 규칙**(`settings.json`의 `permissions.deny`)을 한 겹 더 겁니다. Claude가 직접 지키는 규칙이라 파일 읽기 도구뿐 아니라 Bash의 `cat`, `head`, `tail`, `sed`, `tee`와 `>` 대상에도 적용됩니다.
 
 - 막는 것: 비밀 파일 읽기(`.env`, `.env.*`, `*.pem`, `*.key`, `~/.ssh`, `credentials*.json`, `.npmrc`, `.pypirc`), Unity 파일 쓰기(`.unity`, `.prefab`, `.asset`, `.meta`), `git push --force`, `git push -f`, `git reset --hard`, `git commit --no-verify`.
-- 기본 모드와 다른 점: **승인해도 실행되지 않습니다.** force push가 꼭 필요하면 직접 터미널에서 실행합니다. 차단 규칙에는 예외를 둘 수 없어 `.env.example`도 읽지 못합니다.
+- 기본 모드와 다른 점: **승인해도 실행되지 않습니다.** 안전 훅도 확인 창 대신 거부합니다. force push가 꼭 필요하면 직접 터미널에서 실행합니다. 차단 규칙에는 예외를 둘 수 없어 `.env.example`도 읽지 못하고, Claude가 편집 도구로 `.env`를 만들거나 고치는 것도 막힙니다.
+- Claude 차단 규칙은 경로에 변수가 들어가거나(`cat "$HOME/.env"`) 중간에 옵션이 끼면(`git -C repo push --force`) 알아보지 못합니다. 이런 경우는 안전 훅이 잡아 거부합니다.
 - agy는 샌드박스 기본값(`-AgyDefaults`)을 함께 켭니다. Codex는 설정을 바꾸지 않고, 샌드박스나 승인을 끈 설정이면 `점검하기.bat`이 알려줍니다.
 - Windows에서는 Claude의 OS 샌드박스가 동작하지 않습니다(WSL2에서만). 그래서 `node -e`처럼 프로그램이 직접 여는 파일은 엄격 모드로도 막지 못합니다.
 - 넣은 규칙은 `사용자 폴더\.claude\harness-strict.json`에 기록해 두고, `제거하기.bat`이 그 규칙만 뺍니다. 원래 있던 내 규칙은 그대로입니다.

@@ -190,6 +190,17 @@ hostCases.push(
   [d('PowerShell', { command: 'Get-Date\nSet-Content a.cs x' }), 'deny'],
   [d('PowerShell', { command: 'Set-Content -Path "C:\\My Docs\\a.cs" -Value x' }), 'deny'],
 );
+// An ask only helps when Claude shows the user a prompt: auto/dontAsk/bypassPermissions and -Strict turn it into a deny.
+const dm = (mode, tool_name, tool_input, opts) => (decide({ tool_name, tool_input, permission_mode: mode }, 'claude', opts) || ['allow'])[0];
+const push = { command: 'git push --force origin main' }, env = { file_path: '.env' };
+hostCases.push(
+  [dm('default', 'Bash', push), 'ask'], [dm('acceptEdits', 'Bash', push), 'ask'], [dm('plan', 'Read', env), 'ask'], [dm(undefined, 'Read', env), 'ask'],
+  [dm('auto', 'Bash', push), 'deny'], [dm('auto', 'Read', env), 'deny'], [dm('dontAsk', 'Bash', push), 'deny'], [dm('bypassPermissions', 'Read', env), 'deny'],
+  [dm('default', 'Bash', push, { strict: true }), 'deny'], [dm('default', 'Read', env, { strict: true }), 'deny'],
+  [dm('auto', 'Bash', { command: 'git status' }), 'allow'], [dm('auto', 'Read', { file_path: '.env.example' }), 'allow'],
+);
+assert.ok(/run it themselves/.test(decide({ tool_name: 'Read', tool_input: env, permission_mode: 'auto' })[1]), 'deny reason tells the user to run it');
+assert.ok(!/run it themselves/.test(decide({ tool_name: 'Read', tool_input: env })[1]), 'ask reason unchanged');
 hostCases.forEach(([got, want], i) => assert.strictEqual(got, want, `host case ${i}`));
 
 // Guard log: never file contents, command truncated, URL credentials masked.
@@ -226,7 +237,13 @@ const sum = execFileSync('node', [path.join(tmp, 'guard-hook.js'), '--summary'])
 assert.ok(/1 blocked or asked/.test(sum) && /unity-file\s+deny\s+1\s+\(claude 1\)/.test(sum), `summary CLI: ${sum}`);
 fs.rmSync(path.join(tmp, 'guard-log.jsonl')); fs.mkdirSync(path.join(tmp, 'guard-log.jsonl')); // append now fails
 assert.strictEqual(run(blocked).hookSpecificOutput.permissionDecision, 'deny', 'log failure keeps the decision');
+// -Strict: harness-strict.json next to the script turns Claude's ask into a deny.
+const readEnv = { tool_name: 'Read', tool_input: { file_path: '.env' } };
+assert.strictEqual(run(readEnv).hookSpecificOutput.permissionDecision, 'ask', 'no strict record: ask');
+fs.writeFileSync(path.join(tmp, 'harness-strict.json'), '{"added":[]}');
+assert.strictEqual(run(readEnv).hookSpecificOutput.permissionDecision, 'deny', 'strict record: deny');
 fs.rmSync(tmp, { recursive: true, force: true });
+assert.strictEqual(logEntry({ ...readEnv, permission_mode: 'auto' }, 'claude', ['deny', '', 'secret-read']).mode, 'auto', 'log keeps the mode');
 
 // Summary: last 7 days only, grouped by rule + decision, per-CLI counts, top rule first, broken lines skipped.
 const { summarize } = require('./guard-hook');
@@ -238,5 +255,5 @@ assert.strictEqual(s[0], 'guard log (last 7 days): 4 blocked or asked');
 assert.ok(/^\s+ps-write\s+deny\s+3\s+\(claude 2, codex 1\)$/.test(s[1]), s[1]);
 assert.ok(/secret-read\s+ask\s+1/.test(s[2]) && !s.join('\n').includes('git-risky'), 'old entries dropped');
 assert.deepStrictEqual(summarize([ent(9, 'ps-write', 'deny', 'claude')], now), ['guard log (last 7 days): nothing blocked']);
-const logChecks = 16;
+const logChecks = 21;
 console.log(`guard-hook: ${cases.length + hostCases.length + logChecks} cases OK`);

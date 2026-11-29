@@ -51,6 +51,9 @@ The caveman (short answers) and ponytail (minimal code) plugins are installed fr
 `guard-hook.js` runs before each tool call (Claude `PreToolUse`, Codex `PreToolUse`, agy `PreToolUse`).
 Blocked or asked calls are logged to `%USERPROFILE%\.claude\guard-log.jsonl` (time, CLI, tool, rule, decision,
 target path or the first 200 characters of the command; never file contents; rotated at 1 MB).
+**In Claude's auto mode the approval prompt becomes a deny:** with `permission_mode` `auto`, `dontAsk` or
+`bypassPermissions` an "ask" is approved without the user seeing it, so the guard denies and tells the user to run the
+command themselves. The default and `acceptEdits` modes still show the prompt.
 `점검하기.bat` prints a 7-day summary per rule, so false positives are easy to spot and report.
 
 > **The guard is a seatbelt, not a sandbox.** It reads the command text to stop common accidents by a cooperative
@@ -60,7 +63,9 @@ target path or the first 200 characters of the command; never file contents; rot
 **Strict mode (`-Strict`)** adds Claude's own `permissions.deny` rules on top of the guard: reading secrets
 (`.env`, `.env.*`, keys, `~/.ssh`, credentials), writing Unity files, `git push --force`/`-f`, `git reset --hard`,
 `git commit --no-verify`. Claude enforces them itself, also for `cat`/`head`/`tail`/`sed`/`tee` and `>` targets in Bash.
-Unlike the default mode these cannot be approved; `.env.example` is denied too (deny rules have no exceptions).
+Unlike the default mode these cannot be approved (the guard denies instead of asking too); `.env.example` is denied
+too, and so is creating or editing `.env` with Claude's edit tools (deny rules have no exceptions). Claude's rules miss
+a path in a variable (`cat "$HOME/.env"`) or an option in between (`git -C repo push --force`); the guard catches those.
 It also turns on the agy sandbox defaults. Codex settings are not changed; `점검하기.bat` notes a Codex config with
 the sandbox or approvals turned off. Claude's OS sandbox is not available on native Windows (WSL2 only).
 The added rules are recorded in `harness-strict.json`, and uninstall removes only those.
