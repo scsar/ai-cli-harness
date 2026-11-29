@@ -89,7 +89,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예: "작업 규칙
 
 직접 고친다면:
 1. 내 규칙은 `사용자 폴더\.claude\CLAUDE.local.md`에 씁니다. 파일이 없으면 메모장으로 새로 만듭니다. (규칙은 AI가 잘 따르도록 영어로 쓰는 것을 권합니다.)
-2. 패키지 폴더의 `점검하기.bat`을 더블클릭하거나, PowerShell에서 아래를 실행합니다. 하네스 규칙 뒤에 내 규칙을 붙여 `CLAUDE.md`를 다시 만들고, Codex, agy에도 복사합니다. 훅이 빠졌으면 `WARN` 줄로 알려줍니다.
+2. 패키지 폴더의 `점검하기.bat`을 더블클릭하거나, PowerShell에서 아래를 실행합니다. 하네스 규칙 뒤에 내 규칙을 붙여 `CLAUDE.md`를 다시 만들고, Codex, agy에도 복사합니다. 훅이 빠졌으면 `WARN` 줄로 알려줍니다. 새 버전이 나왔으면 `update:` 줄로 알려줍니다(GitHub에 최신 버전 번호만 물어보며, 개인정보는 보내지 않습니다. 인터넷이 안 되면 건너뜁니다).
    ```powershell
    powershell -File $HOME\.claude\sync-harness.ps1
    ```

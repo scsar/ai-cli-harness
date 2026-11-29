@@ -60,6 +60,8 @@ target path or the first 200 characters of the command; never file contents; rot
 Write personal rules in `%USERPROFILE%\.claude\CLAUDE.local.md`, then double-click `점검하기.bat`
 (or run `~/.claude/sync-harness.ps1`). It rebuilds `CLAUDE.md` = harness rules + your rules, copies it to
 Codex (`AGENTS.md`) and agy (`GEMINI.md`), and warns about missing or untrusted hooks.
+It also prints an `update:` line when a newer release exists (one anonymous request to the GitHub releases API;
+skipped when offline).
 Install and update never touch `CLAUDE.local.md`.
 
 ## Undo and uninstall
