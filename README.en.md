@@ -1,0 +1,75 @@
+# ai-cli-harness
+
+[한국어](README.md) | English
+
+**One-click safety setup for AI coding CLIs on Windows** (Claude Code, Codex, Antigravity CLI / agy).
+It installs one shared set of working rules into all three tools, and blocks the rules that must never break
+*before* the command runs. Built for Korean Windows users, so most user-facing text is Korean.
+
+## What it prevents
+
+| Accident | What the harness does |
+|---|---|
+| The AI writes files with PowerShell `>` / `Set-Content` and **breaks Korean text** | Denied before it runs; the AI retries with its edit tool |
+| Git Bash `sed -i` **turns CRLF into LF** and the diff covers the whole file | Denied |
+| The AI hand-edits Unity `.prefab` / `.meta` files and **breaks asset references** | Denied |
+| `git push --force`, `reset --hard`, `--no-verify` without asking | Claude asks for approval; Codex/agy deny |
+| The AI reads `.env` or an SSH key and **the secret lands in the chat** | Claude asks for approval; Codex/agy deny |
+| Changes, deletes or sends things without asking | Rules: show a plan and wait for approval; move to a backup instead of deleting |
+| Rules exist only in Claude, Codex and agy do as they like | One rule source copied to all three; a check warns about missing hooks |
+
+Three rule sets: `basic` (non-developers, plain Korean), `dev` (git, encoding, debugging, verification, review)
+and `unity` (`dev` plus Unity rules).
+
+## Install
+
+Requirements: Windows 10/11. Node.js and Claude Code are offered for install if missing (winget).
+
+1. Download the release zip and extract it.
+2. Double-click `설치하기.bat` (basic), `설치하기-개발자.bat` (dev) or `설치하기-유니티.bat` (unity).
+3. Read the preview, type `Y`. Restart the CLIs. Codex: run `codex` once and approve the new hooks.
+
+Every changed file is backed up first to `%USERPROFILE%\.claude\backups\harness-install-<timestamp>\`.
+Running it again is safe: existing settings are kept, only missing entries are added.
+
+Command line (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # preview, change nothing
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # no Y/N question
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # basic (default) | dev | unity
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip caveman + ponytail (no GitHub downloads)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks less (sandboxed commands)
+```
+
+The caveman (short answers) and ponytail (minimal code) plugins are installed from pinned release tags
+(caveman v5.0.0, ponytail v5.3.3).
+
+## The guard hook
+
+`guard-hook.js` runs before each tool call (Claude `PreToolUse`, Codex `PreToolUse`, agy `PreToolUse`).
+Blocked or asked calls are logged to `%USERPROFILE%\.claude\guard-log.jsonl` (time, CLI, tool, rule, decision,
+target path or the first 200 characters of the command; never file contents; rotated at 1 MB).
+
+> **The guard is a seatbelt, not a sandbox.** It reads the command text to stop common accidents by a cooperative
+> AI. It does not stop deliberate bypasses, for example `node -e` / `python -c` writing files, a path stored in a
+> variable, or copying a whole folder that contains Unity files. Plan approval and backup rules cover the rest.
+
+## Your own rules
+
+Write personal rules in `%USERPROFILE%\.claude\CLAUDE.local.md`, then double-click `점검하기.bat`
+(or run `~/.claude/sync-harness.ps1`). It rebuilds `CLAUDE.md` = harness rules + your rules, copies it to
+Codex (`AGENTS.md`) and agy (`GEMINI.md`), and warns about missing or untrusted hooks.
+Install and update never touch `CLAUDE.local.md`.
+
+## Undo and uninstall
+
+- `되돌리기.bat` (`restore.ps1`): copy one install backup back into place. The current state is backed up first.
+- `제거하기.bat` (`uninstall.ps1`): remove only what the harness added (its hooks, its files, the rule files it
+  built). Other hooks, `CLAUDE.local.md` and plugins stay. Removed files are moved to
+  `backups\harness-uninstall-<timestamp>\`.
+
+## Contributing, security, license
+
+[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) (Korean) ·
+MIT, see [LICENSE](LICENSE).

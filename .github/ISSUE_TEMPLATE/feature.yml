@@ -1,0 +1,15 @@
+name: 제안 (Feature request)
+description: 새 규칙, 새로 막을 사고, 지원할 도구 제안 (Suggest a rule, a guard, or a tool)
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 어떤 사고나 불편이 있나요? (What problem do you hit?)
+      description: 실제로 겪은 상황이면 가장 좋습니다.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 어떻게 바뀌면 좋을까요? (What would you like?)

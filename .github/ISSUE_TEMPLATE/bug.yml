@@ -1,0 +1,40 @@
+name: 문제 신고 (Bug report)
+description: 설치, 점검, 되돌리기, 제거, 안전 훅이 이상하게 동작할 때 (Something does not work)
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 무슨 일이 있었나요? (What happened?)
+      description: 무엇을 했고, 무엇을 기대했고, 실제로 어떻게 됐는지 적어 주세요.
+    validations:
+      required: true
+  - type: dropdown
+    id: cli
+    attributes:
+      label: 어떤 프로그램에서? (Which CLI?)
+      multiple: true
+      options: [Claude Code, Claude 앱, Codex, Antigravity CLI (agy), 설치/점검/되돌리기/제거 화면]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 하네스 버전 (Harness version)
+      description: "`사용자 폴더\\.claude\\CLAUDE.md` 첫 줄 또는 점검하기.bat 출력의 `rules: ai-cli-harness vX.Y.Z`"
+  - type: input
+    id: windows
+    attributes:
+      label: Windows 버전 (Windows version)
+      placeholder: Windows 11 23H2
+  - type: textarea
+    id: check
+    attributes:
+      label: 점검하기.bat 출력 (Output of 점검하기.bat)
+      render: text
+  - type: textarea
+    id: guard
+    attributes:
+      label: 안전 훅 문제라면 (Guard issue)
+      description: 막힌(또는 막혀야 했는데 통과한) 명령 그대로, 그리고 `사용자 폴더\.claude\guard-log.jsonl`의 해당 줄. 비밀번호나 키가 들어 있으면 지우고 올려 주세요.
+      render: text

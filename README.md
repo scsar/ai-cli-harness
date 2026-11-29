@@ -1,5 +1,7 @@
 # ai-cli-harness
 
+한국어 | [English](README.en.md)
+
 **한국어 Windows 사용자를 위한 AI 코딩 도구 안전 설치 패키지.**
 Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**을 한 번에 설치하고, 꼭 지켜야 하는 규칙은 **실행 전에 실제로 막습니다.** `.bat` 더블클릭 한 번이면 끝납니다.
 
@@ -135,6 +137,12 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 
 비밀 파일 예외: `.env.example`, `.env.sample`, `.env.template`, `*.pub`는 막지 않습니다. 파일 읽기 도구와 `cat`, `type`, `Get-Content`(`gc`), `more`, `less`, `head`, `tail`, `grep`, `rg`, `findstr`, `Select-String`, `awk`, `sort`, `sed` 명령, `< .env` 입력 연결을 검사합니다.
 
+막히면 AI 화면에 이렇게 나오고, AI는 이 안내대로 안전한 방법으로 다시 시도합니다.
+
+```text
+PreToolUse:PowerShell hook error: Harness: never write code/text files through PowerShell (Set-Content/Out-File/>) - it corrupts Korean text. Use the Edit/Write tools.
+```
+
 따옴표 속 문장(커밋 메시지, 검색어, 다른 AI에게 주는 지시)과 `#` 뒤 주석은 명령으로 보지 않습니다. 단 `bash -c "..."`, `powershell -Command "..."`처럼 셸에 넘기는 따옴표 속 명령은 검사합니다.
 
 > **안전 훅은 안전벨트이지 샌드박스가 아닙니다.** 명령 글자를 보고 흔한 사고를 막을 뿐, 모든 우회를 막지는 못합니다. 예를 들어 다음은 막지 못합니다.
@@ -168,6 +176,7 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 | `되돌리기.bat`, `restore.ps1` | (설치 안 함) | 설치 백업으로 되돌리기 (더블클릭용 / 실제 스크립트) |
 | `제거하기.bat`, `uninstall.ps1` | (설치 안 함) | 하네스만 빼기 (더블클릭용 / 실제 스크립트) |
 | `VERSION`, `CHANGELOG.md` | (설치 안 함) | 패키지 버전 (`CLAUDE.md` 첫 줄에 기록됨) / 버전별 바뀐 내용 |
+| `README.en.md`, `CONTRIBUTING.md`, `SECURITY.md` | (설치 안 함) | 영어 안내 / 기여 방법과 테스트 / 보안 문제 신고 방법 |
 | `harness/CLAUDE.basic.md` | `~/.claude/CLAUDE.base.md` | 비개발자용 작업 규칙 |
 | `harness/CLAUDE.dev.md` | `~/.claude/CLAUDE.base.md` | 개발자용 작업 규칙. `<!-- UNITY -->` 줄 자리에 Unity 규칙이 들어감 |
 | `harness/CLAUDE.unity.md` | (dev에 합쳐짐) | Unity 규칙 묶음. `unity` 종류일 때만 사용 |
