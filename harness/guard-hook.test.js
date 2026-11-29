@@ -221,8 +221,22 @@ fs.writeFileSync(path.join(tmp, 'guard-log.jsonl'), 'x'.repeat(1024 * 1024 + 1))
 assert.strictEqual(run(blocked).hookSpecificOutput.permissionDecision, 'deny');
 assert.strictEqual(fs.statSync(path.join(tmp, 'guard-log.1.jsonl')).size, 1024 * 1024 + 1, 'full log rotated to .1');
 assert.strictEqual(fs.readFileSync(path.join(tmp, 'guard-log.jsonl'), 'utf8').trim().split('\n').length, 1, 'fresh log has one line');
+// --summary reads both log files next to the script; the rotated junk line is skipped.
+const sum = execFileSync('node', [path.join(tmp, 'guard-hook.js'), '--summary']).toString();
+assert.ok(/1 blocked or asked/.test(sum) && /unity-file\s+deny\s+1\s+\(claude 1\)/.test(sum), `summary CLI: ${sum}`);
 fs.rmSync(path.join(tmp, 'guard-log.jsonl')); fs.mkdirSync(path.join(tmp, 'guard-log.jsonl')); // append now fails
 assert.strictEqual(run(blocked).hookSpecificOutput.permissionDecision, 'deny', 'log failure keeps the decision');
 fs.rmSync(tmp, { recursive: true, force: true });
-const logChecks = 11;
+
+// Summary: last 7 days only, grouped by rule + decision, per-CLI counts, top rule first, broken lines skipped.
+const { summarize } = require('./guard-hook');
+const now = new Date('2026-11-30T12:00:00Z');
+const ent = (daysAgo, rule, decision, cli) => JSON.stringify({ time: new Date(now - daysAgo * 864e5).toISOString(), cli, rule, decision });
+const s = summarize([ent(1, 'ps-write', 'deny', 'claude'), ent(2, 'ps-write', 'deny', 'codex'), ent(0, 'ps-write', 'deny', 'claude'),
+  ent(3, 'secret-read', 'ask', 'claude'), ent(8, 'git-risky', 'ask', 'claude'), '{broken', ''], now);
+assert.strictEqual(s[0], 'guard log (last 7 days): 4 blocked or asked');
+assert.ok(/^\s+ps-write\s+deny\s+3\s+\(claude 2, codex 1\)$/.test(s[1]), s[1]);
+assert.ok(/secret-read\s+ask\s+1/.test(s[2]) && !s.join('\n').includes('git-risky'), 'old entries dropped');
+assert.deepStrictEqual(summarize([ent(9, 'ps-write', 'deny', 'claude')], now), ['guard log (last 7 days): nothing blocked']);
+const logChecks = 16;
 console.log(`guard-hook: ${cases.length + hostCases.length + logChecks} cases OK`);

@@ -85,5 +85,11 @@ if ((Test-Path (Join-Path $HomeDir '.codex\hooks.json')) -and (Get-Command codex
     }
 }
 if ($warn -eq 0) { "hooks OK" } else { "$warn warning(s)" }
+# What the guard blocked lately (from guard-log.jsonl); shows where false positives pile up.
+$guardJs = Join-Path $HomeDir '.claude\guard-hook.js'
+if (Test-Path $guardJs) {
+    $sum = @(& node $guardJs --summary 2>$null)
+    if ($sum) { $sum; if ($sum[0] -notmatch 'nothing blocked') { '  Normal work blocked again and again? Please report it: https://github.com/scsar/ai-cli-harness/issues' } }
+}
 "Note: Codex re-approval is needed after any hook command change (run interactive codex)."
 $global:LASTEXITCODE = 0

@@ -50,6 +50,7 @@ The caveman (short answers) and ponytail (minimal code) plugins are installed fr
 `guard-hook.js` runs before each tool call (Claude `PreToolUse`, Codex `PreToolUse`, agy `PreToolUse`).
 Blocked or asked calls are logged to `%USERPROFILE%\.claude\guard-log.jsonl` (time, CLI, tool, rule, decision,
 target path or the first 200 characters of the command; never file contents; rotated at 1 MB).
+`점검하기.bat` prints a 7-day summary per rule, so false positives are easy to spot and report.
 
 > **The guard is a seatbelt, not a sandbox.** It reads the command text to stop common accidents by a cooperative
 > AI. It does not stop deliberate bypasses, for example `node -e` / `python -c` writing files, a path stored in a

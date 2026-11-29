@@ -143,7 +143,32 @@ function logEntry(input, host, d, now = new Date()) {
 
 const LOG_MAX = 1024 * 1024;
 
-if (require.main === module) {
+// Counts of blocked/asked calls in the last `days` days, top 5 rules; broken lines are skipped.
+function summarize(lines, now = new Date(), days = 7) {
+  const since = now.getTime() - days * 864e5, groups = new Map();
+  let total = 0;
+  for (const line of lines) {
+    let e;
+    try { e = JSON.parse(line); } catch { continue; }
+    if (!e || !(Date.parse(e.time) >= since)) continue;
+    total++;
+    const key = `${e.rule} ${e.decision}`;
+    const g = groups.get(key) || { rule: e.rule, decision: e.decision, n: 0, cli: {} };
+    g.n++; g.cli[e.cli] = (g.cli[e.cli] || 0) + 1;
+    groups.set(key, g);
+  }
+  if (!total) return [`guard log (last ${days} days): nothing blocked`];
+  const top = [...groups.values()].sort((a, b) => b.n - a.n).slice(0, 5);
+  return [`guard log (last ${days} days): ${total} blocked or asked`, ...top.map((g) =>
+    `  ${String(g.rule).padEnd(12)} ${String(g.decision).padEnd(5)} ${String(g.n).padStart(3)}  (${Object.entries(g.cli).map(([c, n]) => `${c} ${n}`).join(', ')})`)];
+}
+
+if (require.main === module && process.argv.includes('--summary')) {
+  // For sync-harness.ps1 (점검하기.bat). No log yet: print nothing.
+  const fs = require('fs'), path = require('path');
+  const files = ['guard-log.1.jsonl', 'guard-log.jsonl'].map((f) => path.join(__dirname, f)).filter((f) => fs.existsSync(f));
+  if (files.length) console.log(summarize(files.flatMap((f) => fs.readFileSync(f, 'utf8').split(/\r?\n/))).join('\n'));
+} else if (require.main === module) {
   const host = process.argv[2] || 'claude';
   // agy treats a reply without "decision" as deny, so allow must be explicit there.
   let out = host === 'agy' ? { decision: 'allow' } : {};
@@ -174,4 +199,4 @@ if (require.main === module) {
   process.stdout.write(JSON.stringify(out));
 }
 
-module.exports = { decide, logEntry };
+module.exports = { decide, logEntry, summarize };
