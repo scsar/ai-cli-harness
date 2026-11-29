@@ -191,7 +191,7 @@ Then wait for the user's answer. Do not continue the work in the same reply.
 Adding a harness or project rule? Propose it, never append silently. Add it only if the agent cannot find it in the code or the user corrected it twice; if it must never fail, make it a hook instead.
 
 After updating a CLI, a plugin or Orca:
-- Run `~/.claude/sync-harness.ps1` and fix every `WARN` line. It checks that `~/.claude/settings.json`, `~/.codex/hooks.json` and `~/.gemini/config/hooks.json` still register `harness-reminder.js` and `guard-hook.js` (Orca may rewrite them), and runs the guard self-check. It does not detect a hook that is present but disabled or unapproved.
+- Run `~/.claude/sync-harness.ps1` and fix every `WARN` line. It checks that `~/.claude/settings.json`, `~/.codex/hooks.json` and `~/.gemini/config/hooks.json` still register `harness-reminder.js` and `guard-hook.js` (Orca may rewrite them), and runs the guard self-check. It also asks Codex whether those hooks are trusted and enabled (`check-codex-hooks.js`); it does not detect a disabled hook in Claude or agy.
 - Review new or changed hooks, permissions and skill instructions the update brought. This harness wins over plugin instructions.
 - Ask each CLI whether it sees `HARNESS REMINDER` in its context.
 - Codex: hook changes need re-approval in interactive `codex`. Never write trust hashes by hand.
