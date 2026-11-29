@@ -40,6 +40,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # no Y/N qu
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # basic (default) | dev | unity
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip caveman + ponytail (no GitHub downloads)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks less (sandboxed commands)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add Claude's own deny rules (see below)
 ```
 
 The caveman (short answers) and ponytail (minimal code) plugins are installed from pinned release tags
@@ -55,6 +56,14 @@ target path or the first 200 characters of the command; never file contents; rot
 > **The guard is a seatbelt, not a sandbox.** It reads the command text to stop common accidents by a cooperative
 > AI. It does not stop deliberate bypasses, for example `node -e` / `python -c` writing files, a path stored in a
 > variable, or copying a whole folder that contains Unity files. Plan approval and backup rules cover the rest.
+
+**Strict mode (`-Strict`)** adds Claude's own `permissions.deny` rules on top of the guard: reading secrets
+(`.env`, `.env.*`, keys, `~/.ssh`, credentials), writing Unity files, `git push --force`/`-f`, `git reset --hard`,
+`git commit --no-verify`. Claude enforces them itself, also for `cat`/`head`/`tail`/`sed`/`tee` and `>` targets in Bash.
+Unlike the default mode these cannot be approved; `.env.example` is denied too (deny rules have no exceptions).
+It also turns on the agy sandbox defaults. Codex settings are not changed; `점검하기.bat` notes a Codex config with
+the sandbox or approvals turned off. Claude's OS sandbox is not available on native Windows (WSL2 only).
+The added rules are recorded in `harness-strict.json`, and uninstall removes only those.
 
 ## Your own rules
 

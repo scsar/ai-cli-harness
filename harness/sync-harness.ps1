@@ -91,5 +91,10 @@ if (Test-Path $guardJs) {
     $sum = @(& node $guardJs --summary 2>$null)
     if ($sum) { $sum; if ($sum[0] -notmatch 'nothing blocked') { '  Normal work blocked again and again? Please report it: https://github.com/scsar/ai-cli-harness/issues' } }
 }
+# Codex can be set to run with no sandbox or no approvals; that is the user's choice, so a note, not a WARN.
+$codexCfg = Join-Path $HomeDir '.codex\config.toml'
+if ((Test-Path $codexCfg) -and ([IO.File]::ReadAllText($codexCfg) -match '(?m)^\s*(sandbox_mode\s*=\s*"danger-full-access"|approval_policy\s*=\s*"never")')) {
+    "note: $codexCfg turns off Codex's sandbox or approvals ($($Matches[1])); only the guard hook checks Codex commands then."
+}
 "Note: Codex re-approval is needed after any hook command change (run interactive codex)."
 $global:LASTEXITCODE = 0

@@ -29,6 +29,17 @@ const hasReminder = (groups) => hasScript(groups, 'harness-reminder.js');
 // which breaks paths with spaces. a1 = path to the hook script, a2 = host name.
 const hookCommand = () => `node "${a1.replace(/\\/g, '/')}" ${a2}`;
 
+// -Strict: Claude-native deny rules, enforced by Claude itself (also for cat/head/tail/sed/tee and > targets in Bash).
+// Deny beats allow, so .env.example is denied too in strict mode.
+const STRICT_DENY = [
+  'Read(//**/.env)', 'Read(//**/.env.*)', 'Read(//**/*.pem)', 'Read(//**/*.key)', 'Read(~/.ssh/**)',
+  'Read(//**/credentials*.json)', 'Read(//**/.npmrc)', 'Read(//**/.pypirc)',
+  'Edit(//**/*.unity)', 'Edit(//**/*.prefab)', 'Edit(//**/*.asset)', 'Edit(//**/*.meta)',
+  'Bash(git push --force *)', 'Bash(git push -f *)', 'Bash(git reset --hard *)', 'Bash(git commit --no-verify *)',
+];
+// a1 = record file: the rules this harness added, so uninstall removes only those (never a rule the user had).
+const readRecord = () => (fs.existsSync(a1) ? JSON.parse(fs.readFileSync(a1, 'utf8')).added || [] : []);
+
 const ops = {
   // Claude settings.json / Codex hooks.json: hooks.UserPromptSubmit[] group
   'prompt-hook': () => {
@@ -93,6 +104,25 @@ const ops = {
     }
     if (n && j.hooks && !Object.keys(j.hooks).length) delete j.hooks;
     finish(n > 0, `removed ${n} harness hook(s)`, j);
+  },
+  'strict-deny': () => {
+    const j = readJson();
+    const deny = ((j.permissions = j.permissions || {}).deny = j.permissions.deny || []);
+    const added = STRICT_DENY.filter((r) => !deny.includes(r));
+    deny.push(...added);
+    if (added.length && !dry) fs.writeFileSync(a1, JSON.stringify({ added: [...new Set([...readRecord(), ...added])] }, null, 2) + '\n', 'utf8');
+    finish(added.length > 0, `strict deny rules added: ${added.length}`, j);
+  },
+  'remove-strict': () => {
+    const ours = readRecord(), j = readJson();
+    const deny = (j.permissions || {}).deny || [];
+    const kept = deny.filter((r) => !ours.includes(r));
+    if (kept.length < deny.length) {
+      j.permissions.deny = kept;
+      if (!kept.length) delete j.permissions.deny;
+      if (!Object.keys(j.permissions).length) delete j.permissions;
+    }
+    finish(kept.length < deny.length, `strict deny rules removed: ${deny.length - kept.length}`, j);
   },
   // agy settings.json: fewer needless prompts. Fills missing keys only; existing values are kept and reported.
   'agy-defaults': () => {

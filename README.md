@@ -122,6 +122,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # Y/N 질�
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy가 덜 묻도록 기본값 설정
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # 규칙 종류: basic(기본) | dev | unity
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail을 받지 않고 규칙과 훅만 설치
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # 엄격 모드: Claude 자체 차단 규칙 추가 (아래 "엄격 모드")
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리기: 바뀔 내용만 보기 (-Yes: 질문 없이 가장 최근 백업으로)
 ```
 
@@ -151,6 +152,16 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 > - Unity 파일이 든 폴더를 통째로 복사·이동하는 것 (`cp -r Assets/Scenes ...`)
 >
 > 중요한 작업은 계획 승인과 백업 규칙이 함께 지킵니다.
+
+#### 엄격 모드 (`-Strict`)
+
+안전 훅 위에 **Claude 자체 차단 규칙**(`settings.json`의 `permissions.deny`)을 한 겹 더 겁니다. Claude가 직접 지키는 규칙이라 파일 읽기 도구뿐 아니라 Bash의 `cat`, `head`, `tail`, `sed`, `tee`와 `>` 대상에도 적용됩니다.
+
+- 막는 것: 비밀 파일 읽기(`.env`, `.env.*`, `*.pem`, `*.key`, `~/.ssh`, `credentials*.json`, `.npmrc`, `.pypirc`), Unity 파일 쓰기(`.unity`, `.prefab`, `.asset`, `.meta`), `git push --force`, `git push -f`, `git reset --hard`, `git commit --no-verify`.
+- 기본 모드와 다른 점: **승인해도 실행되지 않습니다.** force push가 꼭 필요하면 직접 터미널에서 실행합니다. 차단 규칙에는 예외를 둘 수 없어 `.env.example`도 읽지 못합니다.
+- agy는 샌드박스 기본값(`-AgyDefaults`)을 함께 켭니다. Codex는 설정을 바꾸지 않고, 샌드박스나 승인을 끈 설정이면 `점검하기.bat`이 알려줍니다.
+- Windows에서는 Claude의 OS 샌드박스가 동작하지 않습니다(WSL2에서만). 그래서 `node -e`처럼 프로그램이 직접 여는 파일은 엄격 모드로도 막지 못합니다.
+- 넣은 규칙은 `사용자 폴더\.claude\harness-strict.json`에 기록해 두고, `제거하기.bat`이 그 규칙만 뺍니다. 원래 있던 내 규칙은 그대로입니다.
 
 막거나 확인을 요청한 호출은 `사용자 폴더\.claude\guard-log.jsonl`에 한 줄씩 남습니다(시간, 프로그램, 도구, 규칙, 결정, 대상 경로나 명령 앞 200자). 파일 내용은 기록하지 않습니다. `점검하기.bat`은 최근 7일 동안 어떤 규칙이 몇 번 막았는지 요약해 보여줍니다. 정상 작업이 자꾸 막히면 GitHub 이슈로 알려 주세요. 1MB를 넘으면 `guard-log.1.jsonl`로 옮기고 새로 시작합니다(이전 것 하나만 보관).
 

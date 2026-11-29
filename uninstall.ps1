@@ -25,7 +25,7 @@ $claudeDir = Join-Path $HomeDir '.claude'
 $hookFiles = @(@('.claude\settings.json', '.codex\hooks.json', '.gemini\config\hooks.json') | Where-Object { Test-Path (Join-Path $HomeDir $_) })
 # Files only the harness creates: moved into the backup folder, never deleted.
 $harnessFiles = @(@('CLAUDE.base.md', 'harness-reminder.md', 'harness-reminder.js', 'sync-harness.ps1', 'guard-hook.js', 'guard-hook.test.js',
-    'check-codex-hooks.js', 'guard-log.jsonl', 'guard-log.1.jsonl') | ForEach-Object { ".claude\$_" } | Where-Object { Test-Path (Join-Path $HomeDir $_) })
+    'check-codex-hooks.js', 'guard-log.jsonl', 'guard-log.1.jsonl', 'harness-strict.json') | ForEach-Object { ".claude\$_" } | Where-Object { Test-Path (Join-Path $HomeDir $_) })
 
 # Built rule files: CLAUDE.md carries the harness stamp; AGENTS.md / GEMINI.md are its exact copies.
 $read = { param($rel) $f = Join-Path $HomeDir $rel; if (Test-Path $f) { [IO.File]::ReadAllText($f, $utf8) } else { $null } }
@@ -70,6 +70,13 @@ foreach ($rel in $hookFiles + $ruleFiles) {
 Step '3/3 제거'
 foreach ($rel in $hookFiles) {
     $out = & node $merge remove-hooks (Join-Path $HomeDir $rel) $(if ($dry) { '--dry-run' }) 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "설정 파일 수정 실패: $out" }
+    "  $out"
+}
+# -Strict deny rules: remove only the ones the harness recorded as added (before the record is moved away below).
+$strictRecord = Join-Path $claudeDir 'harness-strict.json'
+if ((Test-Path $strictRecord) -and ($hookFiles -contains '.claude\settings.json')) {
+    $out = & node $merge remove-strict (Join-Path $HomeDir '.claude\settings.json') $strictRecord $(if ($dry) { '--dry-run' }) 2>&1
     if ($LASTEXITCODE -ne 0) { throw "설정 파일 수정 실패: $out" }
     "  $out"
 }

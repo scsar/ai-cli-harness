@@ -9,6 +9,7 @@
   .\install.ps1 -AgyDefaults   # agy asks less: sandboxed commands, auto-approved workspace edits
   .\install.ps1 -Rules dev     # rules for developers (basic = non-developers, unity = developers + Unity)
   .\install.ps1 -NoPlugins     # skip caveman + ponytail (no downloads from GitHub)
+  .\install.ps1 -Strict        # also add Claude's own deny rules (secrets, Unity files, force push) + agy sandbox defaults
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -16,8 +17,10 @@ param(
     [string]$HomeDir = $HOME,
     [switch]$Yes,
     [switch]$AgyDefaults,
-    [switch]$NoPlugins
+    [switch]$NoPlugins,
+    [switch]$Strict
 )
+if ($Strict) { $AgyDefaults = $true }
 $ErrorActionPreference = 'Stop'
 $pkg = $PSScriptRoot
 $HarnessVersion = 'v' + [IO.File]::ReadAllText((Join-Path $pkg 'VERSION')).Trim()  # written into the CLAUDE.md stamp
@@ -96,6 +99,10 @@ else {
     foreach ($k in $plugins.Keys) { Write-Host "      $k $($plugins[$k].tag)  https://github.com/$($plugins[$k].repo)" }
     Write-Host '    받지 않으려면 -NoPlugins 옵션으로 실행하세요.'
 }
+if ($Strict) {
+    Write-Host '  - 엄격 모드(-Strict): Claude 자체 차단 규칙을 추가합니다. 비밀 파일(.env, .env.example 포함, 키) 읽기, Unity 파일 쓰기,'
+    Write-Host '    force push / reset --hard / --no-verify 는 승인해도 실행되지 않습니다. agy는 샌드박스 기본값을 켭니다.'
+}
 Write-Host '  - 바꾸기 전 원본은 모두 사용자 폴더\.claude\backups 에 보관합니다.'
 if (-not $Yes -and -not $dry) {
     $answer = Read-Host '설치할까요? (Y/N)'
@@ -115,7 +122,7 @@ Step '1/5 기존 파일 백업'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $backup = Join-Path $HomeDir ".claude\backups\harness-install-$stamp"
 $targets = @('.claude\CLAUDE.md', '.claude\CLAUDE.base.md', '.claude\harness-reminder.md', '.claude\harness-reminder.js', '.claude\sync-harness.ps1',
-    '.claude\guard-hook.js', '.claude\guard-hook.test.js', '.claude\check-codex-hooks.js',
+    '.claude\guard-hook.js', '.claude\guard-hook.test.js', '.claude\check-codex-hooks.js', '.claude\harness-strict.json',
     '.claude\settings.json', '.codex\hooks.json', '.codex\AGENTS.md',
     '.gemini\GEMINI.md', '.gemini\config\hooks.json', '.gemini\antigravity-cli\settings.json')
 $n = 0
@@ -183,6 +190,8 @@ $guard = Join-Path $p.claudeDir 'guard-hook.js'
 Merge guard-hook $p.claudeSettings $guard claude
 if ($has.codex) { Merge guard-hook $p.codexHooks $guard codex }
 if ($has.agy)   { Merge agy-guard  $p.agyHooks   $guard agy }
+# Strict: Claude's own deny rules on top of the guard; the rules added are recorded so uninstall removes only those.
+if ($Strict) { Merge strict-deny $p.claudeSettings (Join-Path $p.claudeDir 'harness-strict.json') }
 
 # 3b. agy defaults (optional): fewer needless permission prompts
 if ($AgyDefaults) {

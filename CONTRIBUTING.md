@@ -12,6 +12,7 @@ node harness\check-codex-hooks.js --self-test                                   
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\install-overlay.test.ps1   # install + CLAUDE.local.md (temp homes)
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\restore.test.ps1           # restore (temp home)
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\uninstall.test.ps1         # uninstall (temp homes)
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\strict.test.ps1            # -Strict deny rules (temp homes)
 ```
 
 The PowerShell tests install into throwaway folders under `%TEMP%` and never touch your real home.
