@@ -1,0 +1,75 @@
+# Build CLAUDE.md = CLAUDE.base.md (package rules) + CLAUDE.local.md (personal rules),
+# copy it -> Codex AGENTS.md, agy GEMINI.md, then check that the hooks are still registered.
+# -Rebuild: rebuild even if CLAUDE.md was edited by hand (the old file is backed up first).
+param([string]$HomeDir = $HOME, [switch]$Rebuild)
+$ErrorActionPreference = 'Stop'
+$warn = 0
+$utf8 = New-Object System.Text.UTF8Encoding $false
+$src = Join-Path $HomeDir '.claude\CLAUDE.md'
+$base = Join-Path $HomeDir '.claude\CLAUDE.base.md'
+$local = Join-Path $HomeDir '.claude\CLAUDE.local.md'
+
+# Line 1 stamp: version, rule set, and a hash of the rest, so a hand-edited CLAUDE.md is detected and never overwritten silently.
+$stampRe = '^<!-- ai-cli-harness (v\S+) rules=(\w+)(?: body=(\w+))? -->\r?\n'
+function Get-BodyHash($text) {
+    $bytes = [Security.Cryptography.SHA256]::Create().ComputeHash($utf8.GetBytes($text))
+    (($bytes | ForEach-Object { $_.ToString('x2') }) -join '').Substring(0, 12)
+}
+if (Test-Path $base) {
+    $b = [IO.File]::ReadAllText($base, $utf8)
+    if ($b -notmatch $stampRe) { throw "stamp missing in $base (reinstall the harness)" }
+    $ver = $Matches[1]; $rules = $Matches[2]
+    $body = $b.Substring($Matches[0].Length)
+    $o = if (Test-Path $local) { [IO.File]::ReadAllText($local, $utf8).Trim() } else { '' }
+    if ($o) { $body = $body.TrimEnd() + "`n`n<!-- Personal rules from ~/.claude/CLAUDE.local.md: edit that file, then run sync-harness.ps1 -->`n" + $o + "`n" }
+    $new = "<!-- ai-cli-harness $ver rules=$rules body=$(Get-BodyHash $body) -->`n" + $body
+    $cur = if (Test-Path $src) { [IO.File]::ReadAllText($src, $utf8) } else { '' }
+    $intact = ($cur -eq '') -or (($cur -match $stampRe) -and $Matches[3] -eq (Get-BodyHash $cur.Substring($Matches[0].Length)))
+    if ($cur -ne $new) {
+        if ($intact -or $Rebuild) {
+            if (-not $intact) {
+                $bak = Join-Path $HomeDir ".claude\backups\CLAUDE.md-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+                New-Item -ItemType Directory -Force (Split-Path $bak) | Out-Null
+                Copy-Item $src $bak
+                "backed up hand-edited CLAUDE.md: $bak (move your own lines to $local)"
+            }
+            [IO.File]::WriteAllText($src, $new, $utf8)
+            "rebuilt: $src"
+        } else {
+            "WARN $src was edited by hand, so it was not rebuilt. Move your lines to $local, then run: sync-harness.ps1 -Rebuild"; $warn++
+        }
+    }
+    "rules: ai-cli-harness $ver ($rules)$(if ($o) { ' + CLAUDE.local.md' })"
+} else {
+    "WARN $base missing: CLAUDE.md is not built from the package (installed before v1.0?). Rerun the installer to use CLAUDE.local.md."; $warn++
+}
+if (-not (Test-Path $src)) { throw "source missing: $src" }
+$hash = (Get-FileHash $src).Hash
+
+foreach ($rel in '.codex\AGENTS.md', '.gemini\GEMINI.md') {
+    $dst = Join-Path $HomeDir $rel
+    if (-not (Test-Path (Split-Path $dst))) { "skipped (CLI dir missing): $dst"; continue }
+    Copy-Item $src $dst -Force
+    if ((Get-FileHash $dst).Hash -ne $hash) { throw "hash mismatch after copy: $dst" }
+    "synced: $dst"
+}
+
+# Check: tool updates (Orca, CLI) may rewrite hook files and drop our hooks. Warn only; never auto-repair.
+foreach ($rel in '.claude\settings.json', '.codex\hooks.json', '.gemini\config\hooks.json') {
+    $f = Join-Path $HomeDir $rel
+    if (-not (Test-Path (Split-Path $f))) { continue }  # CLI not installed
+    if (-not (Test-Path $f)) { "WARN missing hook file: $f"; $warn++; continue }
+    $text = Get-Content $f -Raw
+    foreach ($hook in 'harness-reminder.js', 'guard-hook.js') {
+        if ($text -notmatch [regex]::Escape($hook)) { "WARN $hook not registered in $f"; $warn++ }
+    }
+}
+$test = Join-Path $HomeDir '.claude\guard-hook.test.js'
+if (-not (Test-Path $test)) { "WARN missing $test"; $warn++ }
+else {
+    $out = & node $test 2>&1
+    if ($LASTEXITCODE -ne 0) { "WARN guard-hook self-check failed:"; $out; $warn++ } else { "$out" }
+}
+if ($warn -eq 0) { "hooks OK" } else { "$warn warning(s)" }
+"Note: Codex re-approval is needed after any hook command change (run interactive codex)."
+$global:LASTEXITCODE = 0

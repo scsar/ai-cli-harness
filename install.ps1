@@ -1,0 +1,215 @@
+﻿<#
+.SYNOPSIS
+  Install the shared AI CLI harness (Claude Code, Codex, Antigravity CLI): rules for non-developers (default), developers or Unity developers.
+  Easiest way: double-click 설치하기.bat.
+.EXAMPLE
+  .\install.ps1 -WhatIf        # show what would change, change nothing
+  .\install.ps1                # harness, reminder hooks, caveman + ponytail (asks Y/N first)
+  .\install.ps1 -Yes           # same, without the Y/N question
+  .\install.ps1 -AgyDefaults   # agy asks less: sandboxed commands, auto-approved workspace edits
+  .\install.ps1 -Rules dev     # rules for developers (basic = non-developers, unity = developers + Unity)
+#>
+[CmdletBinding(SupportsShouldProcess)]
+param(
+    [ValidateSet('basic', 'dev', 'unity')][string]$Rules = 'basic',
+    [string]$HomeDir = $HOME,
+    [switch]$Yes,
+    [switch]$AgyDefaults
+)
+$ErrorActionPreference = 'Stop'
+$HarnessVersion = 'v1.0'  # written into the CLAUDE.md stamp; bump on each release
+$pkg = $PSScriptRoot
+$dry = [bool]$WhatIfPreference
+$realHome = ((Resolve-Path $HomeDir).Path -eq (Resolve-Path $HOME).Path)
+$merge = Join-Path $pkg 'tools\merge-config.js'
+
+function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
+function Stop-Install($msg) { Write-Host "`n[중단] $msg" -ForegroundColor Yellow; exit 1 }
+function Merge { param([Parameter(ValueFromRemainingArguments)]$a)
+    $out = & node $merge @a $(if ($dry) { '--dry-run' }) 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "설정 파일 수정 실패: $out" }
+    "  $out"
+}
+# Make sure command $cmd exists; if not, offer to install winget package $id. Returns $true when $cmd is usable.
+function Install-WithWinget($cmd, $id, $name) {
+    if (Get-Command $cmd -ErrorAction SilentlyContinue) { return $true }
+    if ($dry) { Write-Host "  [미리보기] $name 이(가) 없어 winget으로 설치할 예정입니다."; return $false }
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Write-Host "  $name 이(가) 없고, 자동 설치 도구(winget)도 찾지 못했습니다." -ForegroundColor Yellow; return $false }
+    if (-not $Yes -and (Read-Host "$name 이(가) 필요합니다. 지금 설치할까요? (Y/N)") -notmatch '^[yY]') { return $false }
+    Write-Host "$name 을(를) 설치합니다. 관리자 권한을 묻는 창이 뜨면 '예'를 누르세요." -ForegroundColor Cyan
+    winget install -e --id $id --accept-source-agreements --accept-package-agreements | Out-Host
+    # New installs land in the registry PATH; reload it so this window finds the command without a restart
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+    if (Get-Command $cmd -ErrorAction SilentlyContinue) { return $true }
+    Write-Host "  $name 자동 설치에 실패했습니다." -ForegroundColor Yellow
+    return $false
+}
+
+# 0. Prerequisites, explained in plain Korean
+if (-not (Install-WithWinget node 'OpenJS.NodeJS.LTS' 'Node.js')) {
+    if ($dry) { Write-Host '  나머지 미리보기는 Node.js 설치 후 다시 실행하세요.'; exit 0 }
+    Stop-Install @'
+Node.js를 직접 설치해 주세요.
+  1. https://nodejs.org 에 접속합니다.
+  2. 'LTS'라고 적힌 버튼을 눌러 받은 파일을 실행하고, 계속 '다음'을 누릅니다.
+  3. 설치가 끝나면 이 창을 닫고 설치하기.bat를 다시 더블클릭합니다.
+'@
+}
+
+$agyExe = Join-Path $env:LOCALAPPDATA 'agy\bin\agy.exe'
+$has = [ordered]@{
+    claude = [bool](Get-Command claude -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $HomeDir '.claude'))
+    codex  = [bool](Get-Command codex  -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $HomeDir '.codex'))
+    agy    = [bool](Get-Command agy    -ErrorAction SilentlyContinue) -or (Test-Path $agyExe)
+}
+if (-not $has.claude -and -not (Install-WithWinget claude 'Anthropic.ClaudeCode' 'Claude Code') -and -not $dry) {
+    Stop-Install @'
+Claude Code를 직접 설치해 주세요.
+  1. https://claude.com/claude-code 에 접속해 Windows 설치 방법을 따라 합니다.
+  2. 설치가 끝나면 이 창을 닫고 설치하기.bat를 다시 더블클릭합니다.
+'@
+}
+
+Step "찾은 AI 프로그램$(if ($dry) { ' [미리보기: 아무것도 바꾸지 않음]' })"
+$labels = @{ claude = 'Claude (앱 또는 Claude Code)'; codex = 'Codex'; agy = 'Antigravity CLI' }
+$has.GetEnumerator() | ForEach-Object { "  $($labels[$_.Key]): $(if ($_.Value) { '있음' } else { '없음 (건너뜀)' })" }
+
+$profileLabel = @{ basic = '비개발자용'; dev = '개발자용'; unity = '개발자용 + Unity' }[$Rules]
+Write-Host "`n규칙 종류: $profileLabel ($Rules)"
+Write-Host @'
+
+설치하면 다음이 바뀝니다.
+  - AI 작업 규칙 파일(CLAUDE.md)을 새로 넣습니다. 기존 파일은 백업한 뒤 교체합니다.
+  - 매번 대화할 때 핵심 규칙을 다시 알려주는 장치(알림 훅)를 등록합니다.
+  - 한글 파일을 깨뜨리는 명령, 위험한 git 명령을 실행 전에 막는 장치(안전 훅)를 등록합니다.
+  - caveman(짧은 답변), ponytail(코드는 필요한 만큼만) 플러그인을 인터넷(GitHub)에서 받아 설치합니다.
+  - 바꾸기 전 원본은 모두 사용자 폴더\.claude\backups 에 보관합니다.
+'@
+if (-not $Yes -and -not $dry) {
+    $answer = Read-Host '설치할까요? (Y/N)'
+    if ($answer -notmatch '^[yY]') { Stop-Install '설치를 취소했습니다. 아무것도 바뀌지 않았습니다.' }
+}
+
+$p = @{
+    claudeDir      = Join-Path $HomeDir '.claude'
+    claudeSettings = Join-Path $HomeDir '.claude\settings.json'
+    codexHooks     = Join-Path $HomeDir '.codex\hooks.json'
+    agyHooks       = Join-Path $HomeDir '.gemini\config\hooks.json'
+    agySettings    = Join-Path $HomeDir '.gemini\antigravity-cli\settings.json'
+}
+
+# 1. Backup every file this script may touch
+Step '1/5 기존 파일 백업'
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$backup = Join-Path $HomeDir ".claude\backups\harness-install-$stamp"
+$targets = @('.claude\CLAUDE.md', '.claude\CLAUDE.base.md', '.claude\harness-reminder.md', '.claude\harness-reminder.js', '.claude\sync-harness.ps1',
+    '.claude\guard-hook.js', '.claude\guard-hook.test.js',
+    '.claude\settings.json', '.codex\hooks.json', '.codex\AGENTS.md',
+    '.gemini\GEMINI.md', '.gemini\config\hooks.json', '.gemini\antigravity-cli\settings.json')
+$n = 0
+foreach ($rel in $targets) {
+    $src = Join-Path $HomeDir $rel
+    if (-not (Test-Path $src)) { continue }
+    $dst = Join-Path $backup $rel
+    if ($PSCmdlet.ShouldProcess($src, "backup to $dst")) {
+        New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
+        Copy-Item $src $dst
+    }
+    $n++
+}
+"  파일 $n 개 -> $backup"
+
+# 2. Harness files
+Step '2/5 AI 작업 규칙 파일 설치'
+# Rule sources: basic has its own files; dev and unity share CLAUDE.dev.md, unity fills the <!-- UNITY --> slot
+$h = Join-Path $pkg 'harness'
+$utf8 = New-Object System.Text.UTF8Encoding $false
+if ($Rules -eq 'basic') {
+    $ruleText = [IO.File]::ReadAllText((Join-Path $h 'CLAUDE.basic.md'), $utf8)
+    $reminderSrc = Join-Path $h 'harness-reminder.basic.md'
+} else {
+    $ruleText = [IO.File]::ReadAllText((Join-Path $h 'CLAUDE.dev.md'), $utf8)
+    $unity = if ($Rules -eq 'unity') { [IO.File]::ReadAllText((Join-Path $h 'CLAUDE.unity.md'), $utf8) } else { '' }
+    $ruleText = $ruleText -replace '(?m)^<!-- UNITY -->\r?\n', $unity.Replace('$', '$$')
+    $reminderSrc = Join-Path $h 'harness-reminder.dev.md'
+}
+# CLAUDE.md is rebuilt by sync-harness.ps1 (step 5) from CLAUDE.base.md + the user's CLAUDE.local.md, which install never overwrites.
+$existing = Join-Path $p.claudeDir 'CLAUDE.md'
+$localRules = Join-Path $p.claudeDir 'CLAUDE.local.md'
+if ((Test-Path $existing) -and -not (Test-Path $localRules)) {
+    $old = [IO.File]::ReadAllText($existing, $utf8)
+    if ($old -match '^<!-- ai-cli-harness ') { }  # built by this installer: personal rules already live in CLAUDE.local.md
+    elseif ($old -match '^\s*# Global harness') {
+        Write-Warning "이전 버전의 하네스 규칙(CLAUDE.md)을 교체합니다. 직접 추가한 줄이 있었다면 백업($backup\.claude\CLAUDE.md)에서 그 줄만 $localRules 로 옮긴 뒤 점검하기.bat를 실행하세요."
+    } else {
+        Write-Host "  기존 CLAUDE.md는 직접 쓰신 규칙으로 보입니다. 하네스 규칙 뒤에 붙여 계속 쓸 수 있습니다."
+        $move = (-not $Yes) -and (-not $dry) -and ((Read-Host '  이 내용을 개인 규칙 파일(CLAUDE.local.md)로 옮길까요? (Y/N)') -match '^[yY]')
+        if ($move) { Copy-Item $existing $localRules; "  옮김: $localRules" }
+        else { Write-Warning "옮기지 않았습니다. 원래 내용은 백업에 있습니다: $backup\.claude\CLAUDE.md" }
+    }
+}
+if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($Rules)")) {
+    New-Item -ItemType Directory -Force $p.claudeDir | Out-Null
+    [IO.File]::WriteAllText((Join-Path $p.claudeDir 'CLAUDE.base.md'), "<!-- ai-cli-harness $HarnessVersion rules=$Rules -->`n" + $ruleText, $utf8)
+    Copy-Item $reminderSrc (Join-Path $p.claudeDir 'harness-reminder.md') -Force
+}
+"  CLAUDE.base.md, harness-reminder.md ($Rules $HarnessVersion)"
+foreach ($f in 'harness-reminder.js', 'sync-harness.ps1', 'guard-hook.js', 'guard-hook.test.js') {
+    if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir $f), 'copy')) {
+        Copy-Item (Join-Path $h $f) (Join-Path $p.claudeDir $f) -Force
+    }
+    "  $f"
+}
+
+# 3. Reminder hooks (appended next to existing hooks, never duplicated)
+Step '3/5 알림 훅, 안전 훅 등록'
+$js = Join-Path $p.claudeDir 'harness-reminder.js'
+Merge prompt-hook $p.claudeSettings $js claude
+if ($has.codex) { Merge prompt-hook $p.codexHooks $js codex }
+if ($has.agy)   { Merge agy-hook    $p.agyHooks   $js agy }
+$guard = Join-Path $p.claudeDir 'guard-hook.js'
+Merge guard-hook $p.claudeSettings $guard claude
+if ($has.codex) { Merge guard-hook $p.codexHooks $guard codex }
+if ($has.agy)   { Merge agy-guard  $p.agyHooks   $guard agy }
+
+# 3b. agy defaults (optional): fewer needless permission prompts
+if ($AgyDefaults) {
+    Step 'agy 기본값'
+    if ($has.agy) { Merge agy-defaults $p.agySettings } else { '  건너뜀: agy 없음' }
+}
+
+# 4. Plugins (use the CLIs, so only against the real home)
+Step '4/5 플러그인 설치: caveman, ponytail'
+if (-not $realHome) { Write-Warning '건너뜀: 플러그인은 실제 사용자 폴더에만 설치됩니다.' }
+elseif ($PSCmdlet.ShouldProcess('caveman, ponytail', 'install plugins')) {
+    $repos = @{ caveman = 'JuliusBrussee/caveman'; ponytail = 'DietrichGebert/ponytail' }
+    # The Claude desktop app alone has no `claude` command; plugins installed by the CLI also reach the app's Code tab
+    if (Install-WithWinget claude 'Anthropic.ClaudeCode' 'Claude Code(플러그인 설치용)') {
+        foreach ($name in $repos.Keys) {
+            claude plugin marketplace add $repos[$name]; claude plugin install "$name@$name"
+        }
+    } else { Write-Warning '건너뜀: claude 명령이 없어 Claude 플러그인을 설치하지 못했습니다. 규칙은 설치됩니다. 나중에 Claude Code를 설치하고 설치하기.bat를 다시 실행하세요.' }
+    if ($has.codex -and -not (Get-Command codex -ErrorAction SilentlyContinue)) {
+        Write-Warning '건너뜀: codex 명령이 없어 Codex 플러그인을 설치하지 못했습니다. 규칙은 설치됩니다.'
+    } elseif ($has.codex) {
+        codex plugin marketplace add $repos.ponytail; codex plugin add 'ponytail@ponytail'
+        # caveman has no Codex marketplace; its own installer adds the Codex skills + SessionStart hook
+        npx -y "github:$($repos.caveman)" -- --only codex
+    }
+    if ($has.agy) { & $(if (Get-Command agy -ErrorAction SilentlyContinue) { 'agy' } else { $agyExe }) plugin import claude }
+}
+
+# 5. Sync harness copies
+Step '5/5 Codex, agy에 규칙 복사'
+if ($PSCmdlet.ShouldProcess('AGENTS.md, GEMINI.md', 'sync')) {
+    foreach ($d in @(if ($has.codex) { '.codex' }) + @(if ($has.agy) { '.gemini' })) {
+        New-Item -ItemType Directory -Force (Join-Path $HomeDir $d) | Out-Null
+    }
+    & (Join-Path $p.claudeDir 'sync-harness.ps1') -HomeDir $HomeDir -Rebuild | ForEach-Object { "  $_" }
+}
+
+Step '설치 완료. 이제 할 일'
+'  1. 열려 있는 Claude(또는 Codex, agy) 창을 모두 닫고 다시 엽니다. 새 설정은 새로 열 때 적용됩니다.'
+'  2. Claude 앱(또는 Claude Code)에 로그인되어 있지 않다면 로그인합니다.'
+if ($has.codex) { '  3. Codex: Codex 앱(또는 codex)을 처음 열 때 새 훅을 믿을지 물으면 승인합니다.' }
+'  4. 확인: Claude에게 "HARNESS REMINDER로 시작하는 글이 보여?"라고 물어봅니다. 보인다고 하면 성공입니다.'
