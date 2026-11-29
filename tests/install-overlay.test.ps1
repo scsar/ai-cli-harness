@@ -24,6 +24,7 @@ function Sync($h, [switch]$Rebuild) {
     (powershell @a 2>&1 | Where-Object { "$_" -notmatch '^WARN codex hook not trusted|^\d+ warning\(s\)$' }) -join "`n"
 }
 $read = { param($f) [IO.File]::ReadAllText($f, $utf8) }
+$ver = [regex]::Escape('v' + (& $read (Join-Path $Pkg 'VERSION')).Trim())
 
 # A. Foreign CLAUDE.md, -Yes: not moved, backed up, CLAUDE.md built + stamped
 $h = New-Home '# my own rules'
@@ -31,10 +32,10 @@ $out = Install $h dev
 Check (-not (Test-Path "$h\.claude\CLAUDE.local.md")) 'A: -Yes does not move a foreign CLAUDE.md'
 Check ($out -match '옮기지 않았습니다') 'A: says it was not moved'
 $md = & $read "$h\.claude\CLAUDE.md"
-Check ($md -match '^<!-- ai-cli-harness v1\.0 rules=dev body=\w{12} -->') 'A: CLAUDE.md stamped'
+Check ($md -match "^<!-- ai-cli-harness $ver rules=dev body=\w{12} -->") 'A: CLAUDE.md stamped'
 Check ($md -notmatch 'my own rules') 'A: foreign rules replaced'
 Check ((& $read "$h\.codex\AGENTS.md") -eq $md) 'A: AGENTS.md = CLAUDE.md'
-Check ($out -match 'rules: ai-cli-harness v1\.0 \(dev\)') 'A: sync prints version'
+Check ($out -match "rules: ai-cli-harness $ver \(dev\)") 'A: sync prints version'
 
 # B. Overlay appended; sync idempotent
 [IO.File]::WriteAllText("$h\.claude\CLAUDE.local.md", "- Always use tabs.`n", $utf8)
@@ -60,7 +61,7 @@ Check ($md -notmatch 'hand edit' -and $md -match 'Always use tabs') 'C: -Rebuild
 $out = Install $h unity
 $md = & $read "$h\.claude\CLAUDE.md"
 Check ((& $read "$h\.claude\CLAUDE.local.md") -eq "- Always use tabs.`n") 'D: reinstall leaves CLAUDE.local.md untouched'
-Check ($md -match '^<!-- ai-cli-harness v1\.0 rules=unity ' -and $md -match 'Always use tabs' -and $md -match '### Unity') 'D: unity rules + overlay'
+Check ($md -match "^<!-- ai-cli-harness $ver rules=unity " -and $md -match 'Always use tabs' -and $md -match '### Unity') 'D: unity rules + overlay'
 
 # E. Old harness CLAUDE.md (no stamp): replaced with a hint, not moved
 $h2 = New-Home "# Global harness (shared by Claude Code, Codex, Antigravity CLI)`n- personal line`n"

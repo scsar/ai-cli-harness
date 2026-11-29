@@ -87,7 +87,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예: "작업 규칙
 - `CLAUDE.md`: 직접 고친 흔적이 있으면 덮어쓰지 않고 `WARN`으로 알려줍니다. 고친 줄을 `CLAUDE.local.md`로 옮긴 뒤 `sync-harness.ps1 -Rebuild`를 실행하세요.
 - `CLAUDE.base.md`(하네스 규칙 원본), `AGENTS.md`, `GEMINI.md`(복사본), `harness-reminder.md`(매번 다시 알려주는 핵심 규칙).
 
-`CLAUDE.md` 첫 줄의 `<!-- ai-cli-harness v1.0 rules=dev ... -->`는 설치된 버전과 규칙 종류입니다. 점검할 때도 `rules: ai-cli-harness v1.0 (dev)`로 보여줍니다.
+`CLAUDE.md` 첫 줄의 `<!-- ai-cli-harness v1.0.0 rules=dev ... -->`는 설치된 버전(패키지의 `VERSION` 파일)과 규칙 종류입니다. 점검할 때도 `rules: ai-cli-harness v1.0.0 (dev)`로 보여줍니다. 바뀐 내용은 `CHANGELOG.md`에 있습니다.
 
 ## 참고
 
@@ -157,6 +157,7 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 | `점검하기.bat` | (설치 안 함) | 더블클릭으로 훅 점검 + 규칙 복사 (`sync-harness.ps1` 실행) |
 | `install.ps1` | (설치 안 함) | 실제 설치 스크립트 |
 | `되돌리기.bat`, `restore.ps1` | (설치 안 함) | 설치 백업으로 되돌리기 (더블클릭용 / 실제 스크립트) |
+| `VERSION`, `CHANGELOG.md` | (설치 안 함) | 패키지 버전 (`CLAUDE.md` 첫 줄에 기록됨) / 버전별 바뀐 내용 |
 | `harness/CLAUDE.basic.md` | `~/.claude/CLAUDE.base.md` | 비개발자용 작업 규칙 |
 | `harness/CLAUDE.dev.md` | `~/.claude/CLAUDE.base.md` | 개발자용 작업 규칙. `<!-- UNITY -->` 줄 자리에 Unity 규칙이 들어감 |
 | `harness/CLAUDE.unity.md` | (dev에 합쳐짐) | Unity 규칙 묶음. `unity` 종류일 때만 사용 |

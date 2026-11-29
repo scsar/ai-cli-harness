@@ -19,8 +19,8 @@ param(
     [switch]$NoPlugins
 )
 $ErrorActionPreference = 'Stop'
-$HarnessVersion = 'v1.0'  # written into the CLAUDE.md stamp; bump on each release
 $pkg = $PSScriptRoot
+$HarnessVersion = 'v' + [IO.File]::ReadAllText((Join-Path $pkg 'VERSION')).Trim()  # written into the CLAUDE.md stamp
 $dry = [bool]$WhatIfPreference
 $realHome = ((Resolve-Path $HomeDir).Path -eq (Resolve-Path $HOME).Path)
 $merge = Join-Path $pkg 'tools\merge-config.js'
