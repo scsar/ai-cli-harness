@@ -14,6 +14,7 @@ It installs one shared set of working rules into all three tools, and enforces t
 | Git Bash `sed -i` **turns CRLF into LF**, so the diff covers the whole file | Blocks it |
 | The AI hand-edits Unity `.prefab` / `.meta` files and **breaks asset references** | Blocks it |
 | `git push --force`, `reset --hard` or `--no-verify` without asking | Claude asks you first; Codex and agy block it |
+| The AI edits or deletes the harness's own hook settings or rule files and **switches the guard off** | Claude asks you first; Codex and agy block it |
 | The AI reads `.env` or an SSH key and **the secret ends up in the chat** | Claude asks you first; Codex and agy block it |
 | The AI changes, deletes or sends things without asking | The rules make it show a plan and wait for your approval, and move files to a backup instead of deleting them |
 | Rules live only in Claude, so Codex and agy do as they please | One rule source is copied to all three tools, and a check warns you about missing hooks |
@@ -52,8 +53,8 @@ Command line (PowerShell):
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # preview, change nothing
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # no Y/N question
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # basic (default) | dev | unity (= dev -Add unity)
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # blocks: office, web, data, unity
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip caveman + ponytail and the update check (no GitHub access)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # blocks: office, web, data, unity, meeting
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip caveman + ponytail and the update check (winget may still offer Node.js if missing)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks less (sandboxed commands)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add Claude's own deny rules (see below)
 ```
@@ -67,7 +68,7 @@ The caveman (short answers) and ponytail (minimal code) plugins are pinned to th
 
 - **Log.** Every blocked or asked call is written to `%USERPROFILE%\.claude\guard-log.jsonl`: time, CLI, tool, rule,
   decision, and the target path or the first 200 characters of the command. File contents are never logged.
-  Inline key and token values such as `API_KEY=...`, `Bearer ...` and `sk-`/`ghp_` tokens are masked as `***`.
+  Inline key and token values such as `API_KEY=...`, `Bearer ...`, `sk-`/`ghp_` tokens, `curl -u user:pass`, JWTs and `sig=` in URLs are masked as `***`.
   Masking is best effort, so check the log before sharing it. The log rotates at 1 MB.
 - **Auto mode.** In Claude's auto mode an approval prompt becomes a block. With `permission_mode` `auto`, `dontAsk`
   or `bypassPermissions`, an "ask" would be approved without you ever seeing it, so the guard blocks the call and
@@ -105,8 +106,8 @@ Install and update never touch `CLAUDE.local.md`.
 ## Undo and uninstall
 
 - `되돌리기.bat` (`restore.ps1`) copies one install backup back into place. The current state is backed up first.
-  Harness files the install created (hooks, strict settings) are moved into that backup too, so no hook stays
-  active. Backups made before 1.4.1 do not list created files; those files stay.
+  Files that install really created (hooks, strict settings) are moved into that backup too; files made later by
+  you or another program are left alone. Backups made before 1.6.0 have no reliable list, so their files stay.
 - `제거하기.bat` (`uninstall.ps1`) removes only what the harness added: its hooks, its files and the rule files it
   built. Other hooks, `CLAUDE.local.md` and the plugins stay. Removed files are moved to
   `backups\harness-uninstall-<timestamp>\`.

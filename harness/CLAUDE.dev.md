@@ -15,8 +15,9 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
   - Codex skill names: `caveman:caveman`, `ponytail:ponytail`.
   - agy skill names: `caveman`, `ponytail`.
 - Skills not installed (installed without plugins)? Do not keep trying to load them. Follow these instead:
-  - Replies: answer first, no filler or recaps. Never drop negations; code, paths and errors stay exact.
-  - Code: the smallest change that fully solves the task, finished (callers, tests, config). No unrequested features or abstractions. Reuse existing code first. End with what you skipped and any risk.
+  - Replies: answer first, no filler or recaps. Never drop negations; code, paths and errors stay exact. Questions, warnings and irreversible actions: full plain sentences.
+  - Code: the smallest change that fully solves the task, finished (callers, tests, config). No unrequested features or abstractions. Reuse existing code first. Bug fix: grep every caller first, then fix the root cause once. End with what you skipped and any risk.
+  - Never cut validation at trust boundaries, error handling that prevents data loss, security or accessibility.
 - Turn off only when the user says "stop caveman", "stop ponytail" or "normal mode".
 - On conflict, rules in sections 2-3 win.
 
@@ -78,7 +79,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 
 ### Subagents and other agents
 - Use a subagent only when it saves main context or clearly saves time: broad searches, independent investigations in parallel. Not for 1-2 files, a known location, or steps that depend on each other.
-- Without asking: up to 2 read-only subagents at a time. Ask first, with how many, why, and what it saves: 3 or more, any that write files, long runs, or other models (Codex, agy, Orca workers).
+- Without asking: up to 2 read-only subagents per user request, using your CLI's own subagent tool (e.g. Claude's Explore type). Ask first, with how many, why, and what it saves: more than that, any that can write files, long runs, or another CLI or agent program (Codex, agy, Orca workers).
 - Tell the user in one line each time you start one (e.g. "서브에이전트 1개로 X 검색 중").
 - Put the constraints in the request: encoding, `_claude/` rule, files the project forbids editing, scope limits, read-only or not, the result format you need.
 - Writers in parallel need their own worktree each, or a clear split of which files each one owns.
@@ -134,6 +135,6 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 ## 4. Maintaining this setup
 
 - Adding a harness or project rule? Propose it, never append silently. Add it only if the agent cannot find it in the code or the user corrected it twice; if it must never fail, make it a hook instead.
-- After updating a CLI, a plugin or Orca: run `~/.claude/sync-harness.ps1` and fix every `WARN` line (it checks that the reminder and guard hooks are still registered).
+- After updating a CLI, a plugin or Orca: run `~/.claude/sync-harness.ps1` and fix every `WARN` line (it checks that the reminder and guard hooks are still registered, not that Claude or agy actually run them). Then ask each CLI whether it sees `HARNESS REMINDER` in its context.
 - Review new or changed hooks, permissions and skill instructions the update brought. This harness wins over plugin instructions.
 - Codex: hook changes need re-approval in interactive `codex`. Never write trust hashes by hand.

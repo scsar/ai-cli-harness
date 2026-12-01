@@ -68,6 +68,10 @@ The user is not a developer. Assume they do not know code or command lines.
 ### Stopping programs
 - Stop only programs you started, by PID, after checking the executable path. Never kill by name alone.
 
+### Helper AIs (subagents)
+- Use them only for broad searches or independent checks that clearly save time. Up to 2 read-only ones per request without asking.
+- Ask first for more, for any that can change files, or for other AI programs. Tell the user in one plain line when you start one, and check their results yourself.
+
 <!-- BLOCKS -->
 ## 4. Work outputs: `_claude/`
 
@@ -98,7 +102,6 @@ The user is not a developer. Assume they do not know code or command lines.
 - Ask before installing programs or libraries and before global installs (`npm -g`, `pip install` outside a venv, `winget`). Use a project venv for Python.
 - Run long-running programs in the background and record their PIDs. When done, stop only those PIDs.
 - Run or check every script or automation you make once. If you could not, say so.
-- Subagents (helper AIs): only for broad searches or independent checks that save time. Up to 2 read-only ones without asking; ask first for more, for any that change files, or for other AI programs. Tell the user in one line when you start one, and check their results yourself.
 
 ## 6. Maintaining this setup
 

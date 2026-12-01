@@ -16,6 +16,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 | AI가 `.env`나 SSH 키를 읽어서 **비밀번호가 대화에 그대로 드러나는** 경우 | 읽기 전에 확인 창을 띄우거나 막습니다 |
 | 묻지도 않고 파일을 바꾸거나 지우거나, 밖으로 보내는 경우 | 먼저 계획을 보여주고 허락을 받습니다. 지워야 할 때는 백업 폴더로 옮기는 방법을 먼저 제안합니다 |
 | 같은 실수를 계속 되풀이하거나, 대화가 길어지면서 처음 목표를 잊는 경우 | 2~3번 실패하면 멈추고 상황을 보고합니다. `meeting` 분야를 고르면 대화가 길어질 때 중간 점검("회의")을 합니다 |
+| AI가 훅 설정이나 규칙 파일을 고쳐 **안전 훅을 스스로 꺼 버리는** 경우 | 확인 창을 띄우거나 막습니다 |
 | Claude에만 규칙을 넣어서 Codex, agy는 규칙 없이 움직이는 경우 | 규칙 원본 하나를 세 도구에 똑같이 복사하고, 빠진 설정이 있으면 알려줍니다 |
 
 ### 규칙 종류와 분야를 고를 수 있습니다
@@ -42,7 +43,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 
 ## 규칙 종류와 분야 고르기
 
-`설치하기.bat`을 더블클릭하면 설치 창이 뜹니다. 창에서 고르는 항목은 세 가지입니다.
+`설치하기.bat`을 더블클릭하면 설치 창이 뜹니다. 창에서 고르는 항목은 네 가지입니다.
 
 1. **규칙 종류**: 비개발자용(`basic`)과 개발자용(`dev`) 중 하나를 고릅니다.
 2. **분야**: 하는 일에 맞는 분야를 고릅니다. 하나도 고르지 않아도 괜찮습니다.
@@ -58,7 +59,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 3. **Strict 모드**: Claude 자체 차단 규칙을 한 겹 더 겁니다(아래 "엄격 모드" 참고).
 4. **플러그인 없이 설치**: caveman, ponytail을 GitHub에서 받지 않습니다. 외부 프로그램 설치가 막힌 회사 PC에서 고르시면 됩니다.
 
-어떤 조합을 고르든 계획 승인, 백업, 안전 훅 같은 기본 안전 장치는 똑같이 적용됩니다. 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 창은 지난번에 고른 상태로 열리며, **체크를 푼 분야와 Strict 모드는 다시 설치할 때 꺼집니다.**
+어떤 조합을 고르든 계획 승인, 백업, 안전 훅 같은 기본 안전 장치는 똑같이 적용됩니다. 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 창은 지난번에 고른 상태로 열리며, **체크를 푼 분야와 Strict 모드는 다시 설치할 때 꺼집니다.** 창 없이(`설치하기-개발자.bat`, `install.ps1`에 `-Add` 없이) 다시 설치하면 지난번 분야를 그대로 유지합니다. 처음 설치하는 개발자용과 1.5.0 이전에서 올라오는 경우에는 `meeting`이 함께 켜집니다.
 
 창 없이 바로 설치하고 싶다면 `설치하기-개발자.bat`(개발자용)이나 `설치하기-유니티.bat`(개발자용 + `unity`)을 더블클릭하면 됩니다. 창을 열 수 없는 PC에서는 `설치하기.bat`이 자동으로 비개발자용 콘솔 설치로 넘어갑니다.
 
@@ -83,7 +84,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 
 - 덮어쓰기 전에 지금 상태를 `사용자 폴더\.claude\backups\harness-restore-<날짜시간>\`에 따로 보관하며, 기존 백업은 지우지 않습니다.
 - 설치한 뒤에 그 파일들을 직접 고쳤거나 다른 프로그램이 바꿨다면, 그 변경도 함께 되돌려집니다. (위 보관 폴더에는 남아 있습니다.)
-- 설치하면서 새로 생긴 하네스 파일(훅, 엄격 모드 설정 등)은 지우지 않고 위 보관 폴더로 옮깁니다. 그래서 되돌린 뒤에는 훅도 작동하지 않습니다. (1.4.1 이전에 만든 백업은 새로 생긴 파일을 기록하지 않아 그대로 남습니다.)
+- 설치하면서 새로 생긴 하네스 파일(훅, 엄격 모드 설정 등)은 지우지 않고 위 보관 폴더로 옮깁니다. 설치가 실제로 만든 파일만 옮기고, 설치 뒤에 다른 프로그램이나 사용자가 만든 파일은 건드리지 않습니다. 고른 백업에 원래 있던 설정(다른 훅 포함)은 그대로 되살아납니다. (1.6.0 이전에 만든 백업은 이 목록을 믿을 수 없어서 새로 생긴 파일도 그대로 남겨 둡니다.)
 - 플러그인(caveman, ponytail)은 그대로 둡니다.
 - Codex를 쓰신다면 되돌린 뒤 `codex`를 한 번 실행해 훅을 다시 승인해 주세요.
 
@@ -111,7 +112,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
 - `CLAUDE.md`: 직접 고친 흔적이 있으면 덮어쓰지 않고 `WARN`으로 알려줍니다. 고친 줄을 `CLAUDE.local.md`로 옮긴 뒤 `sync-harness.ps1 -Rebuild`를 실행해 주세요.
 - `CLAUDE.base.md`(하네스 규칙 원본), `AGENTS.md`, `GEMINI.md`(복사본), `harness-reminder.md`(매번 다시 알려주는 핵심 규칙).
 
-`CLAUDE.md` 첫 줄의 `<!-- ai-cli-harness v1.3.0 rules=dev blocks=web,data ... -->`에는 설치된 버전(패키지의 `VERSION` 파일), 규칙 종류, 분야가 기록됩니다. 점검할 때도 `rules: ai-cli-harness v1.3.0 (dev + web,data)`처럼 보여줍니다. 버전별로 바뀐 내용은 `CHANGELOG.md`에서 볼 수 있습니다.
+`CLAUDE.md` 첫 줄의 `<!-- ai-cli-harness v1.6.0 rules=dev blocks=web,data ... -->`에는 설치된 버전(패키지의 `VERSION` 파일), 규칙 종류, 분야가 기록됩니다. 점검할 때도 `rules: ai-cli-harness v1.6.0 (dev + web,data)`처럼 보여줍니다. 버전별로 바뀐 내용은 `CHANGELOG.md`에서 볼 수 있습니다.
 
 ## 참고
 
@@ -135,7 +136,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # Y/N 질�
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy가 덜 묻도록 기본값 설정
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # 규칙 종류: basic(기본) | dev | unity(= dev -Add unity)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, web, data, unity, meeting (쉼표로 여러 개)
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail을 받지 않고 규칙과 훅만 설치 (설치 중 새 버전 확인도 하지 않음)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail을 받지 않고 설치 중 새 버전 확인도 하지 않음 (Node.js 등 필수 프로그램이 없으면 winget 설치는 따로 물어봄)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # 엄격 모드: Claude 자체 차단 규칙 추가 (아래 "엄격 모드")
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리기: 바뀔 내용만 보기 (-Yes: 질문 없이 가장 최근 백업으로)
 ```
@@ -151,6 +152,7 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 | DB를 초기화하거나 지우는 명령: `prisma migrate reset`, `db push --force-reset`, `supabase db reset`, `manage.py flush`, `rails db:drop`, `alembic downgrade base`, `dropdb`, 그리고 DB 프로그램(`psql`, `mysql`, `sqlite3` 등)으로 실행하는 `DROP TABLE`·`TRUNCATE TABLE`. **`web` 분야를 골랐을 때만** | 데이터가 사라집니다 | 확인 창 | 거부 |
 | 운영 배포나 공개: `vercel --prod`, `netlify deploy --prod`, `wrangler deploy`, `fly deploy`, `firebase deploy`, `npm publish`, `terraform apply`·`destroy`, `cdk deploy` 등(`--dry-run`은 허용합니다). **`web` 분야를 골랐을 때만** | 되돌리기 어렵고 외부에 바로 반영됩니다 | 확인 창 | 거부 |
 | `git push --force`(`+브랜치` 형태 포함), `reset --hard`, `--no-verify`, `--no-gpg-sign` | 되돌리기 어렵습니다 | 확인 창 | 거부 |
+| 하네스 자신의 파일을 고치거나 지우는 것: 훅 설정(`.claude/settings*.json`(프로젝트 폴더 포함), `.codex/hooks.json`·`config.toml`, `.gemini/config/hooks.json`, `.gemini/antigravity-cli/settings.json`), 사용자 폴더의 `guard-hook.js`·`harness-reminder.*`·`CLAUDE.md`·`AGENTS.md`·`GEMINI.md` 등. 편집 도구와 `>`·`cp`·`mv`·`rm`·`Remove-Item`이 대상이며, 읽기와 밖으로 백업 복사는 괜찮습니다. 내 규칙(`CLAUDE.local.md`)은 막지 않습니다 | AI가 훅을 끄거나 규칙을 지우면 나머지 보호가 모두 사라집니다 | 확인 창 | 거부 |
 | 비밀 파일 읽기 (`.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `credentials*.json`, `.npmrc`, `.pypirc`) | 키나 비밀번호가 대화에 드러납니다 | 확인 창 | 거부 |
 
 **Claude 자동 모드에서는 "확인 창"이 "거부"로 바뀝니다.** 자동 모드(`auto`)나 묻지 않는 모드(`dontAsk`, `bypassPermissions`)에서는 확인 창이 사용자에게 보이지 않고 자동으로 넘어가 버리기 때문입니다. 그래서 이 모드에서는 거부한 뒤 "필요하면 직접 실행해 주세요"라고 안내합니다. 기본 모드와 편집 자동 승인 모드(`acceptEdits`)에서는 확인 창이 그대로 뜹니다.
@@ -169,6 +171,9 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 > - `node -e`, `python -c`처럼 프로그램 안에서 직접 파일을 쓰거나 읽는 경우
 > - 경로를 변수에 담아 쓰는 경우 (`$f='a.cs'; Set-Content $f x`)
 > - Unity 파일이 든 폴더를 통째로 복사하거나 옮기는 경우 (`cp -r Assets/Scenes ...`)
+> - 사용자 폴더 안에서 상대 경로로 하네스 파일을 쓰는 경우 (`cd ~; echo x > .claude/guard-hook.js`), 공백이 든 상대 경로를 따옴표로 쓰는 경우
+>
+> 반대로 하네스 자기 보호는 이름만 같은 파일도 확인합니다. 예를 들어 프로젝트의 `.claude/settings.json`이나 테스트용 `.codex/config.toml`을 고칠 때도 Claude는 확인 창을 띄우고, Codex·agy는 거부합니다.
 >
 > 이런 부분은 계획 승인과 백업 규칙이 함께 지켜 줍니다.
 
@@ -213,7 +218,7 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `harness/CLAUDE.dev.md` | `~/.claude/CLAUDE.base.md` | 개발자용 작업 규칙 |
 | `harness/blocks/*.md` | (규칙에 합쳐짐) | 분야 규칙(`office`, `web`, `data`, `unity`, `meeting`). 고른 분야만 `<!-- BLOCKS -->` 줄 자리에 들어갑니다 |
 | (설치 때 생성) | `~/.claude/harness-blocks.json` | 고른 분야 목록. 안전 훅이 이 파일을 읽어 분야별 규칙을 켭니다 |
-| `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 매 턴 다시 알려주는 핵심 규칙 9줄 (dev와 unity는 같은 파일) |
+| `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 매 턴 다시 알려주는 핵심 규칙 8줄, `meeting`을 고르면 9줄 (dev와 unity는 같은 파일) |
 | `harness/guard-hook.js` | `~/.claude/` | 안전 훅. 위험한 명령을 실행 전에 막습니다 |
 | `harness/guard-hook.test.js` | `~/.claude/` | 안전 훅 자체 점검 (`node guard-hook.test.js`) |
 | `harness/check-codex-hooks.js` | `~/.claude/` | Codex가 우리 훅을 승인(신뢰)했는지 Codex에 물어 확인합니다. 승인 전이면 점검 때 `WARN`으로 알려줍니다 |

@@ -5,7 +5,7 @@
 - Start with `## 회의`. Short, in Korean:
   1. **목표:** the goal as you understand it now. Flag drift from the original request.
   2. **한 일:** finished work, what was verified and what was not.
-  3. **지금 상태:** what works, what does not, changes not yet committed.
+  3. **지금 상태:** what works, what does not, what is not saved or finished yet.
   4. **내가 정한 것:** choices made on your own judgment. The user may overturn them.
   5. **물어볼 것:** decisions the user must make.
   6. **위험:** what could go wrong next.
