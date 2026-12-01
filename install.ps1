@@ -163,9 +163,14 @@ if ((Test-Path $existing) -and -not (Test-Path $localRules)) {
         Write-Warning "이전 버전의 하네스 규칙(CLAUDE.md)을 교체합니다. 직접 추가한 줄이 있었다면 백업($backup\.claude\CLAUDE.md)에서 그 줄만 $localRules 로 옮긴 뒤 점검하기.bat를 실행하세요."
     } else {
         Write-Host "  기존 CLAUDE.md는 직접 쓰신 규칙으로 보입니다. 하네스 규칙 뒤에 붙여 계속 쓸 수 있습니다."
-        $move = (-not $Yes) -and (-not $dry) -and ((Read-Host '  이 내용을 개인 규칙 파일(CLAUDE.local.md)로 옮길까요? (Y/N)') -match '^[yY]')
+        if (-not $Yes -and -not $dry) {
+            Write-Host '    Y (권장, Enter): 내 규칙을 CLAUDE.local.md로 옮겨 하네스 규칙 뒤에 계속 적용합니다.'
+            Write-Host '    N: 내 규칙은 백업에만 남고 AI에게 더 이상 적용되지 않습니다.'
+        }
+        # Enter keeps the user's rules: only an explicit N leaves them in the backup alone.
+        $move = (-not $Yes) -and (-not $dry) -and ((Read-Host '  내 규칙을 옮길까요? (Y/n, Enter = Y)') -notmatch '^[nN]')
         if ($move) { Copy-Item $existing $localRules; "  옮김: $localRules" }
-        else { Write-Warning "옮기지 않았습니다. 원래 내용은 백업에 있습니다: $backup\.claude\CLAUDE.md" }
+        else { Write-Warning "옮기지 않았습니다. 내 규칙은 AI에게 더 이상 적용되지 않고 백업에만 있습니다: $backup\.claude\CLAUDE.md (다시 쓰려면 그 내용을 $localRules 로 옮긴 뒤 점검하기.bat 실행)" }
     }
 }
 if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($Rules)")) {

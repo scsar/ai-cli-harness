@@ -79,6 +79,17 @@ $h4 = New-Home '# my own rules'
 powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $h4 -Rules dev -WhatIf 2>&1 | Out-Null
 Check ((& $read "$h4\.claude\CLAUDE.md") -eq '# my own rules' -and -not (Test-Path "$h4\.claude\CLAUDE.base.md")) 'G: -WhatIf changes nothing'
 
-if ($fail) { "temp homes kept for inspection: $h $h2 $h3 $h4"; "$fail check(s) failed"; exit 1 }
-Remove-Item -Recurse -Force $h, $h2, $h3, $h4
+# H. Interactive: Y to install, Enter (empty) to the move question = move
+$h5 = New-Home '# my own rules'
+$out = Install $h5 basic -Interactive "Y`n`n"
+Check ((Test-Path "$h5\.claude\CLAUDE.local.md") -and (& $read "$h5\.claude\CLAUDE.local.md") -eq '# my own rules') 'H: Enter moves content to CLAUDE.local.md'
+
+# I. Interactive: N to the move question = not moved, and the warning says the rules stop applying
+$h6 = New-Home '# my own rules'
+$out = Install $h6 basic -Interactive "Y`nN`n"
+Check (-not (Test-Path "$h6\.claude\CLAUDE.local.md")) 'I: N does not move'
+Check ($out -match '더 이상 적용되지 않') 'I: warning says the rules no longer apply'
+
+if ($fail) { "temp homes kept for inspection: $h $h2 $h3 $h4 $h5 $h6"; "$fail check(s) failed"; exit 1 }
+Remove-Item -Recurse -Force $h, $h2, $h3, $h4, $h5, $h6
 'all checks OK'
