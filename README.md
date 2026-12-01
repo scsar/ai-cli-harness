@@ -112,6 +112,21 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
 - `CLAUDE.md`: 직접 고친 흔적이 있으면 덮어쓰지 않고 `WARN`으로 알려줍니다. 고친 줄을 `CLAUDE.local.md`로 옮긴 뒤 `sync-harness.ps1 -Rebuild`를 실행해 주세요.
 - `CLAUDE.base.md`(하네스 규칙 원본), `AGENTS.md`, `GEMINI.md`(복사본), `harness-reminder.md`(매번 다시 알려주는 핵심 규칙).
 
+### 하네스 규칙을 내 방식으로 바꾸기
+
+하네스가 정한 규칙과 안전 훅은 모두 **기본값**입니다. 아래 개인 파일 3개로 무엇이든 바꿀 수 있고, 이 파일들은 설치, 업데이트, 되돌리기, 제거 때 건드리지 않습니다.
+
+| 바꾸고 싶은 것 | 파일 (`사용자 폴더\.claude\`) | 방법 |
+|---|---|---|
+| 글로 된 규칙 | `CLAUDE.local.md` | 적은 내용이 하네스 규칙 뒤에 붙고, **충돌하면 내 규칙이 이깁니다** (예: "회의는 하지 않는다", "계획 승인은 파일 3개 이상 바꿀 때만"). 첫 줄에 `<!-- replace harness rules -->`를 쓰면 하네스 규칙을 빼고 이 파일만 씁니다. 바꾼 뒤 `점검하기.bat`을 실행합니다 |
+| 매 턴 다시 알려주는 핵심 규칙 | `harness-reminder.local.md` | 적은 내용이 리마인더 끝에 붙습니다. 첫 줄에 `<!-- replace harness reminder -->`를 쓰면 하네스 리마인더 대신 이 파일만 씁니다. 다음 질문부터 바로 적용됩니다 |
+| 안전 훅 | `harness-local.json` | `{"off": ["sed-inplace"], "allow": ["^git push --force origin my-branch$"]}`처럼 씁니다. `off`에 적은 규칙은 끄고, `allow`의 정규식(대소문자 무시)에 명령이나 경로가 맞으면 검사 없이 허용합니다. 다음 호출부터 바로 적용됩니다 |
+
+- 끌 수 있는 규칙 이름: `ps-write`, `sed-inplace`, `office-binary`, `unity-file`, `git-risky`, `harness-self`, `db-destructive`, `deploy`, `secret-read`. 막힌 이유는 `guard-log.jsonl`의 `rule` 칸에 나옵니다.
+- `harness-local.json`은 **직접 메모장으로 고쳐야 합니다.** AI가 스스로 안전 훅을 끄지 못하도록 이 파일은 자기 보호 대상입니다. 반대로 `CLAUDE.local.md`와 `harness-reminder.local.md`는 AI에게 고쳐 달라고 해도 됩니다.
+- `allow`에 `.*`처럼 넓은 패턴을 넣으면 안전 훅이 사실상 꺼집니다. 끈 규칙 때문에 생긴 사고는 막아 주지 못합니다.
+- 파일 내용이 깨져 있으면(JSON 오류, 잘못된 정규식) 그 부분만 무시하고 기본 보호를 유지합니다.
+
 `CLAUDE.md` 첫 줄의 `<!-- ai-cli-harness v1.6.0 rules=dev blocks=web,data ... -->`에는 설치된 버전(패키지의 `VERSION` 파일), 규칙 종류, 분야가 기록됩니다. 점검할 때도 `rules: ai-cli-harness v1.6.0 (dev + web,data)`처럼 보여줍니다. 버전별로 바뀐 내용은 `CHANGELOG.md`에서 볼 수 있습니다.
 
 ## 참고

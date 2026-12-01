@@ -103,6 +103,18 @@ It also prints an `update:` line when a newer release is out (one anonymous requ
 skipped when offline).
 Install and update never touch `CLAUDE.local.md`.
 
+Everything the harness sets is a default. Three personal files override it, and install, update, restore and
+uninstall never touch them (all in `%USERPROFILE%\.claude\`):
+
+- `CLAUDE.local.md`: appended after the harness rules, and **wins on conflict**. With `<!-- replace harness rules -->`
+  as its first line it replaces the harness rules entirely. Run `점검하기.bat` after editing.
+- `harness-reminder.local.md`: appended to the per-turn reminder; `<!-- replace harness reminder -->` as the first line
+  replaces it. Applies from the next prompt.
+- `harness-local.json`: `{"off": ["sed-inplace"], "allow": ["^git push --force origin my-branch$"]}`. `off` turns
+  guard rules off (`ps-write`, `sed-inplace`, `office-binary`, `unity-file`, `git-risky`, `harness-self`,
+  `db-destructive`, `deploy`, `secret-read`); a command or path matching an `allow` regex (case-insensitive) passes.
+  Edit it by hand: the guard protects it so an agent cannot switch the guard off. A broken file or pattern is ignored.
+
 ## Undo and uninstall
 
 - `되돌리기.bat` (`restore.ps1`) copies one install backup back into place. The current state is backed up first.
