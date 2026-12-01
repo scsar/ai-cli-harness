@@ -264,6 +264,42 @@ assert.strictEqual(run(readEnv).hookSpecificOutput.permissionDecision, 'deny', '
 fs.rmSync(tmp, { recursive: true, force: true });
 assert.strictEqual(decide(unityEdit, 'claude', { blocks: ['data'] }), null, 'decide: unity rule off when block not chosen');
 assert.strictEqual(decide(unityEdit, 'claude', {})[0], 'deny', 'decide: legacy opts keep unity on');
+
+// Block rules: office (binary docs), web (database wipes, deploys). Off unless the block is installed.
+const blk = (b, input, host = 'claude') => (decide(input, host, { blocks: b }) || ['allow', '', 'none']);
+const sh = (command) => ({ tool_name: 'Bash', tool_input: { command } });
+const blockCases = [
+  // [blocks, input, host, decision, rule]
+  [['office'], { tool_name: 'Write', tool_input: { file_path: 'C:/docs/보고서.xlsx' } }, 'claude', 'deny', 'office-binary'],
+  [['office'], { tool_name: 'Edit', tool_input: { file_path: 'a.HWP' } }, 'claude', 'deny', 'office-binary'],
+  [['office'], { toolCall: { name: 'write_file', args: { Path: 'C:\\d\\a.docx' } } }, 'agy', 'deny', 'office-binary'],
+  [['office'], { tool_name: 'Read', tool_input: { file_path: 'a.xlsx' } }, 'claude', 'allow', 'none'],
+  [['office'], { tool_name: 'Write', tool_input: { file_path: 'out.csv' } }, 'claude', 'allow', 'none'],
+  [[], { tool_name: 'Write', tool_input: { file_path: 'a.xlsx' } }, 'claude', 'allow', 'none'],
+  [['web'], sh('npx prisma migrate reset --force'), 'claude', 'ask', 'db-destructive'],
+  [['web'], sh('npx prisma db push --accept-data-loss'), 'codex', 'deny', 'db-destructive'],
+  [['web'], sh('python manage.py flush --noinput'), 'claude', 'ask', 'db-destructive'],
+  [['web'], sh('psql -d app -c "DROP TABLE users"'), 'claude', 'ask', 'db-destructive'],
+  [['web'], sh("sqlite3 app.db 'truncate table logs'"), 'claude', 'ask', 'db-destructive'],
+  [['web'], sh('powershell -Command "psql -c \'DROP DATABASE app\'"'), 'claude', 'ask', 'db-destructive'],
+  [['web'], sh('psql -d app -c "SELECT count(*) FROM users"'), 'claude', 'allow', 'none'],
+  [['web'], sh('grep -rn "DROP TABLE" migrations/'), 'claude', 'allow', 'none'],
+  [['web'], sh('git commit -m "drop table cleanup"'), 'claude', 'allow', 'none'],
+  [['web'], sh('npx prisma migrate dev'), 'claude', 'allow', 'none'],
+  [['web'], sh('vercel --prod'), 'claude', 'ask', 'deploy'],
+  [['web'], sh('npm publish --access public'), 'agy', 'allow', 'none'], // agy host reads toolCall, not tool_name
+  [['web'], { toolCall: { name: 'run_command', args: { CommandLine: 'npm publish' } } }, 'agy', 'deny', 'deploy'],
+  [['web'], sh('npm publish --dry-run'), 'claude', 'allow', 'none'],
+  [['web'], sh('terraform apply -auto-approve'), 'claude', 'ask', 'deploy'],
+  [['web'], sh('terraform plan'), 'claude', 'allow', 'none'],
+  [['web'], sh('npm run build && vercel'), 'claude', 'allow', 'none'], // preview deploy, not --prod
+  [[], sh('npx prisma migrate reset'), 'claude', 'allow', 'none'],
+  [['web'], { ...sh('vercel --prod'), permission_mode: 'auto' }, 'claude', 'deny', 'deploy'],
+];
+blockCases.forEach(([b, input, host, want, rule], i) => {
+  const [got, , r] = blk(b, input, host);
+  assert.deepStrictEqual([got, r], [want, rule], `block case ${i}: ${JSON.stringify(input)}`);
+});
 assert.strictEqual(logEntry({ ...readEnv, permission_mode: 'auto' }, 'claude', ['deny', '', 'secret-read']).mode, 'auto', 'log keeps the mode');
 
 // Summary: last 7 days only, grouped by rule + decision, per-CLI counts, top rule first, broken lines skipped.
@@ -277,4 +313,4 @@ assert.ok(/^\s+ps-write\s+deny\s+3\s+\(claude 2, codex 1\)$/.test(s[1]), s[1]);
 assert.ok(/secret-read\s+ask\s+1/.test(s[2]) && !s.join('\n').includes('git-risky'), 'old entries dropped');
 assert.deepStrictEqual(summarize([ent(9, 'ps-write', 'deny', 'claude')], now), ['guard log (last 7 days): nothing blocked']);
 const logChecks = 27;
-console.log(`guard-hook: ${cases.length + hostCases.length + logChecks} cases OK`);
+console.log(`guard-hook: ${cases.length + hostCases.length + logChecks + blockCases.length} cases OK`);

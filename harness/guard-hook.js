@@ -114,6 +114,19 @@ function normalize(input, host) {
 // or no prompts at all): there an ask protects nothing, so it becomes a deny.
 const NO_PROMPT_MODES = new Set(['auto', 'dontAsk', 'bypassPermissions']);
 
+// office block: Office/HWP/PDF files are binary (zip or OLE); a text edit tool writing one always corrupts it.
+const OFFICE_BINARY = /\.(xlsx|xlsm|xls|docx|doc|pptx|ppt|hwp|hwpx|pdf)$/i;
+// web block: commands that wipe a database or schema (Replit 2025: an agent ran these on a live DB).
+const DB_RESET = /\b(?:prisma\s+(?:migrate\s+reset|db\s+push\b[^|;&]*--(?:force-reset|accept-data-loss))|supabase\s+db\s+reset|drizzle-kit\s+push\b[^|;&]*--force|(?:manage\.py|django-admin)\s+(?:flush|reset_db)|(?:rails|rake)\s+db:(?:drop|reset)|alembic\s+downgrade\s+base|dropdb)\b/i;
+const SQL_WIPE = /\b(?:DROP\s+(?:DATABASE|SCHEMA|TABLE)|TRUNCATE\s+TABLE)\b/i;
+// SQL is passed quoted (psql -c "DROP TABLE x"), so quoted parts are checked when a database client runs;
+// `grep "DROP TABLE" migrations/` has no client, so it stays a search.
+const DB_CLIENT = /(?:^|[\s;&|(])(?:psql|mysql|mariadb|sqlite3|sqlcmd|mongosh|duckdb|clickhouse-client)(?:\.exe)?\b/i;
+const dbWipe = (c) => DB_RESET.test(dropProse(c)) || SQL_WIPE.test(dropProse(c))
+  || (DB_CLIENT.test(dropProse(c)) && quotedParts(c).some((q) => SQL_WIPE.test(q)));
+// web block: production deploys and package publishing are outward and hard to undo. A --dry-run is fine.
+const DEPLOY = /\b(?:vercel\b[^|;&]*\s--prod\b|netlify\s+deploy\b[^|;&]*\s--prod\b|wrangler\s+(?:deploy|publish)\b|fly(?:ctl)?\s+deploy\b|firebase\s+deploy\b|(?:npm|pnpm|yarn)\s+publish\b|terraform\s+(?:apply|destroy)\b|(?:cdk|serverless|sls)\s+deploy\b)(?![^|;&]*--dry-run)/i;
+
 // Block rules run only for the domain blocks the user installed (harness-blocks.json next to this script).
 // No file (installed before blocks existed) = unity stays on, as it always was.
 const blockOn = (opts, name) => !Array.isArray(opts.blocks) ? name === 'unity' : opts.blocks.includes(name);
@@ -131,6 +144,12 @@ function decide(input, host = 'claude', opts = {}) {
       if (scan(n.cmd, (c) => re.test(c))) return [ask, `Harness: ${name} needs explicit user approval for this specific action.${self}`, 'git-risky'];
     }
   }
+  if (blockOn(opts, 'web') && n.cmd) {
+    if (dbWipe(n.cmd) || scan(n.cmd, dbWipe))
+      return [ask, `Harness: this command can wipe a database. Print which database it targets and get explicit user approval for this specific command.${self}`, 'db-destructive'];
+    if (scan(n.cmd, (c) => DEPLOY.test(c)))
+      return [ask, `Harness: production deploy or package publish needs explicit user approval for this specific command.${self}`, 'deploy'];
+  }
   if ((n.cmd && scan(n.cmd, readsSecret)) || (n.readPaths || []).some(isSecret))
     return [ask, `Harness: reading a secret file (.env, private key, credentials) needs explicit user approval for this specific file.${self}`, 'secret-read'];
   if (n.cmd) {
@@ -140,6 +159,8 @@ function decide(input, host = 'claude', opts = {}) {
     if (scan(n.cmd, (c) => SED_INPLACE.test(c)))
       return ['deny', 'Harness: no `sed -i` - it converts CRLF files to LF. Use the Edit tool (or Python with explicit binary/newline handling).', 'sed-inplace'];
   }
+  if (blockOn(opts, 'office') && (n.writePaths || []).some((p) => OFFICE_BINARY.test(p)))
+    return ['deny', 'Harness: Office/HWP/PDF files are binary; a text edit corrupts them. Write a script (e.g. python-docx, openpyxl) that saves a new copy.', 'office-binary'];
   if (blockOn(opts, 'unity') && ((n.cmd && scan(n.cmd, writesUnity)) || (n.writePaths || []).some((p) => UNITY_EXT.test(p))))
     return ['deny', 'Harness: never hand-edit .unity/.prefab/.asset/.meta files. Use unityMCP tools or an editor script.', 'unity-file'];
   return null;
