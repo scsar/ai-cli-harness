@@ -40,6 +40,11 @@ Check ((& $body $b.home) -match '### Unity' -and (& $body $b.home) -notmatch '<!
 $x = Install @('-Rules', 'dev', '-Add', 'nosuchblock')
 Check ($x.exit -ne 0 -and $x.out -match 'nosuchblock' -and -not (Test-Path "$($x.home)\.claude\CLAUDE.base.md")) 'C: unknown block stops, nothing written'
 
+# E. meeting block: rule text and the reminder line come only with -Add meeting
+$m = Install @('-Rules', 'basic', '-Add', 'meeting')
+Check ((& $body $m.home) -match '### Check-in meetings' -and (& $read "$($m.home)\.claude\harness-reminder.md") -match 'Check-in meeting') 'E: meeting block adds rules and reminder line'
+Check ((& $body $p.home) -notmatch 'Check-in meeting' -and (& $read "$($p.home)\.claude\harness-reminder.md") -notmatch 'Check-in meeting') 'E: no meeting without the block'
+
 # D. sync keeps the block stamp and reports it; a second sync changes nothing
 $s1 = powershell -NoProfile -ExecutionPolicy Bypass -File "$($d.home)\.claude\sync-harness.ps1" -HomeDir $d.home 2>&1 | Out-String
 $md = & $read "$($d.home)\.claude\CLAUDE.md"

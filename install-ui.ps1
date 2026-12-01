@@ -26,9 +26,12 @@ function Get-PreviousChoice([string]$HomeDir) {
         $stamp = [IO.File]::ReadAllText($base) -split "`n" | Select-Object -First 1
         if ($stamp -match 'rules=(\w+)') { $c.Rules = if ($Matches[1] -eq 'basic') { 'basic' } else { 'dev' } }
         if ($stamp -match 'rules=unity') { $c.Blocks = @('unity') }  # installed before blocks existed
+        $old = $stamp -match 'ai-cli-harness v([\d.]+)' -and [version]$Matches[1] -lt [version]'1.5.0'
     }
     $bj = Join-Path $HomeDir '.claude\harness-blocks.json'
     if (Test-Path $bj) { try { $c.Blocks = @(([IO.File]::ReadAllText($bj) | ConvertFrom-Json).blocks) } catch { } }
+    # Meetings were built into every rule set before 1.5.0; keep them on for those installs.
+    if ($old) { $c.Blocks = @($c.Blocks) + 'meeting' }
     $c.Strict = Test-Path (Join-Path $HomeDir '.claude\harness-strict.json')
     $c
 }
@@ -42,6 +45,7 @@ $desc = @{
     web    = '웹 개발 (DB 초기화나 배포 전에 확인)'
     data   = '데이터 분석, 머신러닝'
     unity  = 'Unity 개발 (Unity 파일은 직접 고치지 않음)'
+    meeting = '긴 작업 중간에 점검 회의 (개발자 기본)'
 }
 try {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -71,6 +75,9 @@ try {
         $c = New-Object Windows.Forms.CheckBox -Property @{ Text = $text; Tag = $name; AutoSize = $true; Checked = ($prev.Blocks -contains $name) }
         $flow.Controls.Add($c); $c
     }
+    # dev turns meetings on by default; the user can still uncheck it.
+    $meetingBox = $boxes | Where-Object { $_.Tag -eq 'meeting' }
+    $rDev.Add_CheckedChanged({ if ($rDev.Checked -and $meetingBox) { $meetingBox.Checked = $true } })
 
     Add-Label '3. 추가 보호' $true
     $strict = New-Object Windows.Forms.CheckBox -Property @{ Text = 'Strict 모드 (비밀 파일 읽기, 강제 push 등을 Claude 자체 규칙으로도 막음)'; AutoSize = $true; Checked = $prev.Strict }

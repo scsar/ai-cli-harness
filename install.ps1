@@ -196,7 +196,9 @@ if ((Test-Path $existing) -and -not (Test-Path $localRules)) {
 if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($Rules)")) {
     New-Item -ItemType Directory -Force $p.claudeDir | Out-Null
     [IO.File]::WriteAllText((Join-Path $p.claudeDir 'CLAUDE.base.md'), "<!-- ai-cli-harness $HarnessVersion rules=$Rules$blockStamp -->`n" + $ruleText, $utf8)
-    Copy-Item $reminderSrc (Join-Path $p.claudeDir 'harness-reminder.md') -Force
+    $reminder = [IO.File]::ReadAllText($reminderSrc, $utf8).TrimEnd()
+    if ($blocks -contains 'meeting') { $reminder += "`r`n- Check-in meeting (`"회의`") at a safe stopping point after context compaction, ~15 user requests or ~50 tool calls, or a direction change. Skip for short simple sessions." }
+    [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-reminder.md'), $reminder + "`r`n", $utf8)
     # The guard turns on block rules (e.g. unity-file) only for the blocks listed here.
     [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-blocks.json'), (ConvertTo-Json @{ blocks = @($blocks) } -Compress) + "`n", $utf8)
 }

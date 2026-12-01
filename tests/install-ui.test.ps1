@@ -34,11 +34,14 @@ $utf8 = New-Object System.Text.UTF8Encoding $false
 [IO.File]::WriteAllText("$h\.claude\harness-blocks.json", '{"blocks":["web","data"]}', $utf8)
 [IO.File]::WriteAllText("$h\.claude\harness-strict.json", '{"added":[]}', $utf8)
 $c = Get-PreviousChoice $h
-Check ($c.Rules -eq 'dev' -and ($c.Blocks -join ',') -eq 'web,data' -and $c.Strict) 'G: dev + web,data + strict read back'
+Check ($c.Rules -eq 'dev' -and ($c.Blocks -join ',') -eq 'web,data,meeting' -and $c.Strict) 'G: dev + web,data + strict read back, meeting kept for pre-1.5.0'
 [IO.File]::WriteAllText("$h\.claude\CLAUDE.base.md", "<!-- ai-cli-harness v1.2.2 rules=unity -->`nx", $utf8)
 Remove-Item "$h\.claude\harness-blocks.json"
 $c = Get-PreviousChoice $h
-Check ($c.Rules -eq 'dev' -and ($c.Blocks -join ',') -eq 'unity') 'G: legacy rules=unity = dev + unity'
+Check ($c.Rules -eq 'dev' -and ($c.Blocks -join ',') -eq 'unity,meeting') 'G: legacy rules=unity = dev + unity (+ meeting)'
+[IO.File]::WriteAllText("$h\.claude\CLAUDE.base.md", "<!-- ai-cli-harness v1.5.0 rules=dev -->`nx", $utf8)
+[IO.File]::WriteAllText("$h\.claude\harness-blocks.json", '{"blocks":[]}', $utf8)
+Check (@((Get-PreviousChoice $h).Blocks).Count -eq 0) 'G: 1.5.0 install without meeting stays without'
 Check ((Format-InstallArgs (Get-InstallArgs 'basic' @() $false $true)) -eq '-NoPlugins -Rules basic') 'H: no-plugins checkbox'
 Remove-Item -Recurse -Force $h
 
