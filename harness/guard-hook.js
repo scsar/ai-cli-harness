@@ -140,12 +140,22 @@ function decide(input, host = 'claude', opts = {}) {
   return null;
 }
 
-// One guard-log line per blocked/asked call. Never file contents: target paths if known, else the command (truncated).
+// Secret values a command may carry inline; masked before the guard log keeps any command text.
+// shortcut: known shapes only (KEY=value, Bearer/Basic, common token prefixes); README tells users to check before sharing.
+const SECRET_VALUES = [
+  [/(\/\/)[^\s/@]+@/g, '$1***@'], // URL credentials
+  [/\b([\w.-]*(?:key|token|secret|passw(?:or)?d|pwd|auth|credential|api)[\w.-]*\s*[=:]\s*)(["']?)[^\s"'&|;]+\2/gi, '$1$2***$2'],
+  [/\b(Bearer|Basic)\s+[^\s"']+/gi, '$1 ***'],
+  [/\b(?:sk-(?:proj-|ant-)?|gh[pousr]_|github_pat_|glpat-|xox[abpr]-|AKIA|AIza)[\w-]{6,}/g, '***'],
+];
+const maskSecrets = (s) => SECRET_VALUES.reduce((t, [re, to]) => t.replace(re, to), s);
+
+// One guard-log line per blocked/asked call. Never file contents: target paths if known, else the command (masked, truncated).
 function logEntry(input, host, d, now = new Date()) {
   const n = normalize(input, host);
   const tool = host === 'agy' ? (input.toolCall || {}).name : input.tool_name;
   const paths = [...(n.writePaths || []), ...(n.readPaths || [])].filter(Boolean);
-  const target = (paths.length ? paths.join(' ') : n.cmd || '').replace(/(\/\/)[^\s/@]+@/g, '$1***@'); // drop URL credentials
+  const target = maskSecrets(paths.length ? paths.join(' ') : n.cmd || ''); // mask first, then truncate below
   const e = { time: now.toISOString(), cli: host, tool: String(tool || ''), rule: d[2], decision: d[0], target: target.slice(0, 200) };
   if (input.permission_mode) e.mode = String(input.permission_mode); // shows why an ask became a deny
   return e;

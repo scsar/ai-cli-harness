@@ -43,14 +43,15 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks 
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add Claude's own deny rules (see below)
 ```
 
-The caveman (short answers) and ponytail (minimal code) plugins are installed from pinned release tags
-(caveman v5.0.0, ponytail v5.3.3).
+The caveman (short answers) and ponytail (minimal code) plugins are pinned to the commit of a reviewed release
+(caveman v5.0.0, ponytail v5.3.3), not to the tag, since a tag can be moved later.
 
 ## The guard hook
 
 `guard-hook.js` runs before each tool call (Claude `PreToolUse`, Codex `PreToolUse`, agy `PreToolUse`).
 Blocked or asked calls are logged to `%USERPROFILE%\.claude\guard-log.jsonl` (time, CLI, tool, rule, decision,
-target path or the first 200 characters of the command; never file contents; rotated at 1 MB).
+target path or the first 200 characters of the command; never file contents; inline key/token values such as
+`API_KEY=...`, `Bearer ...`, `sk-`/`ghp_` tokens are masked as `***`, best effort, so check before sharing; rotated at 1 MB).
 **In Claude's auto mode the approval prompt becomes a deny:** with `permission_mode` `auto`, `dontAsk` or
 `bypassPermissions` an "ask" is approved without the user seeing it, so the guard denies and tells the user to run the
 command themselves. The default and `acceptEdits` modes still show the prompt.

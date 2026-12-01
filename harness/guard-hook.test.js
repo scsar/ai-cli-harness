@@ -215,6 +215,15 @@ assert.strictEqual(logOf({ tool_name: 'Bash', tool_input: { command: `git push -
 assert.ok(!logOf({ tool_name: 'Bash', tool_input: { command: 'git push -f https://user:tok@host/r' } }).target.includes('tok'), 'credentials masked');
 const sr = logOf({ tool_name: 'Read', tool_input: { file_path: 'C:/p/.env' } });
 assert.deepStrictEqual([sr.rule, sr.decision, sr.target], ['secret-read', 'ask', 'C:/p/.env']);
+// Inline secret values in a logged command are masked; paths and plain commands stay readable.
+const kv = logOf({ tool_name: 'PowerShell', tool_input: { command: 'Set-Content -Path .env.local -Value "OPENAI_API_KEY=sk-proj-FAKE1234567890"' } });
+assert.ok(kv.rule === 'ps-write' && !kv.target.includes('FAKE1234567890') && kv.target.includes('.env.local'), 'KEY=value masked');
+const br = logOf({ tool_name: 'Bash', tool_input: { command: 'git push --force https://h/r && curl -H "Authorization: Bearer ghp_FAKETOKEN123456" x' } });
+assert.ok(!br.target.includes('FAKETOKEN123456'), 'Bearer token masked');
+const bare = logOf({ tool_name: 'Bash', tool_input: { command: 'git push --force https://h/r ghp_FAKEBARETOKEN99 xoxb-FAKE-123456' } });
+assert.ok(bare.target.startsWith('git push --force') && !/FAKEBARETOKEN99|xoxb-FAKE/.test(bare.target), 'bare token prefixes masked');
+assert.strictEqual(logOf({ tool_name: 'Bash', tool_input: { command: 'git push --force origin main' } }).target, 'git push --force origin main');
+assert.strictEqual(logOf({ tool_name: 'Bash', tool_input: { command: `git push --force KEY=${'s'.repeat(300)}` } }).target.length, 'git push --force KEY=***'.length, 'mask before truncate');
 
 // Main: a blocked call writes one log line next to the script; a broken log never changes the decision.
 const { execFileSync } = require('child_process');
