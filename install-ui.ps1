@@ -23,9 +23,9 @@ if ($MyInvocation.InvocationName -eq '.') { return }
 $pkg = $PSScriptRoot
 $desc = @{
     office = '엑셀, 워드, 한글, PDF 문서 작업'
-    web    = '웹 개발 (DB 초기화, 배포 전에 확인)'
+    web    = '웹 개발 (DB 초기화나 배포 전에 확인)'
     data   = '데이터 분석, 머신러닝'
-    unity  = 'Unity 개발 (Unity 파일 직접 수정 금지)'
+    unity  = 'Unity 개발 (Unity 파일은 직접 고치지 않음)'
 }
 try {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -48,7 +48,7 @@ try {
     $rDev = New-Object Windows.Forms.RadioButton -Property @{ Text = '개발자 (dev)'; AutoSize = $true }
     $flow.Controls.AddRange(@($rBasic, $rDev))
 
-    Add-Label '2. 분야 (여러 개 선택 가능, 안 골라도 됩니다)' $true
+    Add-Label '2. 분야 (여러 개 고를 수 있고, 고르지 않아도 됩니다)' $true
     $boxes = foreach ($f in Get-ChildItem (Join-Path $pkg 'harness\blocks') -Filter *.md | Sort-Object Name) {
         $name = $f.BaseName
         $text = if ($desc[$name]) { "$name - $($desc[$name])" } else { $name }
@@ -57,7 +57,7 @@ try {
     }
 
     Add-Label '3. 추가 보호' $true
-    $strict = New-Object Windows.Forms.CheckBox -Property @{ Text = 'Strict 모드 (비밀 파일, 강제 push 등을 Claude 자체 규칙으로도 차단)'; AutoSize = $true }
+    $strict = New-Object Windows.Forms.CheckBox -Property @{ Text = 'Strict 모드 (비밀 파일 읽기, 강제 push 등을 Claude 자체 규칙으로도 막음)'; AutoSize = $true }
     $flow.Controls.Add($strict)
 
     $btns = New-Object Windows.Forms.FlowLayoutPanel -Property @{ AutoSize = $true; Margin = '0,16,0,0' }
