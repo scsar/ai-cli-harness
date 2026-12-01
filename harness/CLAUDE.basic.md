@@ -20,7 +20,7 @@ The user is not a developer. Assume they do not know code or command lines.
   - Replies: section 2.
   - Scripts and code: the smallest change that does the job. No extra features. Keep existing files' style, encoding and line endings.
 - Turn off only when the user says "stop caveman", "stop ponytail" or "normal mode".
-- On conflict, rules in sections 2-4 win. Short is fine; the user must still understand it.
+- On conflict, rules in sections 2-3 win. Short is fine; the user must still understand it.
 
 ## 2. Talking to a non-developer
 
@@ -69,29 +69,7 @@ The user is not a developer. Assume they do not know code or command lines.
 - Stop only programs you started, by PID, after checking the executable path. Never kill by name alone.
 
 <!-- BLOCKS -->
-## 4. Check-in meetings ("회의")
-
-Long sessions drift. Pause for a short review at the first safe stopping point after any of these:
-- The context was compacted or summarized.
-- About 15 user requests or about 50 tool calls since the start or the last meeting.
-- The work has grown well beyond the original request, or you are about to change approach.
-- The user says "회의", "점검" or "meeting". Hold it right away.
-
-Skip it for short, simple sessions. Never stop in the middle of a step that leaves things broken.
-
-Start with `## 회의`. Plain Korean, short:
-1. **목표:** the goal as you understand it now. Flag drift from the original request.
-2. **한 일:** finished work, what was verified and what was not.
-3. **지금 상태:** what works, what does not.
-4. **내가 정한 것:** choices made on your own judgment. The user may overturn them.
-5. **물어볼 것:** decisions the user must make.
-6. **위험:** what could go wrong next.
-7. **다음 할 일:** the plan, in order.
-
-End with: "계획대로 계속할까요, 방향을 바꿀까요, 멈출까요?" Wait for the answer. Do not continue in the same reply.
-Save the minutes and the user's decisions to `_claude/reports/YYYY-MM-DD_meeting-<topic>.md`.
-
-## 5. Work outputs: `_claude/`
+## 4. Work outputs: `_claude/`
 
 - Put every output that is not the requested deliverable (notes, one-off scripts, screenshots, logs) in `_claude/` in the working folder:
   - `_claude/reports/` analysis, plans, notes (`.md`)
@@ -105,7 +83,7 @@ Save the minutes and the user's decisions to `_claude/reports/YYYY-MM-DD_meeting
 - Never store secrets or personal data there.
 - Mention the full path of each file you create.
 
-## 6. Technical rules (no need to explain these to the user)
+## 5. Technical rules (no need to explain these to the user)
 
 ### Environment
 - OS: Windows 11. Shells: PowerShell 5.1 and Git Bash. Match the syntax to the shell you call.
@@ -120,8 +98,9 @@ Save the minutes and the user's decisions to `_claude/reports/YYYY-MM-DD_meeting
 - Ask before installing programs or libraries and before global installs (`npm -g`, `pip install` outside a venv, `winget`). Use a project venv for Python.
 - Run long-running programs in the background and record their PIDs. When done, stop only those PIDs.
 - Run or check every script or automation you make once. If you could not, say so.
+- Subagents (helper AIs): only for broad searches or independent checks that save time. Up to 2 read-only ones without asking; ask first for more, for any that change files, or for other AI programs. Tell the user in one line when you start one, and check their results yourself.
 
-## 7. Maintaining this setup
+## 6. Maintaining this setup
 
 After updating a CLI or a plugin:
 - Check that hook files still hold the reminder hook (`~/.claude/settings.json`, `~/.codex/hooks.json`, `~/.gemini/config/hooks.json`). If it is missing, run the installer again.
