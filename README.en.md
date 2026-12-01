@@ -18,15 +18,25 @@ It installs one shared set of working rules into all three tools, and blocks the
 | Changes, deletes or sends things without asking | Rules: show a plan and wait for approval; move to a backup instead of deleting |
 | Rules exist only in Claude, Codex and agy do as they like | One rule source copied to all three; a check warns about missing hooks |
 
-Three rule sets: `basic` (non-developers, plain Korean), `dev` (git, encoding, debugging, verification, review)
-and `unity` (`dev` plus Unity rules).
+Two rule sets: `basic` (non-developers, plain Korean) and `dev` (git, encoding, debugging, verification, review),
+plus optional domain blocks, each adding rules and guard checks for its field:
+
+| Block | For | Guard |
+|---|---|---|
+| `office` | Excel, Word, 한글 (HWP), PDF: work on a copy, check lost formulas, UTF-8 BOM CSV, reopen results | Deny writing office files (`.xlsx`, `.docx`, `.hwp`, `.pdf`, ...) with edit tools |
+| `web` | Web apps: no secrets in browser-exposed env vars, print the target DB first, never edit applied migrations | Ask before DB resets / `DROP TABLE` via DB clients and production deploys / publishes (`--dry-run` allowed) |
+| `data` | Analysis and ML: inputs read-only, inspect before analysis, row counts around joins, split before preprocessing | None |
+| `unity` | Unity: no hand-editing scenes or prefabs, unityMCP rules | Deny writing `.unity`, `.prefab`, `.asset`, `.meta` |
+
+Blocks you do not pick are off, rules and guard checks alike.
 
 ## Install
 
 Requirements: Windows 10/11. Node.js and Claude Code are offered for install if missing (winget).
 
 1. Download the release zip and extract it.
-2. Double-click `설치하기.bat` (basic), `설치하기-개발자.bat` (dev) or `설치하기-유니티.bat` (unity).
+2. Double-click `설치하기.bat`. A window asks for the rule set, blocks and strict mode.
+   No window: `설치하기-개발자.bat` (dev) or `설치하기-유니티.bat` (dev + unity).
 3. Read the preview, type `Y`. Restart the CLIs. Codex: run `codex` once and approve the new hooks.
 
 Every changed file is backed up first to `%USERPROFILE%\.claude\backups\harness-install-<timestamp>\`.
@@ -37,7 +47,8 @@ Command line (PowerShell):
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # preview, change nothing
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # no Y/N question
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # basic (default) | dev | unity
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # basic (default) | dev | unity (= dev -Add unity)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # blocks: office, web, data, unity
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip caveman + ponytail (no GitHub downloads)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks less (sandboxed commands)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add Claude's own deny rules (see below)

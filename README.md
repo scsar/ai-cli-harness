@@ -18,11 +18,11 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 | 같은 실수를 몇 번이고 반복, 긴 대화에서 처음 목표를 잊음 | 2~3번 실패하면 멈추고 보고. 대화가 길어지면 중간 점검("회의") |
 | Claude에만 규칙을 넣어서 Codex, agy는 제멋대로 | 규칙 원본 하나를 세 도구에 복사하고, 빠진 설정이 있으면 경고 |
 
-### 세 가지 규칙 중에서 고르세요
+### 규칙 종류와 분야를 고르세요
 
 - **비개발자용**: 코드를 모르는 동료나 가족도 안전하게 쓰도록 쉬운 한국어로 설명하고, 단계별로 안내합니다.
 - **개발자용**: git, 인코딩, 디버깅 절차, 검증, 리뷰 규칙이 들어 있습니다.
-- **Unity 개발자용**: 개발자용에 Unity 규칙(씬·프리팹 직접 편집 금지, unityMCP 사용 규칙 등)을 더합니다.
+- **분야**(여러 개 선택 가능): 문서(office), 웹(web), 데이터(data), Unity(unity). 그 분야에서 자주 나는 사고를 막는 규칙과 안전 훅을 더합니다.
 
 ### 설계 원칙
 
@@ -40,19 +40,29 @@ Codex, agy는 있으면 함께 설정하고, 없으면 건너뜁니다.
 
 > 회사 PC라면 먼저 확인하세요: 외부 플러그인(caveman, ponytail)을 GitHub에서 받아 설치해도 되는지 회사 정책을 확인합니다. 받지 않으려면 `-NoPlugins` 옵션으로 설치합니다(아래 "고급: 명령줄 옵션").
 
-## 규칙 종류 고르기
+## 규칙 종류와 분야 고르기
 
-| 실행 파일 | 규칙 종류 | 이런 분께 |
-|---|---|---|
-| `설치하기.bat` | 비개발자용 (`basic`) | 코드를 모르는 분. 쉬운 한국어, 단계별 안내 |
-| `설치하기-개발자.bat` | 개발자용 (`dev`) | 개발자. git, 인코딩, 디버깅, 검증, 리뷰 규칙 포함 |
-| `설치하기-유니티.bat` | 개발자용 + Unity (`unity`) | Unity 개발자. 위에 Unity 규칙(씬·프리팹 직접 편집 금지, unityMCP 사용 등) 추가 |
+`설치하기.bat`을 더블클릭하면 설치 창이 뜹니다.
 
-세 종류 모두 같은 안전 장치(계획 승인, 백업, 안전 훅)를 씁니다. 나중에 다른 종류로 바꾸려면 해당 `.bat`를 다시 실행하면 됩니다.
+1. **규칙 종류**: 비개발자용(`basic`) 또는 개발자용(`dev`)
+2. **분야**: 하는 일에 맞는 것을 고릅니다. 안 골라도 됩니다.
+
+   | 분야 | 이런 작업 | 더하는 규칙 | 안전 훅 |
+   |---|---|---|---|
+   | `office` | 엑셀, 워드, 한글, PDF | 사본에서 작업, 수식·차트 손실 확인, CSV는 BOM 붙은 UTF-8, 결과 다시 열어 확인, 스캔 PDF는 원본 대조 | 문서 파일(`.xlsx`, `.docx`, `.hwp`, `.pdf` 등)을 편집 도구로 직접 쓰기 거부 |
+   | `web` | 웹 개발 | 비밀 값을 브라우저용 환경 변수에 넣지 않기, DB 작업 전 대상 DB 확인, 적용된 마이그레이션 수정 금지, 실행 중인 앱 직접 확인 | DB 초기화·`DROP TABLE`, 운영 배포·패키지 배포 전에 확인 |
+   | `data` | 데이터 분석, 머신러닝 | 원본은 읽기 전용, 분석 전 데이터 형태 확인, 조인 전후 행 수 확인, 전처리 전에 데이터 분할, 노트북은 새 커널로 처음부터 실행 | 없음 |
+   | `unity` | Unity 개발 | 씬·프리팹 직접 편집 금지, unityMCP 사용 규칙 등 | `.unity`, `.prefab`, `.asset`, `.meta` 직접 편집 거부 |
+
+3. **Strict 모드**: Claude 자체 차단 규칙을 한 겹 더 겁니다(아래 "엄격 모드").
+
+모든 조합이 같은 안전 장치(계획 승인, 백업, 안전 훅)를 씁니다. 나중에 바꾸려면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. **고르지 않은 분야의 규칙과 안전 훅은 꺼집니다.**
+
+창 없이 바로 설치하려면 `설치하기-개발자.bat`(개발자용) 또는 `설치하기-유니티.bat`(개발자용 + `unity`)을 더블클릭합니다. 창을 열 수 없는 PC에서는 `설치하기.bat`이 비개발자용 콘솔 설치로 넘어갑니다.
 
 ## 설치 방법
 
-1. 압축을 푼 폴더에서 위 표의 **`.bat` 파일 하나를 더블클릭**합니다.
+1. 압축을 푼 폴더에서 **`설치하기.bat`을 더블클릭**하고, 창에서 고른 뒤 [설치]를 누릅니다.
 2. 파란 창에 바뀔 내용이 나옵니다. 읽어 보고 `Y`를 입력한 뒤 Enter를 누릅니다.
 3. 마지막에 나오는 "이제 할 일"을 순서대로 합니다.
    1. 열려 있는 Claude(또는 Codex, agy) 창을 모두 닫고 다시 엽니다.
@@ -98,7 +108,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예: "작업 규칙
 - `CLAUDE.md`: 직접 고친 흔적이 있으면 덮어쓰지 않고 `WARN`으로 알려줍니다. 고친 줄을 `CLAUDE.local.md`로 옮긴 뒤 `sync-harness.ps1 -Rebuild`를 실행하세요.
 - `CLAUDE.base.md`(하네스 규칙 원본), `AGENTS.md`, `GEMINI.md`(복사본), `harness-reminder.md`(매번 다시 알려주는 핵심 규칙).
 
-`CLAUDE.md` 첫 줄의 `<!-- ai-cli-harness v1.0.0 rules=dev ... -->`는 설치된 버전(패키지의 `VERSION` 파일)과 규칙 종류입니다. 점검할 때도 `rules: ai-cli-harness v1.0.0 (dev)`로 보여줍니다. 바뀐 내용은 `CHANGELOG.md`에 있습니다.
+`CLAUDE.md` 첫 줄의 `<!-- ai-cli-harness v1.3.0 rules=dev blocks=web,data ... -->`는 설치된 버전(패키지의 `VERSION` 파일), 규칙 종류, 분야입니다. 점검할 때도 `rules: ai-cli-harness v1.3.0 (dev + web,data)`로 보여줍니다. 바뀐 내용은 `CHANGELOG.md`에 있습니다.
 
 ## 참고
 
@@ -120,7 +130,8 @@ PowerShell에서 `install.ps1`을 직접 실행할 때 쓸 수 있습니다.
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # 바뀔 내용만 보기
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # Y/N 질문 없이 설치
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy가 덜 묻도록 기본값 설정
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # 규칙 종류: basic(기본) | dev | unity
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # 규칙 종류: basic(기본) | dev | unity(= dev -Add unity)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, web, data, unity (쉼표로 여러 개)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail을 받지 않고 규칙과 훅만 설치
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # 엄격 모드: Claude 자체 차단 규칙 추가 (아래 "엄격 모드")
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리기: 바뀔 내용만 보기 (-Yes: 질문 없이 가장 최근 백업으로)
@@ -132,7 +143,10 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 |---|---|---|---|
 | PowerShell로 코드·텍스트 파일 쓰기 (`Set-Content`, `Out-File`, `>`). `.gitignore` 같은 점 파일, `Dockerfile` 같은 확장자 없는 파일, Git Bash 등에서 `powershell -Command ...`로 부른 경우 포함 | 한글이 깨짐 | 거부 | 거부 |
 | `sed -i` (Git Bash, PowerShell 모두) | 줄바꿈(CRLF)이 바뀜 | 거부 | 거부 |
-| `.unity`, `.prefab`, `.asset`, `.meta` 직접 편집. 편집 도구, `cp`/`mv`/`Copy-Item`/`Move-Item`/`tee`/`>`로 쓰기·옮기기 포함 (읽기는 허용) | Unity 파일 손상 | 거부 | 거부 |
+| `.unity`, `.prefab`, `.asset`, `.meta` 직접 편집. 편집 도구, `cp`/`mv`/`Copy-Item`/`Move-Item`/`tee`/`>`로 쓰기·옮기기 포함 (읽기는 허용). **`unity` 분야만** | Unity 파일 손상 | 거부 | 거부 |
+| 편집 도구로 문서 파일(`.xlsx`, `.xlsm`, `.xls`, `.docx`, `.doc`, `.pptx`, `.ppt`, `.hwp`, `.hwpx`, `.pdf`) 쓰기. **`office` 분야만** | 문서 파일이 깨짐. 라이브러리나 앱으로 저장해야 함 | 거부 | 거부 |
+| DB 초기화·삭제: `prisma migrate reset`, `db push --force-reset`, `supabase db reset`, `manage.py flush`, `rails db:drop`, `alembic downgrade base`, `dropdb`, DB 프로그램(`psql`, `mysql`, `sqlite3` 등)으로 실행하는 `DROP TABLE`·`TRUNCATE TABLE`. **`web` 분야만** | 데이터가 사라짐 | 확인 창 | 거부 |
+| 운영 배포·공개: `vercel --prod`, `netlify deploy --prod`, `wrangler deploy`, `fly deploy`, `firebase deploy`, `npm publish`, `terraform apply`·`destroy`, `cdk deploy` 등 (`--dry-run`은 허용). **`web` 분야만** | 되돌리기 어렵고 밖으로 나감 | 확인 창 | 거부 |
 | `git push --force` (`+브랜치` 형태 포함), `reset --hard`, `--no-verify`, `--no-gpg-sign` | 되돌리기 어려움 | 확인 창 | 거부 |
 | 비밀 파일 읽기 (`.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `credentials*.json`, `.npmrc`, `.pypirc`) | 키·비밀번호가 대화에 노출됨 | 확인 창 | 거부 |
 
@@ -184,7 +198,8 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 
 | 파일 | 설치 위치 | 역할 |
 |---|---|---|
-| `설치하기.bat`, `설치하기-개발자.bat`, `설치하기-유니티.bat` | (설치 안 함) | 더블클릭용 설치 실행 파일 (규칙 종류별) |
+| `설치하기.bat`, `install-ui.ps1` | (설치 안 함) | 더블클릭하면 설치 창을 띄움 (규칙 종류, 분야, 엄격 모드 선택) |
+| `설치하기-개발자.bat`, `설치하기-유니티.bat` | (설치 안 함) | 창 없이 바로 설치 (개발자용 / 개발자용 + `unity`) |
 | `점검하기.bat` | (설치 안 함) | 더블클릭으로 훅 점검 + 규칙 복사 (`sync-harness.ps1` 실행) |
 | `install.ps1` | (설치 안 함) | 실제 설치 스크립트 |
 | `되돌리기.bat`, `restore.ps1` | (설치 안 함) | 설치 백업으로 되돌리기 (더블클릭용 / 실제 스크립트) |
@@ -192,8 +207,9 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `VERSION`, `CHANGELOG.md` | (설치 안 함) | 패키지 버전 (`CLAUDE.md` 첫 줄에 기록됨) / 버전별 바뀐 내용 |
 | `README.en.md`, `CONTRIBUTING.md`, `SECURITY.md` | (설치 안 함) | 영어 안내 / 기여 방법과 테스트 / 보안 문제 신고 방법 |
 | `harness/CLAUDE.basic.md` | `~/.claude/CLAUDE.base.md` | 비개발자용 작업 규칙 |
-| `harness/CLAUDE.dev.md` | `~/.claude/CLAUDE.base.md` | 개발자용 작업 규칙. `<!-- UNITY -->` 줄 자리에 Unity 규칙이 들어감 |
-| `harness/CLAUDE.unity.md` | (dev에 합쳐짐) | Unity 규칙 묶음. `unity` 종류일 때만 사용 |
+| `harness/CLAUDE.dev.md` | `~/.claude/CLAUDE.base.md` | 개발자용 작업 규칙 |
+| `harness/blocks/*.md` | (규칙에 합쳐짐) | 분야 규칙 (`office`, `web`, `data`, `unity`). 고른 분야만 `<!-- BLOCKS -->` 줄 자리에 들어감 |
+| (설치 때 생성) | `~/.claude/harness-blocks.json` | 고른 분야 목록. 안전 훅이 읽어 분야별 규칙을 켬 |
 | `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 매 턴 다시 알려주는 핵심 규칙 9줄 (dev와 unity는 같은 파일) |
 | `harness/guard-hook.js` | `~/.claude/` | 안전 훅. 위험한 명령을 실행 전에 막음 |
 | `harness/guard-hook.test.js` | `~/.claude/` | 안전 훅 자체 점검 (`node guard-hook.test.js`) |
