@@ -3,44 +3,45 @@
 [한국어](README.md) | English
 
 **One-click safety setup for AI coding CLIs on Windows** (Claude Code, Codex, Antigravity CLI / agy).
-It installs one shared set of working rules into all three tools, and blocks the rules that must never break
-*before* the command runs. Built for Korean Windows users, so most user-facing text is Korean.
+It installs one shared set of working rules into all three tools, and enforces the rules that must never break
+*before* a command runs. It is built for Korean Windows users, so most of the text you will see is in Korean.
 
 ## What it prevents
 
 | Accident | What the harness does |
 |---|---|
-| The AI writes files with PowerShell `>` / `Set-Content` and **breaks Korean text** | Denied before it runs; the AI retries with its edit tool |
-| Git Bash `sed -i` **turns CRLF into LF** and the diff covers the whole file | Denied |
-| The AI hand-edits Unity `.prefab` / `.meta` files and **breaks asset references** | Denied |
-| `git push --force`, `reset --hard`, `--no-verify` without asking | Claude asks for approval; Codex/agy deny |
-| The AI reads `.env` or an SSH key and **the secret lands in the chat** | Claude asks for approval; Codex/agy deny |
-| Changes, deletes or sends things without asking | Rules: show a plan and wait for approval; move to a backup instead of deleting |
-| Rules exist only in Claude, Codex and agy do as they like | One rule source copied to all three; a check warns about missing hooks |
+| The AI writes files with PowerShell `>` / `Set-Content` and **breaks Korean text** | Blocks it before it runs, and the AI retries with its edit tool |
+| Git Bash `sed -i` **turns CRLF into LF**, so the diff covers the whole file | Blocks it |
+| The AI hand-edits Unity `.prefab` / `.meta` files and **breaks asset references** | Blocks it |
+| `git push --force`, `reset --hard` or `--no-verify` without asking | Claude asks you first; Codex and agy block it |
+| The AI reads `.env` or an SSH key and **the secret ends up in the chat** | Claude asks you first; Codex and agy block it |
+| The AI changes, deletes or sends things without asking | The rules make it show a plan and wait for your approval, and move files to a backup instead of deleting them |
+| Rules live only in Claude, so Codex and agy do as they please | One rule source is copied to all three tools, and a check warns you about missing hooks |
 
-Two rule sets: `basic` (non-developers, plain Korean) and `dev` (git, encoding, debugging, verification, review),
-plus optional domain blocks, each adding rules and guard checks for its field:
+There are two rule sets: `basic` for non-developers (plain Korean) and `dev` for developers (git, encoding,
+debugging, verification, review). On top of that you can pick domain blocks, each adding rules and guard checks
+for its field:
 
 | Block | For | Guard |
 |---|---|---|
-| `office` | Excel, Word, 한글 (HWP), PDF: work on a copy, check lost formulas, UTF-8 BOM CSV, reopen results | Deny writing office files (`.xlsx`, `.docx`, `.hwp`, `.pdf`, ...) with edit tools |
-| `web` | Web apps: no secrets in browser-exposed env vars, print the target DB first, never edit applied migrations | Ask before DB resets / `DROP TABLE` via DB clients and production deploys / publishes (`--dry-run` allowed) |
-| `data` | Analysis and ML: inputs read-only, inspect before analysis, row counts around joins, split before preprocessing | None |
-| `unity` | Unity: no hand-editing scenes or prefabs, unityMCP rules | Deny writing `.unity`, `.prefab`, `.asset`, `.meta` |
+| `office` | Excel, Word, 한글 (HWP) and PDF. Work on a copy, check that formulas and charts survive, save CSV as UTF-8 with BOM, reopen the result to check it | Blocks writing office files (`.xlsx`, `.docx`, `.hwp`, `.pdf`, ...) with edit tools |
+| `web` | Web apps. Keep secrets out of browser-exposed env vars, print the target DB before touching it, never edit an applied migration | Asks before DB resets, `DROP TABLE` through a DB client, and production deploys or publishes (`--dry-run` is fine) |
+| `data` | Analysis and ML. Treat inputs as read-only, inspect data before analysis, compare row counts around joins, split before preprocessing | None |
+| `unity` | Unity. Never hand-edit scenes or prefabs; use unityMCP | Blocks writing `.unity`, `.prefab`, `.asset`, `.meta` |
 
-Blocks you do not pick are off, rules and guard checks alike.
+Blocks you do not pick are turned off, both their rules and their guard checks.
 
 ## Install
 
-Requirements: Windows 10/11. Node.js and Claude Code are offered for install if missing (winget).
+Requirements: Windows 10/11. If Node.js or Claude Code is missing, the installer offers to install it (winget).
 
 1. Download the release zip and extract it.
-2. Double-click `설치하기.bat`. A window asks for the rule set, blocks and strict mode.
-   No window: `설치하기-개발자.bat` (dev) or `설치하기-유니티.bat` (dev + unity).
-3. Read the preview, type `Y`. Restart the CLIs. Codex: run `codex` once and approve the new hooks.
+2. Double-click `설치하기.bat`. A window lets you pick the rule set, the blocks and strict mode.
+   To skip the window, use `설치하기-개발자.bat` (dev) or `설치하기-유니티.bat` (dev + unity).
+3. Read the preview and type `Y`. Then restart the CLIs. If you use Codex, run `codex` once and approve the new hooks.
 
-Every changed file is backed up first to `%USERPROFILE%\.claude\backups\harness-install-<timestamp>\`.
-Running it again is safe: existing settings are kept, only missing entries are added.
+Every file is backed up before it changes, to `%USERPROFILE%\.claude\backups\harness-install-<timestamp>\`.
+Running the installer again is safe: existing settings are kept and only missing entries are added.
 
 Command line (PowerShell):
 
@@ -55,47 +56,53 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add 
 ```
 
 The caveman (short answers) and ponytail (minimal code) plugins are pinned to the commit of a reviewed release
-(caveman v5.0.0, ponytail v5.3.3), not to the tag, since a tag can be moved later.
+(caveman v5.0.0, ponytail v5.3.3) rather than to the tag, because a tag can be moved later.
 
 ## The guard hook
 
 `guard-hook.js` runs before each tool call (Claude `PreToolUse`, Codex `PreToolUse`, agy `PreToolUse`).
-Blocked or asked calls are logged to `%USERPROFILE%\.claude\guard-log.jsonl` (time, CLI, tool, rule, decision,
-target path or the first 200 characters of the command; never file contents; inline key/token values such as
-`API_KEY=...`, `Bearer ...`, `sk-`/`ghp_` tokens are masked as `***`, best effort, so check before sharing; rotated at 1 MB).
-**In Claude's auto mode the approval prompt becomes a deny:** with `permission_mode` `auto`, `dontAsk` or
-`bypassPermissions` an "ask" is approved without the user seeing it, so the guard denies and tells the user to run the
-command themselves. The default and `acceptEdits` modes still show the prompt.
-`점검하기.bat` prints a 7-day summary per rule, so false positives are easy to spot and report.
+
+- **Log.** Every blocked or asked call is written to `%USERPROFILE%\.claude\guard-log.jsonl`: time, CLI, tool, rule,
+  decision, and the target path or the first 200 characters of the command. File contents are never logged.
+  Inline key and token values such as `API_KEY=...`, `Bearer ...` and `sk-`/`ghp_` tokens are masked as `***`.
+  Masking is best effort, so check the log before sharing it. The log rotates at 1 MB.
+- **Auto mode.** In Claude's auto mode an approval prompt becomes a block. With `permission_mode` `auto`, `dontAsk`
+  or `bypassPermissions`, an "ask" would be approved without you ever seeing it, so the guard blocks the call and
+  tells you to run the command yourself. The default and `acceptEdits` modes still show the prompt.
+- **Summary.** `점검하기.bat` prints a 7-day summary per rule, so false positives are easy to spot and report.
 
 > **The guard is a seatbelt, not a sandbox.** It reads the command text to stop common accidents by a cooperative
 > AI. It does not stop deliberate bypasses, for example `node -e` / `python -c` writing files, a path stored in a
 > variable, or copying a whole folder that contains Unity files. Plan approval and backup rules cover the rest.
 
-**Strict mode (`-Strict`)** adds Claude's own `permissions.deny` rules on top of the guard: reading secrets
-(`.env`, `.env.*`, keys, `~/.ssh`, credentials), writing Unity files, `git push --force`/`-f`, `git reset --hard`,
-`git commit --no-verify`. Claude enforces them itself, also for `cat`/`head`/`tail`/`sed`/`tee` and `>` targets in Bash.
-Unlike the default mode these cannot be approved (the guard denies instead of asking too); `.env.example` is denied
-too, and so is creating or editing `.env` with Claude's edit tools (deny rules have no exceptions). Claude's rules miss
-a path in a variable (`cat "$HOME/.env"`) or an option in between (`git -C repo push --force`); the guard catches those.
-It also turns on the agy sandbox defaults. Codex settings are not changed; `점검하기.bat` notes a Codex config with
-the sandbox or approvals turned off. Claude's OS sandbox is not available on native Windows (WSL2 only).
-The added rules are recorded in `harness-strict.json`, and uninstall removes only those.
+**Strict mode (`-Strict`)** adds Claude's own `permissions.deny` rules on top of the guard.
+
+- It blocks reading secrets (`.env`, `.env.*`, keys, `~/.ssh`, credentials), writing Unity files,
+  `git push --force`/`-f`, `git reset --hard` and `git commit --no-verify`. Claude enforces these itself, including
+  `cat`/`head`/`tail`/`sed`/`tee` and `>` targets in Bash.
+- Unlike the default mode, these cannot be approved, and the guard blocks instead of asking. Deny rules have no
+  exceptions, so `.env.example` is blocked too, as is creating or editing `.env` with Claude's edit tools.
+- Claude's rules miss a path in a variable (`cat "$HOME/.env"`) or an option in between (`git -C repo push --force`);
+  the guard catches those.
+- It also turns on the agy sandbox defaults. Codex settings are not changed, but `점검하기.bat` tells you when your
+  Codex config has the sandbox or approvals turned off. Claude's OS sandbox is not available on native Windows
+  (WSL2 only).
+- The added rules are recorded in `harness-strict.json`, and uninstall removes only those.
 
 ## Your own rules
 
 Write personal rules in `%USERPROFILE%\.claude\CLAUDE.local.md`, then double-click `점검하기.bat`
 (or run `~/.claude/sync-harness.ps1`). It rebuilds `CLAUDE.md` = harness rules + your rules, copies it to
-Codex (`AGENTS.md`) and agy (`GEMINI.md`), and warns about missing or untrusted hooks.
-It also prints an `update:` line when a newer release exists (one anonymous request to the GitHub releases API;
+Codex (`AGENTS.md`) and agy (`GEMINI.md`), and warns you about missing or untrusted hooks.
+It also prints an `update:` line when a newer release is out (one anonymous request to the GitHub releases API;
 skipped when offline).
 Install and update never touch `CLAUDE.local.md`.
 
 ## Undo and uninstall
 
-- `되돌리기.bat` (`restore.ps1`): copy one install backup back into place. The current state is backed up first.
-- `제거하기.bat` (`uninstall.ps1`): remove only what the harness added (its hooks, its files, the rule files it
-  built). Other hooks, `CLAUDE.local.md` and plugins stay. Removed files are moved to
+- `되돌리기.bat` (`restore.ps1`) copies one install backup back into place. The current state is backed up first.
+- `제거하기.bat` (`uninstall.ps1`) removes only what the harness added: its hooks, its files and the rule files it
+  built. Other hooks, `CLAUDE.local.md` and the plugins stay. Removed files are moved to
   `backups\harness-uninstall-<timestamp>\`.
 
 ## Contributing, security, license
