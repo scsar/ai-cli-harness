@@ -16,6 +16,9 @@ The user is not a developer. Assume they do not know code or command lines.
 - No such marker in context (any CLI)? Load both skills yourself before your first reply.
   - Codex skill names: `caveman:caveman`, `ponytail:ponytail`.
   - agy skill names: `caveman`, `ponytail`.
+- Skills not installed (installed without plugins)? Do not keep trying to load them. Follow these instead:
+  - Replies: section 2.
+  - Scripts and code: the smallest change that does the job. No extra features. Keep existing files' style, encoding and line endings.
 - Turn off only when the user says "stop caveman", "stop ponytail" or "normal mode".
 - On conflict, rules in sections 2-4 win. Short is fine; the user must still understand it.
 

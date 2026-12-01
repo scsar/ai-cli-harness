@@ -106,7 +106,10 @@ hostCases.push(
   [d('PowerShell', { command: 'gc README.md' }), 'allow'],
   [d('Bash', { command: 'cp x.txt Assets/Main.unity' }), 'deny'],
   [d('Bash', { command: 'mv A.prefab B.prefab' }), 'deny'],
-  [d('Bash', { command: 'cp Assets/A.cs.meta backup/' }), 'deny'],
+  // Copying a Unity file out (backup) only reads it; copying onto one writes it.
+  [d('Bash', { command: 'cp Assets/A.cs.meta backup/' }), 'allow'],
+  [d('Bash', { command: 'cp backup/A.cs.meta Assets/A.cs.meta' }), 'deny'],
+  [d('PowerShell', { command: 'Copy-Item Assets\\A.prefab -Destination backup\\' }), 'allow'],
   [d('Bash', { command: 'echo x > Assets/A.asset' }), 'deny'],
   [d('Bash', { command: 'tee Assets/A.prefab < x' }), 'deny'],
   [d('PowerShell', { command: 'Copy-Item a.txt -Destination Assets\\Main.unity' }), 'deny'],
@@ -295,6 +298,18 @@ const blockCases = [
   [['web'], sh('npm run build && vercel'), 'claude', 'allow', 'none'], // preview deploy, not --prod
   [[], sh('npx prisma migrate reset'), 'claude', 'allow', 'none'],
   [['web'], { ...sh('vercel --prod'), permission_mode: 'auto' }, 'claude', 'deny', 'deploy'],
+  // Codex/agy critique 2026-12-01: one command per line; agy MCP tools are not file writes; Grep checks its path.
+  [[], sh('git push origin main\nrm -f temp.txt'), 'claude', 'allow', 'none'],
+  [['web'], sh('npx prisma db push\nrm -f --force-reset.log'), 'claude', 'allow', 'none'],
+  [['web'], sh('vercel deploy\necho --prod'), 'claude', 'allow', 'none'],
+  [['unity'], { toolCall: { name: 'mcp_unityMCP_manage_scene', args: { Path: 'Assets/Main.unity' } } }, 'agy', 'allow', 'none'],
+  [['unity'], { toolCall: { name: 'replace_file_content', args: { TargetFile: 'Assets/Main.unity' } } }, 'agy', 'deny', 'unity-file'],
+  [['office'], { toolCall: { name: 'search_web', args: { Path: 'a.docx' } } }, 'agy', 'allow', 'none'],
+  [[], { tool_name: 'Grep', tool_input: { pattern: '.', path: 'app/.env' } }, 'claude', 'ask', 'secret-read'],
+  [[], { tool_name: 'Grep', tool_input: { pattern: 'TODO', path: 'src' } }, 'claude', 'allow', 'none'],
+  // PowerShell 5.1 > writes UTF-16, so Codex (PowerShell) keeps the deny; cmd /c keeps the bytes and is allowed.
+  [[], sh('python gen.py > out.csv'), 'codex', 'deny', 'ps-write'],
+  [[], sh('cmd /c "python gen.py > out.csv"'), 'codex', 'allow', 'none'],
 ];
 blockCases.forEach(([b, input, host, want, rule], i) => {
   const [got, , r] = blk(b, input, host);

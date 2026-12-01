@@ -19,12 +19,13 @@ const PS_WRITE = {
     || (NESTED_PS.test(dropProse(cmd)) && quotedParts(cmd).some((q) => PS_CMDLET.test(q) || PS_REDIRECT.test(stripQuoted(q)))),
 };
 // sed in command position (also after xargs/sudo/env or find -exec), so `rg sed -i README.md` is a search.
-const SED_INPLACE = /(?:^|[;&|(]|-exec)\s*(?:(?:xargs|sudo|env|command)\s+(?:-\S+\s+)*)?sed(?:\.exe)?(?:\s[^|;&]*?)?\s(-[a-zA-Z]*i[a-zA-Z.]*|--in-place)(\s|=|$)/m;
+const SED_INPLACE = /(?:^|[;&|(]|-exec)\s*(?:(?:xargs|sudo|env|command)\s+(?:-\S+\s+)*)?sed(?:\.exe)?(?:\s[^|;&\n]*?)?\s(-[a-zA-Z]*i[a-zA-Z.]*|--in-place)(\s|=|$)/m;
 const GIT_RISKY = [
   // `+ref` in a push refspec forces that ref too (also when quoted: "+main").
-  [/\bgit\b[^|;&]*\bpush\b[^|;&]*\s((--force(-with-lease)?|-f)(\s|=|$)|['"]?\+\S)/, 'git push --force'],
-  [/\bgit\b[^|;&]*\breset\b[^|;&]*\s--hard\b/, 'git reset --hard'],
-  [/\bgit\b[^|;&]*\s(--no-verify|--no-gpg-sign)\b/, 'git --no-verify / --no-gpg-sign'],
+  // [^|;&\n]: stay inside one command; the next line is another command.
+  [/\bgit\b[^|;&\n]*\bpush\b[^|;&\n]*\s((--force(-with-lease)?|-f)(\s|=|$)|['"]?\+\S)/m, 'git push --force'],
+  [/\bgit\b[^|;&\n]*\breset\b[^|;&\n]*\s--hard\b/, 'git reset --hard'],
+  [/\bgit\b[^|;&\n]*\s(--no-verify|--no-gpg-sign)\b/, 'git --no-verify / --no-gpg-sign'],
 ];
 
 // Target paths of a Codex apply_patch body ("*** Add File: x", "*** Move to: y", ...).
@@ -74,8 +75,16 @@ const scan = (cmd, test) => test(dropProse(cmd))
 const WRITER = /(?:^|[\s;&|(])(?:cp|mv|copy|move|ren|rename|Copy-Item|Move-Item|Rename-Item|tee|Tee-Object|Set-Content|Add-Content|Out-File)(?:\.exe)?\s+([^;&|]*)/gi;
 const UNITY_REDIRECT = />>?\s*['"]?[^\s'"|;&]+\.(unity|prefab|asset|meta)(?=['"\s;|&]|$)/i;
 // stripQuoted: a quoted literal ('a>Main.unity') is not a redirect; a quoted redirect target still is.
+// Copy commands write only to their last argument, so copying a Unity file out as a backup is fine.
+const COPY_ONLY = /^(?:cp|copy|Copy-Item)(?:\.exe)?$/i;
 const writesUnity = (c) => UNITY_REDIRECT.test(stripQuoted(c))
-  || [...c.matchAll(WRITER)].some((m) => m[1].split(/\s+/).some((a) => UNITY_EXT.test(a.replace(/['"]/g, ''))));
+  || [...c.matchAll(WRITER)].some((m) => {
+    const args = m[1].split(/\s+/).filter(Boolean).map((a) => a.replace(/['"]/g, ''));
+    const tool = m[0].trim().split(/\s+/)[0].replace(/^[;&|(]/, '');
+    const dest = args.findIndex((a) => /^-Destination$/i.test(a));
+    const targets = !COPY_ONLY.test(tool) ? args : dest >= 0 ? args.slice(dest + 1, dest + 2) : args.filter((a) => !a.startsWith('-')).slice(-1);
+    return targets.some((a) => UNITY_EXT.test(a));
+  });
 // PowerShell started from another shell (Bash -> powershell -Command ...) gets the PowerShell write rules too.
 // Only a real invocation counts: powershell/pwsh followed by an option, not the word in some text.
 // shortcut: then a plain Bash `>` in the same command line is also denied; rare, accept until it shows up in guard-log.
@@ -95,8 +104,10 @@ function normalize(input, host) {
     if (name === 'run_command') return { ps: true, cmd: clean(a.CommandLine) };
     const p = String(a.Path || a.TargetFile || a.AbsolutePath || '');
     if (/^read_|^view_/.test(name)) return { readPaths: [p] };
-    if (/^list_|^grep|^find/.test(name)) return {};
-    return { writePaths: [p] };
+    // Only file-writing tools: MCP tools (e.g. unityMCP, which the unity rules ask for) pass a Path without hand-editing it.
+    // shortcut: an unknown agy write tool without these words is not checked; recheck names with --probe after agy updates.
+    if (/write|replace|edit|create|delete|move|rename/i.test(name) && !/mcp/i.test(name)) return { writePaths: [p] };
+    return {};
   }
   const tool = input.tool_name || '', ti = input.tool_input || {};
   // Codex edits files with apply_patch (as its own tool or a shell heredoc); its PreToolUse hook sees the patch text.
@@ -107,6 +118,7 @@ function normalize(input, host) {
   }
   if (['Edit', 'Write', 'MultiEdit'].includes(tool)) writePaths.push(String(ti.file_path || ''));
   if (tool === 'Read') return { writePaths, readPaths: [String(ti.file_path || '')] };
+  if (tool === 'Grep') return { writePaths, readPaths: [String(ti.path || '')] };
   return { writePaths };
 }
 
@@ -117,7 +129,7 @@ const NO_PROMPT_MODES = new Set(['auto', 'dontAsk', 'bypassPermissions']);
 // office block: Office/HWP/PDF files are binary (zip or OLE); a text edit tool writing one always corrupts it.
 const OFFICE_BINARY = /\.(xlsx|xlsm|xls|docx|doc|pptx|ppt|hwp|hwpx|pdf)$/i;
 // web block: commands that wipe a database or schema (Replit 2025: an agent ran these on a live DB).
-const DB_RESET = /\b(?:prisma\s+(?:migrate\s+reset|db\s+push\b[^|;&]*--(?:force-reset|accept-data-loss))|supabase\s+db\s+reset|drizzle-kit\s+push\b[^|;&]*--force|(?:manage\.py|django-admin)\s+(?:flush|reset_db)|(?:rails|rake)\s+db:(?:drop|reset)|alembic\s+downgrade\s+base|dropdb)\b/i;
+const DB_RESET = /\b(?:prisma\s+(?:migrate\s+reset|db\s+push\b[^|;&\n]*--(?:force-reset|accept-data-loss))|supabase\s+db\s+reset|drizzle-kit\s+push\b[^|;&\n]*--force|(?:manage\.py|django-admin)\s+(?:flush|reset_db)|(?:rails|rake)\s+db:(?:drop|reset)|alembic\s+downgrade\s+base|dropdb)\b/i;
 const SQL_WIPE = /\b(?:DROP\s+(?:DATABASE|SCHEMA|TABLE)|TRUNCATE\s+TABLE)\b/i;
 // SQL is passed quoted (psql -c "DROP TABLE x"), so quoted parts are checked when a database client runs;
 // `grep "DROP TABLE" migrations/` has no client, so it stays a search.
@@ -125,7 +137,7 @@ const DB_CLIENT = /(?:^|[\s;&|(])(?:psql|mysql|mariadb|sqlite3|sqlcmd|mongosh|du
 const dbWipe = (c) => DB_RESET.test(dropProse(c)) || SQL_WIPE.test(dropProse(c))
   || (DB_CLIENT.test(dropProse(c)) && quotedParts(c).some((q) => SQL_WIPE.test(q)));
 // web block: production deploys and package publishing are outward and hard to undo. A --dry-run is fine.
-const DEPLOY = /\b(?:vercel\b[^|;&]*\s--prod\b|netlify\s+deploy\b[^|;&]*\s--prod\b|wrangler\s+(?:deploy|publish)\b|fly(?:ctl)?\s+deploy\b|firebase\s+deploy\b|(?:npm|pnpm|yarn)\s+publish\b|terraform\s+(?:apply|destroy)\b|(?:cdk|serverless|sls)\s+deploy\b)(?![^|;&]*--dry-run)/i;
+const DEPLOY = /\b(?:vercel\b[^|;&\n]*\s--prod\b|netlify\s+deploy\b[^|;&\n]*\s--prod\b|wrangler\s+(?:deploy|publish)\b|fly(?:ctl)?\s+deploy\b|firebase\s+deploy\b|(?:npm|pnpm|yarn)\s+publish\b|terraform\s+(?:apply|destroy)\b|(?:cdk|serverless|sls)\s+deploy\b)(?![^|;&\n]*--dry-run)/i;
 
 // Block rules run only for the domain blocks the user installed (harness-blocks.json next to this script).
 // No file (installed before blocks existed) = unity stays on, as it always was.
@@ -154,7 +166,7 @@ function decide(input, host = 'claude', opts = {}) {
     return [ask, `Harness: reading a secret file (.env, private key, credentials) needs explicit user approval for this specific file.${self}`, 'secret-read'];
   if (n.cmd) {
     if (n.ps && PS_WRITE.test(n.cmd))
-      return ['deny', 'Harness: never write code/text files through PowerShell (Set-Content/Out-File/>) - it corrupts Korean text. Use the Edit/Write tools.', 'ps-write'];
+      return ['deny', 'Harness: never write code/text files through PowerShell (Set-Content/Out-File/>) - it corrupts Korean text (PowerShell 5.1 > writes UTF-16). Use the Edit/Write tools, or run the program through cmd so the bytes stay as they are: cmd /c "python gen.py > out.csv".', 'ps-write'];
     // every shell: Git's sed is on PATH for PowerShell too
     if (scan(n.cmd, (c) => SED_INPLACE.test(c)))
       return ['deny', 'Harness: no `sed -i` - it converts CRLF files to LF. Use the Edit tool (or Python with explicit binary/newline handling).', 'sed-inplace'];

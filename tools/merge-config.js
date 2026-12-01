@@ -62,13 +62,13 @@ const ops = {
     const j = readJson();
     j.hooks = j.hooks || {};
     const list = (j.hooks.PreToolUse = j.hooks.PreToolUse || []);
-    const matcher = 'Bash|PowerShell|Edit|Write|MultiEdit|Read'; // Read: secret-file guard
+    const matcher = 'Bash|PowerShell|Edit|Write|MultiEdit|Read|Grep'; // Read, Grep: secret-file guard
     const found = list.find((g) => hasScript([g], 'guard-hook.js'));
     if (found) {
-      // Upgrade only the matcher an older install wrote; a matcher the user changed is kept.
-      if (a2 === 'claude' && found.matcher === 'Bash|PowerShell|Edit|Write|MultiEdit') {
+      // Upgrade only a matcher an older install wrote; a matcher the user changed is kept.
+      if (a2 === 'claude' && ['Bash|PowerShell|Edit|Write|MultiEdit', 'Bash|PowerShell|Edit|Write|MultiEdit|Read'].includes(found.matcher)) {
         found.matcher = matcher;
-        return finish(true, 'guard hook matcher +Read', j);
+        return finish(true, 'guard hook matcher updated', j);
       }
       return finish(false, 'guard hook');
     }
