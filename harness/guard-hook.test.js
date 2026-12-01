@@ -172,6 +172,15 @@ hostCases.push(
   [d('Bash', { command: 'node app.js < ".env"' }), 'ask'],
   [d('Bash', { command: 'grep -e KEY .env' }), 'ask'],
   [d('Bash', { command: 'sed -n 1p .env' }), 'ask'],
+  // quoted secret paths containing spaces are still paths.
+  [d('Bash', { command: 'cat "my dir/.env"' }), 'ask'],
+  [d('PowerShell', { command: "Get-Content 'C:\\My Project\\.env.local'" }), 'ask'],
+  [d('Bash', { command: 'grep "API KEY" "my dir/.env"' }), 'ask'],
+  [d('Bash', { command: 'node app.js < "my dir/.env"' }), 'ask'],
+  [cx('cat "my dir/.env"'), 'deny'],
+  [d('Bash', { command: 'cat "my dir/.env.example"' }), 'allow'],
+  [d('Bash', { command: 'cat "my dir/notes.txt"' }), 'allow'],
+  [d('Bash', { command: 'codex exec "cat my dir/.env then report"' }), 'allow'],
 );
 // Codex round 2 on the fixed guard: search patterns, quoted literals and prose mentions are not commands.
 hostCases.push(
