@@ -27,10 +27,11 @@ $HarnessVersion = 'v' + [IO.File]::ReadAllText((Join-Path $pkg 'VERSION')).Trim(
 $dry = [bool]$WhatIfPreference
 $realHome = ((Resolve-Path $HomeDir).Path -eq (Resolve-Path $HOME).Path)
 $merge = Join-Path $pkg 'tools\merge-config.js'
-# Plugins are pinned to reviewed release tags; bump a tag only after reading that release.
+# Plugins are pinned to the commit of a reviewed release (tags can be moved; a commit cannot).
+# Update tag + sha together, only after reading that release.
 $plugins = [ordered]@{
-    caveman  = @{ repo = 'JuliusBrussee/caveman'; tag = 'v5.0.0' }
-    ponytail = @{ repo = 'DietrichGebert/ponytail'; tag = 'v5.3.3' }
+    caveman  = @{ repo = 'JuliusBrussee/caveman'; tag = 'v5.0.0'; sha = '4df9715b97f1e7bfb2d5ca8a25a3a4526a8f977e' }
+    ponytail = @{ repo = 'DietrichGebert/ponytail'; tag = 'v5.3.3'; sha = '7801d061243d7b753bad0e0b3c057cd250b11755' }
 }
 
 function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
@@ -211,8 +212,8 @@ elseif ($PSCmdlet.ShouldProcess('caveman, ponytail', 'install plugins')) {
         try { $known = @((claude plugin marketplace list --json) -join "`n" | ConvertFrom-Json) } catch { $known = @() }
         foreach ($name in $plugins.Keys) {
             $pl = $plugins[$name]; $cur = $known | Where-Object { $_.name -eq $name }
-            if (-not $cur) { claude plugin marketplace add "$($pl.repo)#$($pl.tag)" }
-            elseif ($cur.ref -ne $pl.tag) { $unpinned += "Claude $name" }
+            if (-not $cur) { claude plugin marketplace add "$($pl.repo)#$($pl.sha)" }
+            elseif ($cur.ref -notin @($pl.sha, $pl.tag)) { $unpinned += "Claude $name" }  # tag = pinned by an older harness
             claude plugin install "$name@$name"
         }
     } else { Write-Warning '건너뜀: claude 명령이 없어 Claude 플러그인을 설치하지 못했습니다. 규칙은 설치됩니다. 나중에 Claude Code를 설치하고 설치하기.bat를 다시 실행하세요.' }
@@ -222,11 +223,11 @@ elseif ($PSCmdlet.ShouldProcess('caveman, ponytail', 'install plugins')) {
         $pl = $plugins.ponytail
         $toml = Join-Path $HomeDir '.codex\config.toml'
         $cfg = if (Test-Path $toml) { [IO.File]::ReadAllText($toml) } else { '' }
-        if ($cfg -notmatch '(?m)^\[marketplaces\.ponytail\]') { codex plugin marketplace add $pl.repo --ref $pl.tag }
-        elseif ($cfg -notmatch "(?m)^\[marketplaces\.ponytail\][^\[]*^ref = `"$([regex]::Escape($pl.tag))`"") { $unpinned += 'Codex ponytail' }
+        if ($cfg -notmatch '(?m)^\[marketplaces\.ponytail\]') { codex plugin marketplace add $pl.repo --ref $pl.sha }
+        elseif ($cfg -notmatch "(?m)^\[marketplaces\.ponytail\][^\[]*^ref = `"($([regex]::Escape($pl.sha))|$([regex]::Escape($pl.tag)))`"") { $unpinned += 'Codex ponytail' }
         codex plugin add 'ponytail@ponytail'
         # caveman has no Codex marketplace; its own installer adds the Codex skills + SessionStart hook
-        npx -y "github:$($plugins.caveman.repo)#$($plugins.caveman.tag)" -- --only codex
+        npx -y "github:$($plugins.caveman.repo)#$($plugins.caveman.sha)" -- --only codex
     }
     if ($has.agy) { & $(if (Get-Command agy -ErrorAction SilentlyContinue) { 'agy' } else { $agyExe }) plugin import claude }
     if ($unpinned) { Write-Host "  참고: 이미 설치된 플러그인($($unpinned -join ', '))은 버전 고정 없이 그대로 둡니다. 고정하는 방법은 README의 '플러그인 버전 고정'을 보세요." -ForegroundColor Yellow }
