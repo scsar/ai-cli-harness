@@ -44,9 +44,10 @@ const isSecret = (p) => {
   return SECRET_FILE.test(name) && !SECRET_OK.test(name);
 };
 // Quoted text with spaces (e.g. a prompt passed to another CLI) is prose, not a path: drop it before scanning.
-// shortcut: so a quoted secret path containing spaces is missed; fine for typical .env/key paths.
 // Pair quotes left to right (a pattern that requires a space inside would pair one string's closing quote with the next one's opening quote).
 const dropProse = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => (/\s/.test(m) ? '""' : m));
+// For secret reads: keep quoted text but glue its spaces, so "my dir/.env" stays one argument and a reader inside quoted prose is no command.
+const glueQuoted = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => m.replace(/\s/g, '\0'));
 const READER = /(?:^|[\s;&|(])(cat|type|Get-Content|gc|more|less|head|tail|sort|grep|egrep|fgrep|rg|findstr|Select-String|sls|awk|sed)(?:\.exe)?\s+([^;&|]*)/gi;
 const SEARCH = /^(grep|egrep|fgrep|rg|findstr|awk|sed)$/i;
 // Search tools: the pattern (first plain argument, or the value of -e/-g/-Pattern ...) is not a file.
@@ -211,7 +212,7 @@ function decide(input, host = 'claude', opts = {}) {
     if (on('deploy') && scan(n.cmd, (c) => DEPLOY.test(c)))
       return [ask, `Harness: production deploy or package publish needs explicit user approval for this specific command.${self}`, 'deploy'];
   }
-  if (on('secret-read') && ((n.cmd && scan(n.cmd, readsSecret)) || (n.readPaths || []).some(isSecret)))
+  if (on('secret-read') && ((n.cmd && scan(n.cmd, readsSecret, glueQuoted)) || (n.readPaths || []).some(isSecret)))
     return [ask, `Harness: reading a secret file (.env, private key, credentials) needs explicit user approval for this specific file.${self}`, 'secret-read'];
   return null;
 }
