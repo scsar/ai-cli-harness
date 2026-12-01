@@ -81,7 +81,7 @@ Check ($md -match 'Personal rules win' -and $md -match '- MY RULE' -and $s -matc
 [IO.File]::WriteAllText("$($g.home)\.claude\CLAUDE.local.md", "<!-- replace harness rules -->`n# Only mine`n", $utf8)
 $s = & $sync; $md = & $read "$($g.home)\.claude\CLAUDE.md"
 Check ($md -match '# Only mine' -and $md -notmatch 'Global harness' -and $md -match '^<!-- ai-cli-harness v\S+ rules=basic body=\w{12} -->' -and $s -match 'replaced by CLAUDE\.local\.md') 'G: marker replaces the harness rules, stamp kept'
-Check ((& $read "$($g.home)\.codex\AGENTS.md") -eq $md -or -not (Test-Path "$($g.home)\.codex")) 'G: copies follow the replaced rules'
+Check (-not (Test-Path "$($g.home)\.codex\AGENTS.md") -or (& $read "$($g.home)\.codex\AGENTS.md") -eq $md) 'G: copies follow the replaced rules (no Codex on the runner: no copy)'
 $rem = { ('{}' | node "$($g.home)\.claude\harness-reminder.js" claude | ConvertFrom-Json).hookSpecificOutput.additionalContext }
 [IO.File]::WriteAllText("$($g.home)\.claude\harness-reminder.local.md", "- MY REMINDER`n", $utf8)
 $r = & $rem
