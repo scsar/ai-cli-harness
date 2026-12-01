@@ -226,6 +226,11 @@ assert.ok(!br.target.includes('FAKETOKEN123456'), 'Bearer token masked');
 const bare = logOf({ tool_name: 'Bash', tool_input: { command: 'git push --force https://h/r ghp_FAKEBARETOKEN99 xoxb-FAKE-123456' } });
 assert.ok(bare.target.startsWith('git push --force') && !/FAKEBARETOKEN99|xoxb-FAKE/.test(bare.target), 'bare token prefixes masked');
 assert.strictEqual(logOf({ tool_name: 'Bash', tool_input: { command: 'git push --force origin main' } }).target, 'git push --force origin main');
+const pushLog = (tail) => logOf({ tool_name: 'Bash', tool_input: { command: `git push --force origin main && ${tail}` } }).target;
+assert.ok(!pushLog('curl -u admin:FAKEPASS99 x').includes('FAKEPASS99'), 'curl -u user:pass masked');
+assert.ok(!pushLog('curl -H "x: eyJhbGciOi.eyJzdWIiOi.FAKESIG42" x').includes('FAKESIG42'), 'JWT masked');
+assert.ok(!pushLog('curl "https://a.blob/x?sv=1&sig=FAKESAS77"').includes('FAKESAS77'), 'sig= masked');
+assert.ok(pushLog('echo design=blue').includes('design=blue'), 'design= not masked');
 assert.strictEqual(logOf({ tool_name: 'Bash', tool_input: { command: `git push --force KEY=${'s'.repeat(300)}` } }).target.length, 'git push --force KEY=***'.length, 'mask before truncate');
 
 // Main: a blocked call writes one log line next to the script; a broken log never changes the decision.

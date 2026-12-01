@@ -184,6 +184,9 @@ const SECRET_VALUES = [
   [/(\/\/)[^\s/@]+@/g, '$1***@'], // URL credentials
   [/\b([\w.-]*(?:key|token|secret|passw(?:or)?d|pwd|auth|credential|api)[\w.-]*\s*[=:]\s*)(["']?)[^\s"'&|;]+\2/gi, '$1$2***$2'],
   [/\b(Bearer|Basic)\s+[^\s"']+/gi, '$1 ***'],
+  [/(\s(?:-u|--user)[\s=]+)(["']?)[^\s"':]+:[^\s"']+\2/g, '$1$2***$2'], // curl -u user:pass
+  [/\beyJ[\w-]+\.eyJ[\w-]+\.[\w-]+/g, '***'], // JWT
+  [/\b((?:sig|signature)=)[^\s"'&|;]+/gi, '$1***'], // signed URLs (SAS sig=)
   [/\b(?:sk-(?:proj-|ant-)?|gh[pousr]_|github_pat_|glpat-|xox[abpr]-|AKIA|AIza)[\w-]{6,}/g, '***'],
 ];
 const maskSecrets = (s) => SECRET_VALUES.reduce((t, [re, to]) => t.replace(re, to), s);
