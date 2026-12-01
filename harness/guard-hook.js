@@ -109,6 +109,9 @@ const HOME = String.raw`(?:^(?:~|\$\{?home\}?|\$\{?env:userprofile\}?|\$\{?userp
 const HOME_FILE = new RegExp(HOME + String.raw`(?:\.claude\/(?:guard-hook\.js|harness-reminder\.(?:js|md)|harness-(?:blocks|strict|local)\.json|claude(?:\.base)?\.md|sync-harness\.ps1|check-codex-hooks\.js)|\.codex\/agents\.md|\.gemini\/gemini\.md)$`, 'i');
 // The whole folder (rm -rf ~/.claude, mv ~/.codex ...) or a hook folder.
 const HOME_DIR = new RegExp(HOME + String.raw`(?:\.claude|\.codex|\.gemini|\.gemini\/config)\/?$`, 'i');
+// Running the user's guard switch (guard-settings.ps1 / 안전장치-설정하기.bat) is the user's call, never the agent's.
+// Only an invocation counts (start of a command, -File, &, cmd /c, start); reading or searching the file is fine.
+const RUNS_GUARD_SWITCH = /(?:^|[;&|(]|-File\s+|&\s*|\/c\s+|\bstart\s+)\s*["']?[^\s;&|"']*(?:guard-settings\.ps1|안전장치-설정하기\.bat)/im;
 const isHarnessFile = (p) => {
   const n = String(p).replace(/['"]/g, '').replace(/\\/g, '/');
   return HOOK_CONFIG.test(n) || HOME_FILE.test(n) || HOME_DIR.test(n);
@@ -200,7 +203,7 @@ function decide(input, host = 'claude', opts = {}) {
       if (scan(n.cmd, (c) => re.test(c))) return [ask, `Harness: ${name} needs explicit user approval for this specific action.${self}`, 'git-risky'];
     }
   }
-  if (on('harness-self') && ((n.writePaths || []).some(isHarnessFile) || (n.cmd && scan(n.cmd, (c) => writeTargets(c, true).some(isHarnessFile), dropProseKeepPaths))))
+  if (on('harness-self') && ((n.writePaths || []).some(isHarnessFile) || (n.cmd && scan(n.cmd, (c) => writeTargets(c, true).some(isHarnessFile) || RUNS_GUARD_SWITCH.test(c), dropProseKeepPaths))))
     return [ask, `Harness: this file keeps the harness hooks and rules working. Changing it needs explicit user approval for this specific file; personal rules go in ~/.claude/CLAUDE.local.md, settings changes through the installer.${self}`, 'harness-self'];
   if (blockOn(opts, 'web') && n.cmd) {
     if (on('db-destructive') && (dbWipe(n.cmd) || scan(n.cmd, dbWipe)))

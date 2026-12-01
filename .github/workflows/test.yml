@@ -34,3 +34,6 @@ jobs:
       - name: Strict mode (temp homes)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\strict.test.ps1; exit $LASTEXITCODE
+      - name: Guard settings switch (temp home)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\guard-settings.test.ps1; exit $LASTEXITCODE

@@ -340,6 +340,15 @@ assert.strictEqual(decide({ tool_name: 'Read', tool_input: { file_path: '.env' }
 assert.strictEqual(decide({ tool_name: 'Edit', tool_input: { file_path: 'C:/Users/me/.claude/harness-local.json' } }, 'claude', { blocks: [] })[2], 'harness-self', 'harness-local.json is protected');
 assert.strictEqual(decide({ tool_name: 'Edit', tool_input: { file_path: 'C:/Users/me/.claude/CLAUDE.local.md' } }, 'claude', { blocks: [] }), null, 'personal rule files stay editable');
 assert.strictEqual(decide({ tool_name: 'Edit', tool_input: { file_path: 'C:/Users/me/.claude/harness-reminder.local.md' } }, 'claude', { blocks: [] }), null, 'personal reminder stays editable');
+// The guard switch is the user's: an agent running it is harness-self; reading or committing it is fine.
+for (const [c, want] of [
+  ['powershell -NoProfile -File "C:/pkg/guard-settings.ps1" -Off harness-self', 'ask'],
+  ['.\\guard-settings.ps1 -Off sed-inplace', 'ask'],
+  ['cmd /c 안전장치-설정하기.bat', 'ask'],
+  ['cat guard-settings.ps1', 'allow'],
+  ['git add guard-settings.ps1 안전장치-설정하기.bat', 'allow'],
+]) assert.strictEqual((decide({ tool_name: 'Bash', tool_input: { command: c } }, 'claude', { blocks: [] }) || ['allow'])[0], want, `guard switch: ${c}`);
+assert.strictEqual(decide({ tool_name: 'PowerShell', tool_input: { command: '& "C:\\pkg\\guard-settings.ps1" -Off ps-write' } }, 'codex', { blocks: [] })[0], 'deny', 'guard switch: Codex deny');
 assert.strictEqual(decide(unityEdit, 'claude', { blocks: ['data'] }), null, 'decide: unity rule off when block not chosen');
 assert.strictEqual(decide(unityEdit, 'claude', {})[0], 'deny', 'decide: legacy opts keep unity on');
 
