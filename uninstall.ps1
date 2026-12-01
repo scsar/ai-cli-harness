@@ -25,7 +25,7 @@ $claudeDir = Join-Path $HomeDir '.claude'
 $hookFiles = @(@('.claude\settings.json', '.codex\hooks.json', '.gemini\config\hooks.json') | Where-Object { Test-Path (Join-Path $HomeDir $_) })
 # Files only the harness creates: moved into the backup folder, never deleted.
 $harnessFiles = @(@('CLAUDE.base.md', 'harness-reminder.md', 'harness-reminder.js', 'sync-harness.ps1', 'guard-hook.js', 'guard-hook.test.js',
-    'check-codex-hooks.js', 'guard-log.jsonl', 'guard-log.1.jsonl', 'harness-strict.json') | ForEach-Object { ".claude\$_" } | Where-Object { Test-Path (Join-Path $HomeDir $_) })
+    'check-codex-hooks.js', 'guard-log.jsonl', 'guard-log.1.jsonl', 'harness-strict.json', 'harness-blocks.json') | ForEach-Object { ".claude\$_" } | Where-Object { Test-Path (Join-Path $HomeDir $_) })
 
 # Built rule files: CLAUDE.md carries the harness stamp; AGENTS.md / GEMINI.md are its exact copies.
 $read = { param($rel) $f = Join-Path $HomeDir $rel; if (Test-Path $f) { [IO.File]::ReadAllText($f, $utf8) } else { $null } }

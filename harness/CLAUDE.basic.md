@@ -65,6 +65,7 @@ The user is not a developer. Assume they do not know code or command lines.
 ### Stopping programs
 - Stop only programs you started, by PID, after checking the executable path. Never kill by name alone.
 
+<!-- BLOCKS -->
 ## 4. Check-in meetings ("회의")
 
 Long sessions drift. Pause for a short review at the first safe stopping point after any of these:

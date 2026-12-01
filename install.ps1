@@ -8,12 +8,14 @@
   .\install.ps1 -Yes           # same, without the Y/N question
   .\install.ps1 -AgyDefaults   # agy asks less: sandboxed commands, auto-approved workspace edits
   .\install.ps1 -Rules dev     # rules for developers (basic = non-developers, unity = developers + Unity)
+  .\install.ps1 -Rules dev -Add web,data   # plus domain blocks from harness\blocks\ (rules + their guard rules)
   .\install.ps1 -NoPlugins     # skip caveman + ponytail (no downloads from GitHub)
   .\install.ps1 -Strict        # also add Claude's own deny rules (secrets, Unity files, force push) + agy sandbox defaults
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [ValidateSet('basic', 'dev', 'unity')][string]$Rules = 'basic',
+    [string]$Add = '',  # comma-separated block names (a string, so `powershell -File ... -Add web,data` works too)
     [string]$HomeDir = $HOME,
     [switch]$Yes,
     [switch]$AgyDefaults,
@@ -23,6 +25,13 @@ param(
 if ($Strict) { $AgyDefaults = $true }
 $ErrorActionPreference = 'Stop'
 $pkg = $PSScriptRoot
+# Domain blocks: -Rules unity is dev + the unity block (kept for older .bat files and scripts).
+$blocks = @(@($Add -split '[,\s]+' | Where-Object { $_ }) + @(if ($Rules -eq 'unity') { 'unity' }) | ForEach-Object { $_.ToLower() } | Select-Object -Unique)
+foreach ($b in $blocks) {
+    if (-not (Test-Path (Join-Path $pkg "harness\blocks\$b.md"))) {
+        Write-Host "`n[중단] 없는 분야입니다: $b (있는 분야: $((Get-ChildItem (Join-Path $pkg 'harness\blocks') -Filter *.md).BaseName -join ', '))" -ForegroundColor Yellow; exit 1
+    }
+}
 $HarnessVersion = 'v' + [IO.File]::ReadAllText((Join-Path $pkg 'VERSION')).Trim()  # written into the CLAUDE.md stamp
 $dry = [bool]$WhatIfPreference
 $realHome = ((Resolve-Path $HomeDir).Path -eq (Resolve-Path $HOME).Path)
@@ -86,7 +95,7 @@ $labels = @{ claude = 'Claude (앱 또는 Claude Code)'; codex = 'Codex'; agy = 
 $has.GetEnumerator() | ForEach-Object { "  $($labels[$_.Key]): $(if ($_.Value) { '있음' } else { '없음 (건너뜀)' })" }
 
 $profileLabel = @{ basic = '비개발자용'; dev = '개발자용'; unity = '개발자용 + Unity' }[$Rules]
-Write-Host "`n규칙 종류: $profileLabel ($Rules)"
+Write-Host "`n규칙 종류: $profileLabel ($Rules)$(if ($blocks) { "  분야: $($blocks -join ', ')" })"
 Write-Host @'
 
 설치하면 다음이 바뀝니다.
@@ -123,7 +132,7 @@ Step '1/5 기존 파일 백업'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $backup = Join-Path $HomeDir ".claude\backups\harness-install-$stamp"
 $targets = @('.claude\CLAUDE.md', '.claude\CLAUDE.base.md', '.claude\harness-reminder.md', '.claude\harness-reminder.js', '.claude\sync-harness.ps1',
-    '.claude\guard-hook.js', '.claude\guard-hook.test.js', '.claude\check-codex-hooks.js', '.claude\harness-strict.json',
+    '.claude\guard-hook.js', '.claude\guard-hook.test.js', '.claude\check-codex-hooks.js', '.claude\harness-strict.json', '.claude\harness-blocks.json',
     '.claude\settings.json', '.codex\hooks.json', '.codex\AGENTS.md',
     '.gemini\GEMINI.md', '.gemini\config\hooks.json', '.gemini\antigravity-cli\settings.json')
 $n = 0
@@ -141,7 +150,7 @@ foreach ($rel in $targets) {
 
 # 2. Harness files
 Step '2/5 AI 작업 규칙 파일 설치'
-# Rule sources: basic has its own files; dev and unity share CLAUDE.dev.md, unity fills the <!-- UNITY --> slot
+# Rule sources: basic has its own files; dev and unity share CLAUDE.dev.md. Chosen blocks fill the <!-- BLOCKS --> slot in order.
 $h = Join-Path $pkg 'harness'
 $utf8 = New-Object System.Text.UTF8Encoding $false
 if ($Rules -eq 'basic') {
@@ -149,10 +158,11 @@ if ($Rules -eq 'basic') {
     $reminderSrc = Join-Path $h 'harness-reminder.basic.md'
 } else {
     $ruleText = [IO.File]::ReadAllText((Join-Path $h 'CLAUDE.dev.md'), $utf8)
-    $unity = if ($Rules -eq 'unity') { [IO.File]::ReadAllText((Join-Path $h 'CLAUDE.unity.md'), $utf8) } else { '' }
-    $ruleText = $ruleText -replace '(?m)^<!-- UNITY -->\r?\n', $unity.Replace('$', '$$')
     $reminderSrc = Join-Path $h 'harness-reminder.dev.md'
 }
+$blockText = ($blocks | ForEach-Object { [IO.File]::ReadAllText((Join-Path $h "blocks\$_.md"), $utf8) }) -join ''
+$ruleText = $ruleText -replace '(?m)^<!-- BLOCKS -->\r?\n', $blockText.Replace('$', '$$')
+$blockStamp = if ($blocks) { " blocks=$($blocks -join ',')" } else { '' }
 # CLAUDE.md is rebuilt by sync-harness.ps1 (step 5) from CLAUDE.base.md + the user's CLAUDE.local.md, which install never overwrites.
 $existing = Join-Path $p.claudeDir 'CLAUDE.md'
 $localRules = Join-Path $p.claudeDir 'CLAUDE.local.md'
@@ -175,10 +185,12 @@ if ((Test-Path $existing) -and -not (Test-Path $localRules)) {
 }
 if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($Rules)")) {
     New-Item -ItemType Directory -Force $p.claudeDir | Out-Null
-    [IO.File]::WriteAllText((Join-Path $p.claudeDir 'CLAUDE.base.md'), "<!-- ai-cli-harness $HarnessVersion rules=$Rules -->`n" + $ruleText, $utf8)
+    [IO.File]::WriteAllText((Join-Path $p.claudeDir 'CLAUDE.base.md'), "<!-- ai-cli-harness $HarnessVersion rules=$Rules$blockStamp -->`n" + $ruleText, $utf8)
     Copy-Item $reminderSrc (Join-Path $p.claudeDir 'harness-reminder.md') -Force
+    # The guard turns on block rules (e.g. unity-file) only for the blocks listed here.
+    [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-blocks.json'), (ConvertTo-Json @{ blocks = @($blocks) } -Compress) + "`n", $utf8)
 }
-"  CLAUDE.base.md, harness-reminder.md ($Rules $HarnessVersion)"
+"  CLAUDE.base.md, harness-reminder.md, harness-blocks.json ($Rules$blockStamp $HarnessVersion)"
 foreach ($f in 'harness-reminder.js', 'sync-harness.ps1', 'guard-hook.js', 'guard-hook.test.js', 'check-codex-hooks.js') {
     if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir $f), 'copy')) {
         Copy-Item (Join-Path $h $f) (Join-Path $p.claudeDir $f) -Force

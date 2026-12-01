@@ -251,7 +251,19 @@ const readEnv = { tool_name: 'Read', tool_input: { file_path: '.env' } };
 assert.strictEqual(run(readEnv).hookSpecificOutput.permissionDecision, 'ask', 'no strict record: ask');
 fs.writeFileSync(path.join(tmp, 'harness-strict.json'), '{"added":[]}');
 assert.strictEqual(run(readEnv).hookSpecificOutput.permissionDecision, 'deny', 'strict record: deny');
+// Domain blocks: harness-blocks.json next to the script turns block rules on or off; no file = legacy (unity on).
+const unityEdit = { tool_name: 'Edit', tool_input: { file_path: 'Main.unity' } };
+fs.writeFileSync(path.join(tmp, 'harness-blocks.json'), '{"blocks":[]}');
+assert.deepStrictEqual(run(unityEdit), {}, 'no unity block: Unity edit allowed');
+fs.writeFileSync(path.join(tmp, 'harness-blocks.json'), '{"blocks":["web","unity"]}');
+assert.strictEqual(run(unityEdit).hookSpecificOutput.permissionDecision, 'deny', 'unity block: Unity edit denied');
+fs.writeFileSync(path.join(tmp, 'harness-blocks.json'), '{broken');
+assert.strictEqual(run(unityEdit).hookSpecificOutput.permissionDecision, 'deny', 'unreadable blocks file: legacy rules');
+fs.writeFileSync(path.join(tmp, 'harness-blocks.json'), '{"blocks":[]}');
+assert.strictEqual(run(readEnv).hookSpecificOutput.permissionDecision, 'deny', 'common rules stay on without blocks');
 fs.rmSync(tmp, { recursive: true, force: true });
+assert.strictEqual(decide(unityEdit, 'claude', { blocks: ['data'] }), null, 'decide: unity rule off when block not chosen');
+assert.strictEqual(decide(unityEdit, 'claude', {})[0], 'deny', 'decide: legacy opts keep unity on');
 assert.strictEqual(logEntry({ ...readEnv, permission_mode: 'auto' }, 'claude', ['deny', '', 'secret-read']).mode, 'auto', 'log keeps the mode');
 
 // Summary: last 7 days only, grouped by rule + decision, per-CLI counts, top rule first, broken lines skipped.
@@ -264,5 +276,5 @@ assert.strictEqual(s[0], 'guard log (last 7 days): 4 blocked or asked');
 assert.ok(/^\s+ps-write\s+deny\s+3\s+\(claude 2, codex 1\)$/.test(s[1]), s[1]);
 assert.ok(/secret-read\s+ask\s+1/.test(s[2]) && !s.join('\n').includes('git-risky'), 'old entries dropped');
 assert.deepStrictEqual(summarize([ent(9, 'ps-write', 'deny', 'claude')], now), ['guard log (last 7 days): nothing blocked']);
-const logChecks = 21;
+const logChecks = 27;
 console.log(`guard-hook: ${cases.length + hostCases.length + logChecks} cases OK`);

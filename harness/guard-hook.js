@@ -114,7 +114,12 @@ function normalize(input, host) {
 // or no prompts at all): there an ask protects nothing, so it becomes a deny.
 const NO_PROMPT_MODES = new Set(['auto', 'dontAsk', 'bypassPermissions']);
 
+// Block rules run only for the domain blocks the user installed (harness-blocks.json next to this script).
+// No file (installed before blocks existed) = unity stays on, as it always was.
+const blockOn = (opts, name) => !Array.isArray(opts.blocks) ? name === 'unity' : opts.blocks.includes(name);
+
 // opts.strict: install -Strict (harness-strict.json next to this script) means no approval path at all.
+// opts.blocks: installed domain blocks; undefined = legacy install.
 function decide(input, host = 'claude', opts = {}) {
   const n = normalize(input, host);
   // only Claude has a working "ask" prompt; elsewhere the user runs it themselves
@@ -135,7 +140,7 @@ function decide(input, host = 'claude', opts = {}) {
     if (scan(n.cmd, (c) => SED_INPLACE.test(c)))
       return ['deny', 'Harness: no `sed -i` - it converts CRLF files to LF. Use the Edit tool (or Python with explicit binary/newline handling).', 'sed-inplace'];
   }
-  if ((n.cmd && scan(n.cmd, writesUnity)) || (n.writePaths || []).some((p) => UNITY_EXT.test(p)))
+  if (blockOn(opts, 'unity') && ((n.cmd && scan(n.cmd, writesUnity)) || (n.writePaths || []).some((p) => UNITY_EXT.test(p))))
     return ['deny', 'Harness: never hand-edit .unity/.prefab/.asset/.meta files. Use unityMCP tools or an editor script.', 'unity-file'];
   return null;
 }
@@ -204,7 +209,11 @@ if (require.main === module && process.argv.includes('--summary')) {
       return;
     }
     const input = raw.trim() ? JSON.parse(raw) : null;
-    const d = input ? decide(input, host, { strict: fs.existsSync(require('path').join(__dirname, 'harness-strict.json')) }) : null;
+    const here = (f) => require('path').join(__dirname, f);
+    let blocks; // undefined when no harness-blocks.json (legacy install)
+    try { blocks = [].concat(JSON.parse(fs.readFileSync(here('harness-blocks.json'), 'utf8').replace(/^﻿/, '')).blocks || []); }
+    catch (e) { if (e.code !== 'ENOENT') process.stderr.write(`guard-hook: harness-blocks.json unreadable, legacy rules used: ${e.message}\n`); }
+    const d = input ? decide(input, host, { strict: fs.existsSync(here('harness-strict.json')), blocks }) : null;
     if (d) {
       try {
         const log = require('path').join(__dirname, 'guard-log.jsonl');

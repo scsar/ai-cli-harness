@@ -129,7 +129,7 @@ Then wait for the user's answer. Do not continue the work in the same reply.
 - Run dev servers and watchers in the background. Record their PIDs. When done, stop only those PIDs.
 - Ask before global installs (`npm -g`, `pip install` outside a venv, `winget`, `choco`). Use a project venv for Python.
 
-<!-- UNITY -->
+<!-- BLOCKS -->
 
 ### Databases and infrastructure
 - Run migrations and data deletion only against local or dev environments.

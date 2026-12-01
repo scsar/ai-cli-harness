@@ -10,7 +10,7 @@ $base = Join-Path $HomeDir '.claude\CLAUDE.base.md'
 $local = Join-Path $HomeDir '.claude\CLAUDE.local.md'
 
 # Line 1 stamp: version, rule set, and a hash of the rest, so a hand-edited CLAUDE.md is detected and never overwritten silently.
-$stampRe = '^<!-- ai-cli-harness (v\S+) rules=(\w+)(?: body=(\w+))? -->\r?\n'
+$stampRe = '^<!-- ai-cli-harness (v\S+) rules=(\w+)(?: blocks=([\w,]+))?(?: body=(\w+))? -->\r?\n'
 function Get-BodyHash($text) {
     $bytes = [Security.Cryptography.SHA256]::Create().ComputeHash($utf8.GetBytes($text))
     (($bytes | ForEach-Object { $_.ToString('x2') }) -join '').Substring(0, 12)
@@ -19,12 +19,13 @@ if (Test-Path $base) {
     $b = [IO.File]::ReadAllText($base, $utf8)
     if ($b -notmatch $stampRe) { throw "stamp missing in $base (reinstall the harness)" }
     $ver = $Matches[1]; $rules = $Matches[2]
+    $blockStamp = if ($Matches[3]) { " blocks=$($Matches[3])" } else { '' }
     $body = $b.Substring($Matches[0].Length)
     $o = if (Test-Path $local) { [IO.File]::ReadAllText($local, $utf8).Trim() } else { '' }
     if ($o) { $body = $body.TrimEnd() + "`n`n<!-- Personal rules from ~/.claude/CLAUDE.local.md: edit that file, then run sync-harness.ps1 -->`n" + $o + "`n" }
-    $new = "<!-- ai-cli-harness $ver rules=$rules body=$(Get-BodyHash $body) -->`n" + $body
+    $new = "<!-- ai-cli-harness $ver rules=$rules$blockStamp body=$(Get-BodyHash $body) -->`n" + $body
     $cur = if (Test-Path $src) { [IO.File]::ReadAllText($src, $utf8) } else { '' }
-    $intact = ($cur -eq '') -or (($cur -match $stampRe) -and $Matches[3] -eq (Get-BodyHash $cur.Substring($Matches[0].Length)))
+    $intact = ($cur -eq '') -or (($cur -match $stampRe) -and $Matches[4] -eq (Get-BodyHash $cur.Substring($Matches[0].Length)))
     if ($cur -ne $new) {
         if ($intact -or $Rebuild) {
             if (-not $intact) {
@@ -39,7 +40,7 @@ if (Test-Path $base) {
             "WARN $src was edited by hand, so it was not rebuilt. Move your lines to $local, then run: sync-harness.ps1 -Rebuild"; $warn++
         }
     }
-    "rules: ai-cli-harness $ver ($rules)$(if ($o) { ' + CLAUDE.local.md' })"
+    "rules: ai-cli-harness $ver ($rules$(if ($blockStamp) { ' + ' + $blockStamp.Substring(8) }))$(if ($o) { ' + CLAUDE.local.md' })"
     # Update notice: ask GitHub for the latest release tag only (anonymous, no personal data). Never blocks the check.
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12

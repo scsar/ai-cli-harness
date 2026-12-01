@@ -25,6 +25,9 @@ jobs:
       - name: Uninstall (temp homes)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\uninstall.test.ps1; exit $LASTEXITCODE
+      - name: Domain blocks (temp homes)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\blocks.test.ps1; exit $LASTEXITCODE
       - name: Strict mode (temp homes)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\strict.test.ps1; exit $LASTEXITCODE
