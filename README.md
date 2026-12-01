@@ -34,9 +34,9 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 
 1. **Windows 10 또는 11**
 2. **Node.js**: 없으면 설치 프로그램이 먼저 물어본 뒤 대신 설치해 드립니다. 관리자 권한 창이 뜨면 "예"를 누르시면 됩니다. 자동 설치가 되지 않으면 https://nodejs.org 에서 'LTS' 버튼을 눌러 직접 설치해 주세요.
-3. **Claude Code**: 없으면 마찬가지로 물어본 뒤 대신 설치해 드립니다. Claude 앱만 쓰고 계셔도 플러그인 설치에 필요하기 때문에 설치를 권해 드립니다. 자동 설치가 되지 않으면 https://claude.com/claude-code 의 Windows 설치 방법을 따라 주세요.
+3. **Claude Code, Codex, agy 중 하나 이상**: 셋 중 하나만 있어도 설치됩니다. 하나도 없으면 Claude Code를 대신 설치할지 물어봅니다. Claude 앱만 쓰고 계셔도 플러그인 설치에 Claude Code가 필요하기 때문에 설치를 권해 드립니다. 자동 설치가 되지 않으면 https://claude.com/claude-code 의 Windows 설치 방법을 따라 주세요.
 
-Codex와 agy는 설치되어 있으면 함께 설정하고, 없으면 건너뜁니다.
+설치되어 있는 도구만 설정하고, 없는 도구는 건너뜁니다.
 
 > 회사 PC라면 먼저 확인해 주세요. 외부 플러그인(caveman, ponytail)을 GitHub에서 받아 설치해도 되는지 회사 정책을 확인하시고, 받지 않으려면 `-NoPlugins` 옵션으로 설치하시면 됩니다(아래 "고급: 명령줄 옵션" 참고).
 
@@ -55,8 +55,9 @@ Codex와 agy는 설치되어 있으면 함께 설정하고, 없으면 건너뜁�
    | `unity` | Unity 개발 | 씬과 프리팹은 직접 고치지 않고, unityMCP를 쓰는 방법 등을 따릅니다 | `.unity`, `.prefab`, `.asset`, `.meta`를 직접 고치려고 하면 막습니다 |
 
 3. **Strict 모드**: Claude 자체 차단 규칙을 한 겹 더 겁니다(아래 "엄격 모드" 참고).
+4. **플러그인 없이 설치**: caveman, ponytail을 GitHub에서 받지 않습니다. 외부 프로그램 설치가 막힌 회사 PC에서 고르시면 됩니다.
 
-어떤 조합을 고르든 계획 승인, 백업, 안전 훅 같은 기본 안전 장치는 똑같이 적용됩니다. 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 이때 **체크하지 않은 분야는 규칙과 안전 훅이 함께 꺼지므로**, 계속 쓰던 분야는 다시 체크해 주세요.
+어떤 조합을 고르든 계획 승인, 백업, 안전 훅 같은 기본 안전 장치는 똑같이 적용됩니다. 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 창은 지난번에 고른 상태로 열리며, **체크를 푼 분야와 Strict 모드는 다시 설치할 때 꺼집니다.**
 
 창 없이 바로 설치하고 싶다면 `설치하기-개발자.bat`(개발자용)이나 `설치하기-유니티.bat`(개발자용 + `unity`)을 더블클릭하면 됩니다. 창을 열 수 없는 PC에서는 `설치하기.bat`이 자동으로 비개발자용 콘솔 설치로 넘어갑니다.
 
@@ -152,7 +153,7 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 
 **Claude 자동 모드에서는 "확인 창"이 "거부"로 바뀝니다.** 자동 모드(`auto`)나 묻지 않는 모드(`dontAsk`, `bypassPermissions`)에서는 확인 창이 사용자에게 보이지 않고 자동으로 넘어가 버리기 때문입니다. 그래서 이 모드에서는 거부한 뒤 "필요하면 직접 실행해 주세요"라고 안내합니다. 기본 모드와 편집 자동 승인 모드(`acceptEdits`)에서는 확인 창이 그대로 뜹니다.
 
-비밀 파일 중 `.env.example`, `.env.sample`, `.env.template`, `*.pub`는 막지 않습니다. 검사 대상은 파일 읽기 도구와 `cat`, `type`, `Get-Content`(`gc`), `more`, `less`, `head`, `tail`, `grep`, `rg`, `findstr`, `Select-String`, `awk`, `sort`, `sed` 명령, 그리고 `< .env` 같은 입력 연결입니다.
+비밀 파일 중 `.env.example`, `.env.sample`, `.env.template`, `*.pub`는 막지 않습니다. 검사 대상은 파일 읽기 도구, Claude의 `Grep` 도구, 그리고 `cat`, `type`, `Get-Content`(`gc`), `more`, `less`, `head`, `tail`, `grep`, `rg`, `findstr`, `Select-String`, `awk`, `sort`, `sed` 명령, 그리고 `< .env` 같은 입력 연결입니다.
 
 막히면 AI 화면에 아래처럼 나오고, AI는 이 안내를 보고 안전한 방법으로 다시 시도합니다.
 
@@ -178,7 +179,7 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 - Claude 차단 규칙은 경로에 변수가 들어가거나(`cat "$HOME/.env"`) 중간에 옵션이 끼어 있으면(`git -C repo push --force`) 알아보지 못합니다. 이런 경우는 안전 훅이 잡아서 거부합니다.
 - agy는 샌드박스 기본값(`-AgyDefaults`)도 함께 켭니다. Codex는 설정을 바꾸지 않으며, 샌드박스나 승인이 꺼진 설정이면 `점검하기.bat`이 알려줍니다.
 - Windows에서는 Claude의 OS 샌드박스가 동작하지 않습니다(WSL2에서만 동작). 그래서 `node -e`처럼 프로그램이 직접 여는 파일은 엄격 모드로도 막을 수 없습니다.
-- 넣은 규칙은 `사용자 폴더\.claude\harness-strict.json`에 기록해 두고, `제거하기.bat`은 그 규칙만 뺍니다. 원래 있던 내 규칙은 그대로 남습니다.
+- 넣은 규칙은 `사용자 폴더\.claude\harness-strict.json`에 기록해 두고, Strict 없이 다시 설치하거나 `제거하기.bat`을 실행하면 그 규칙만 뺍니다. 원래 있던 내 규칙은 그대로 남습니다.
 
 막거나 확인을 요청한 호출은 `사용자 폴더\.claude\guard-log.jsonl`에 한 줄씩 기록됩니다(시간, 프로그램, 도구, 규칙, 결정, 대상 경로나 명령 앞 200자). 파일 내용은 기록하지 않으며, 명령에 보이는 키나 토큰 값(`API_KEY=...`, `Bearer ...`, `sk-`·`ghp_` 등)은 `***`로 가립니다. 다만 완벽하지는 않으니 이슈에 올리기 전에 한 번 확인해 주세요. `점검하기.bat`을 실행하면 최근 7일 동안 어떤 규칙이 몇 번 막았는지 요약해서 보여줍니다. 정상적인 작업이 자꾸 막힌다면 GitHub 이슈로 알려 주세요. 기록 파일이 1MB를 넘으면 `guard-log.1.jsonl`로 옮기고 새로 시작합니다(이전 파일은 하나만 보관).
 

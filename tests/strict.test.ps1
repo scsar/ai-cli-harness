@@ -44,6 +44,22 @@ Check (-not (Test-Path "$h2\.claude\harness-strict.json") -and -not ((& $perm $h
 $out = powershell -NoProfile -ExecutionPolicy Bypass -File "$h2\.claude\sync-harness.ps1" -HomeDir $h2 2>&1 | Out-String
 Check ($out -match 'note: .*danger-full-access') 'C: sync notes Codex danger-full-access'
 
-if ($fail) { "temp homes kept for inspection: $h $h2"; "$fail check(s) failed"; exit 1 }
-Remove-Item -Recurse -Force $h, $h2
+# D. Reinstall without -Strict turns strict off: only the harness rules go, the user's stay, the record goes
+$h3 = New-Home '{"permissions":{"deny":["Bash(rm *)"]}}'
+& $ps 'install.ps1' $h3 @('-Rules', 'dev', '-Yes', '-NoPlugins', '-Strict') | Out-Null
+& $ps 'install.ps1' $h3 @('-Rules', 'dev', '-Yes', '-NoPlugins') | Out-Null
+$p = & $perm $h3
+Check (@($p.deny).Count -eq 1 -and $p.deny -contains 'Bash(rm *)') 'D: reinstall without -Strict removes only the strict rules'
+Check (-not (Test-Path "$h3\.claude\harness-strict.json")) 'D: strict record removed (guard back to ask)'
+
+# E. Sync backs up a hand-edited AGENTS.md before replacing it; an intact copy is replaced without a backup
+[IO.File]::WriteAllText("$h3\.codex\AGENTS.md", "my own codex rules`n", $utf8)
+$out = powershell -NoProfile -ExecutionPolicy Bypass -File "$h3\.claude\sync-harness.ps1" -HomeDir $h3 2>&1 | Out-String
+$bak = @(Get-ChildItem "$h3\.claude\backups" -Recurse -Filter AGENTS.md | Where-Object { $_.FullName -match 'harness-sync-' })
+Check ($bak.Count -eq 1 -and [IO.File]::ReadAllText($bak[0].FullName, $utf8) -eq "my own codex rules`n" -and $out -match 'backed up edited') 'E: edited AGENTS.md backed up first'
+powershell -NoProfile -ExecutionPolicy Bypass -File "$h3\.claude\sync-harness.ps1" -HomeDir $h3 2>&1 | Out-Null
+Check (@(Get-ChildItem "$h3\.claude\backups" -Recurse -Filter AGENTS.md | Where-Object { $_.FullName -match 'harness-sync-' }).Count -eq 1) 'E: intact copy replaced without a new backup'
+
+if ($fail) { "temp homes kept for inspection: $h $h2 $h3"; "$fail check(s) failed"; exit 1 }
+Remove-Item -Recurse -Force $h, $h2, $h3
 'all checks OK'

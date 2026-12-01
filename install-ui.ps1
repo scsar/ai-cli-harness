@@ -10,17 +10,33 @@ param()
 
 # Window choices -> install.ps1 arguments. Kept separate so tests can dot-source this file without a window.
 # A hashtable, not an array: an array splatted into a script in-process binds '-Rules' as a value, not a name.
-function Get-InstallArgs([string]$Rules, [string[]]$Blocks, [bool]$Strict) {
+function Get-InstallArgs([string]$Rules, [string[]]$Blocks, [bool]$Strict, [bool]$NoPlugins = $false) {
     $a = @{ Rules = $Rules }
     $b = @($Blocks | Where-Object { $_ })
     if ($b.Count) { $a.Add = $b -join ',' }
     if ($Strict) { $a.Strict = $true }
+    if ($NoPlugins) { $a.NoPlugins = $true }
     $a
+}
+# The current install, so a reinstall starts from it (reinstall replaces blocks and strict mode).
+function Get-PreviousChoice([string]$HomeDir) {
+    $c = @{ Rules = 'basic'; Blocks = @(); Strict = $false }
+    $base = Join-Path $HomeDir '.claude\CLAUDE.base.md'
+    if (Test-Path $base) {
+        $stamp = [IO.File]::ReadAllText($base) -split "`n" | Select-Object -First 1
+        if ($stamp -match 'rules=(\w+)') { $c.Rules = if ($Matches[1] -eq 'basic') { 'basic' } else { 'dev' } }
+        if ($stamp -match 'rules=unity') { $c.Blocks = @('unity') }  # installed before blocks existed
+    }
+    $bj = Join-Path $HomeDir '.claude\harness-blocks.json'
+    if (Test-Path $bj) { try { $c.Blocks = @(([IO.File]::ReadAllText($bj) | ConvertFrom-Json).blocks) } catch { } }
+    $c.Strict = Test-Path (Join-Path $HomeDir '.claude\harness-strict.json')
+    $c
 }
 function Format-InstallArgs($a) { ($a.Keys | Sort-Object | ForEach-Object { if ($a[$_] -is [bool]) { "-$_" } else { "-$_ $($a[$_])" } }) -join ' ' }
 if ($MyInvocation.InvocationName -eq '.') { return }
 
 $pkg = $PSScriptRoot
+$prev = Get-PreviousChoice $HOME
 $desc = @{
     office = '엑셀, 워드, 한글, PDF 문서 작업'
     web    = '웹 개발 (DB 초기화나 배포 전에 확인)'
@@ -44,21 +60,22 @@ try {
     }
 
     Add-Label '1. 규칙 종류' $true
-    $rBasic = New-Object Windows.Forms.RadioButton -Property @{ Text = '일반 사용자 (basic)'; AutoSize = $true; Checked = $true }
-    $rDev = New-Object Windows.Forms.RadioButton -Property @{ Text = '개발자 (dev)'; AutoSize = $true }
+    $rBasic = New-Object Windows.Forms.RadioButton -Property @{ Text = '일반 사용자 (basic)'; AutoSize = $true; Checked = ($prev.Rules -eq 'basic') }
+    $rDev = New-Object Windows.Forms.RadioButton -Property @{ Text = '개발자 (dev)'; AutoSize = $true; Checked = ($prev.Rules -eq 'dev') }
     $flow.Controls.AddRange(@($rBasic, $rDev))
 
     Add-Label '2. 분야 (여러 개 고를 수 있고, 고르지 않아도 됩니다)' $true
     $boxes = foreach ($f in Get-ChildItem (Join-Path $pkg 'harness\blocks') -Filter *.md | Sort-Object Name) {
         $name = $f.BaseName
         $text = if ($desc[$name]) { "$name - $($desc[$name])" } else { $name }
-        $c = New-Object Windows.Forms.CheckBox -Property @{ Text = $text; Tag = $name; AutoSize = $true }
+        $c = New-Object Windows.Forms.CheckBox -Property @{ Text = $text; Tag = $name; AutoSize = $true; Checked = ($prev.Blocks -contains $name) }
         $flow.Controls.Add($c); $c
     }
 
     Add-Label '3. 추가 보호' $true
-    $strict = New-Object Windows.Forms.CheckBox -Property @{ Text = 'Strict 모드 (비밀 파일 읽기, 강제 push 등을 Claude 자체 규칙으로도 막음)'; AutoSize = $true }
-    $flow.Controls.Add($strict)
+    $strict = New-Object Windows.Forms.CheckBox -Property @{ Text = 'Strict 모드 (비밀 파일 읽기, 강제 push 등을 Claude 자체 규칙으로도 막음)'; AutoSize = $true; Checked = $prev.Strict }
+    $noPlugins = New-Object Windows.Forms.CheckBox -Property @{ Text = '플러그인 없이 설치 (caveman, ponytail을 GitHub에서 받지 않음. 회사 PC용)'; AutoSize = $true }
+    $flow.Controls.AddRange(@($strict, $noPlugins))
 
     $btns = New-Object Windows.Forms.FlowLayoutPanel -Property @{ AutoSize = $true; Margin = '0,16,0,0' }
     $ok = New-Object Windows.Forms.Button -Property @{ Text = '설치'; DialogResult = 'OK'; AutoSize = $true }
@@ -72,8 +89,10 @@ try {
 }
 
 if ($result -ne 'OK') { Write-Host '설치를 취소했습니다.'; exit 0 }
-$installArgs = Get-InstallArgs $(if ($rDev.Checked) { 'dev' } else { 'basic' }) @($boxes | Where-Object Checked | ForEach-Object Tag) $strict.Checked
+$installArgs = Get-InstallArgs $(if ($rDev.Checked) { 'dev' } else { 'basic' }) @($boxes | Where-Object Checked | ForEach-Object Tag) $strict.Checked $noPlugins.Checked
 Write-Host "install.ps1 $(Format-InstallArgs $installArgs)"
 if ($WhatIfPreference) { exit 0 }
 & (Join-Path $pkg 'install.ps1') @installArgs
-exit 0
+# Pass install.ps1's result on; 3 is reserved for "no window" (the .bat would then run the console installer too).
+$code = [int]$LASTEXITCODE
+exit $(if ($code -eq 3) { 1 } else { $code })

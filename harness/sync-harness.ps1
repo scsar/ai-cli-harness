@@ -56,6 +56,16 @@ $hash = (Get-FileHash $src).Hash
 foreach ($rel in '.codex\AGENTS.md', '.gemini\GEMINI.md') {
     $dst = Join-Path $HomeDir $rel
     if (-not (Test-Path (Split-Path $dst))) { "skipped (CLI dir missing): $dst"; continue }
+    # A copy that is not an intact harness build (edited by hand, or someone's own file) is backed up before it is replaced.
+    if ((Test-Path $dst) -and (Get-FileHash $dst).Hash -ne $hash) {
+        $d = [IO.File]::ReadAllText($dst, $utf8)
+        if (-not (($d -match $stampRe) -and $Matches[4] -eq (Get-BodyHash $d.Substring($Matches[0].Length)))) {
+            $bak = Join-Path $HomeDir ".claude\backups\harness-sync-$(Get-Date -Format 'yyyyMMdd-HHmmss')\$rel"
+            New-Item -ItemType Directory -Force (Split-Path $bak) | Out-Null
+            Copy-Item $dst $bak
+            "backed up edited $dst : $bak (edit $local instead; this file is overwritten on every sync)"
+        }
+    }
     Copy-Item $src $dst -Force
     if ((Get-FileHash $dst).Hash -ne $hash) { throw "hash mismatch after copy: $dst" }
     "synced: $dst"

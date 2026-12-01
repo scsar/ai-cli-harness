@@ -33,10 +33,12 @@ Blocks you do not pick are turned off, both their rules and their guard checks.
 
 ## Install
 
-Requirements: Windows 10/11. If Node.js or Claude Code is missing, the installer offers to install it (winget).
+Requirements: Windows 10/11, Node.js, and at least one of Claude Code, Codex or agy. If Node.js is missing, or none
+of the three CLIs is found, the installer offers to install Node.js or Claude Code (winget).
 
 1. Download the release zip and extract it.
-2. Double-click `설치하기.bat`. A window lets you pick the rule set, the blocks and strict mode.
+2. Double-click `설치하기.bat`. A window lets you pick the rule set, the blocks, strict mode and whether to skip the
+   plugins. It opens with your current choices; blocks and strict mode you uncheck are turned off.
    To skip the window, use `설치하기-개발자.bat` (dev) or `설치하기-유니티.bat` (dev + unity).
 3. Read the preview and type `Y`. Then restart the CLIs. If you use Codex, run `codex` once and approve the new hooks.
 
@@ -87,7 +89,8 @@ The caveman (short answers) and ponytail (minimal code) plugins are pinned to th
 - It also turns on the agy sandbox defaults. Codex settings are not changed, but `점검하기.bat` tells you when your
   Codex config has the sandbox or approvals turned off. Claude's OS sandbox is not available on native Windows
   (WSL2 only).
-- The added rules are recorded in `harness-strict.json`, and uninstall removes only those.
+- The added rules are recorded in `harness-strict.json`. Reinstalling without strict mode, or uninstalling, removes
+  only those.
 
 ## Your own rules
 

@@ -82,12 +82,16 @@ $has = [ordered]@{
     codex  = [bool](Get-Command codex  -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $HomeDir '.codex'))
     agy    = [bool](Get-Command agy    -ErrorAction SilentlyContinue) -or (Test-Path $agyExe)
 }
-if (-not $has.claude -and -not (Install-WithWinget claude 'Anthropic.ClaudeCode' 'Claude Code') -and -not $dry) {
-    Stop-Install @'
-Claude Code를 직접 설치해 주세요.
-  1. https://claude.com/claude-code 에 접속해 Windows 설치 방법을 따라 합니다.
+# Any one of the three CLIs is enough (the rule source lives in ~/.claude either way). With none, offer Claude Code.
+if (-not ($has.claude -or $has.codex -or $has.agy)) {
+    if (Install-WithWinget claude 'Anthropic.ClaudeCode' 'Claude Code') { $has.claude = $true }
+    elseif (-not $dry) {
+        Stop-Install @'
+AI 프로그램(Claude Code, Codex, Antigravity CLI)을 찾지 못했습니다. 하나 이상 직접 설치해 주세요.
+  1. Claude Code: https://claude.com/claude-code 에 접속해 Windows 설치 방법을 따라 합니다.
   2. 설치가 끝나면 이 창을 닫고 설치하기.bat를 다시 더블클릭합니다.
 '@
+    }
 }
 
 Step "찾은 AI 프로그램$(if ($dry) { ' [미리보기: 아무것도 바꾸지 않음]' })"
@@ -209,7 +213,13 @@ Merge guard-hook $p.claudeSettings $guard claude
 if ($has.codex) { Merge guard-hook $p.codexHooks $guard codex }
 if ($has.agy)   { Merge agy-guard  $p.agyHooks   $guard agy }
 # Strict: Claude's own deny rules on top of the guard; the rules added are recorded so uninstall removes only those.
-if ($Strict) { Merge strict-deny $p.claudeSettings (Join-Path $p.claudeDir 'harness-strict.json') }
+$strictRecord = Join-Path $p.claudeDir 'harness-strict.json'
+if ($Strict) { Merge strict-deny $p.claudeSettings $strictRecord }
+elseif (Test-Path $strictRecord) {
+    # Reinstall without -Strict turns it off: remove only the deny rules the harness recorded, then the record (kept in the backup).
+    Merge remove-strict $p.claudeSettings $strictRecord
+    if ($PSCmdlet.ShouldProcess($strictRecord, 'remove (strict off)')) { Remove-Item $strictRecord }
+}
 
 # 3b. agy defaults (optional): fewer needless permission prompts
 if ($AgyDefaults) {
@@ -225,7 +235,8 @@ elseif ($PSCmdlet.ShouldProcess('caveman, ponytail', 'install plugins')) {
     # A marketplace already added from an unpinned source cannot be re-added pinned (both CLIs refuse); keep it and say so.
     $unpinned = @()
     # The Claude desktop app alone has no `claude` command; plugins installed by the CLI also reach the app's Code tab
-    if (Install-WithWinget claude 'Anthropic.ClaudeCode' 'Claude Code(플러그인 설치용)') {
+    if (-not $has.claude) { '  건너뜀: Claude 없음 (Claude 플러그인)' }
+    elseif (Install-WithWinget claude 'Anthropic.ClaudeCode' 'Claude Code(플러그인 설치용)') {
         try { $known = @((claude plugin marketplace list --json) -join "`n" | ConvertFrom-Json) } catch { $known = @() }
         foreach ($name in $plugins.Keys) {
             $pl = $plugins[$name]; $cur = $known | Where-Object { $_.name -eq $name }
@@ -264,3 +275,4 @@ Step '설치 완료. 이제 할 일'
 '  2. Claude 앱(또는 Claude Code)에 로그인되어 있지 않다면 로그인합니다.'
 if ($has.codex) { '  3. Codex: Codex 앱(또는 codex)을 처음 열 때 새 훅을 믿을지 물으면 승인합니다.' }
 '  4. 확인: Claude에게 "HARNESS REMINDER로 시작하는 글이 보여?"라고 물어봅니다. 보인다고 하면 성공입니다.'
+exit 0  # success; a leftover exit code from a native tool above must not read as a failure

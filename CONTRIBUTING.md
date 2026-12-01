@@ -12,7 +12,9 @@ node harness\check-codex-hooks.js --self-test                                   
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\install-overlay.test.ps1   # install + CLAUDE.local.md (temp homes)
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\restore.test.ps1           # restore (temp home)
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\uninstall.test.ps1         # uninstall (temp homes)
-powershell -NoProfile -ExecutionPolicy Bypass -File tests\strict.test.ps1            # -Strict deny rules (temp homes)
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\strict.test.ps1            # -Strict on/off, sync backups (temp homes)
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\blocks.test.ps1            # domain blocks (temp homes)
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\install-ui.test.ps1        # install window choices (no window)
 ```
 
 The PowerShell tests install into throwaway folders under `%TEMP%` and never touch your real home.
@@ -28,8 +30,8 @@ Try installer changes the same way: `install.ps1 -HomeDir <empty folder> -Yes -N
   bypasses: the guard prevents accidents, it is not a sandbox.
 - **Installer:** add, never remove. Back up a file before changing it, keep `-WhatIf` side-effect free, and keep the
   backup list (`$targets` in `install.ps1`, `restore.ps1`) in sync with every file the install touches.
-- **Plugins:** they are pinned to release tags in `install.ps1` (`$plugins`). Raise a tag only after reading that
-  release's changes.
+- **Plugins:** they are pinned to the commit of a release in `install.ps1` (`$plugins`: `tag` and `sha`). Change
+  both together, only after reading that release's changes.
 - **Rules (`harness/CLAUDE.*.md`, `harness-reminder.*.md`):** keep the reminder in line with the full rules.
   Never write Codex hook trust hashes by hand; users approve hooks in interactive `codex`.
 - Commit messages, code comments and identifiers in English. User-facing installer text in Korean.

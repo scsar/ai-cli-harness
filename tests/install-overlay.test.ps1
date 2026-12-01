@@ -90,6 +90,15 @@ $out = Install $h6 basic -Interactive "Y`nN`n"
 Check (-not (Test-Path "$h6\.claude\CLAUDE.local.md")) 'I: N does not move'
 Check ($out -match '더 이상 적용되지 않') 'I: warning says the rules no longer apply'
 
-if ($fail) { "temp homes kept for inspection: $h $h2 $h3 $h4 $h5 $h6"; "$fail check(s) failed"; exit 1 }
-Remove-Item -Recurse -Force $h, $h2, $h3, $h4, $h5, $h6
+# J. No Claude Code: a home with only Codex still installs (claude and codex taken off PATH; node kept)
+$h7 = Join-Path $env:TEMP "harness-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+New-Item -ItemType Directory -Force "$h7\.codex" | Out-Null
+$oldPath = $env:PATH
+$env:PATH = (@((Split-Path (Get-Command node).Source), "$env:SystemRoot\System32", "$env:SystemRoot\System32\WindowsPowerShell\v1.0") -join ';')
+try { $out = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $h7 -Yes -NoPlugins 2>&1 | Out-String; $code = $LASTEXITCODE }
+finally { $env:PATH = $oldPath }
+Check ($code -eq 0 -and (Test-Path "$h7\.codex\AGENTS.md") -and (Test-Path "$h7\.codex\hooks.json")) 'J: Codex-only home installs rules and hooks'
+
+if ($fail) { "temp homes kept for inspection: $h $h2 $h3 $h4 $h5 $h6 $h7"; "$fail check(s) failed"; exit 1 }
+Remove-Item -Recurse -Force $h, $h2, $h3, $h4, $h5, $h6, $h7
 'all checks OK'

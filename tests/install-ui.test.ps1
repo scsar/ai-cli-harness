@@ -20,9 +20,26 @@ foreach ($f in Get-ChildItem (Join-Path $Pkg 'harness\blocks') -Filter *.md) {
 $h = Join-Path $env:TEMP "harness-ui-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 New-Item -ItemType Directory -Force "$h\.claude" | Out-Null
 $a = Get-InstallArgs 'dev' @('web', 'office') $true
-$err = $null
+$err = $null; $global:LASTEXITCODE = 99
 try { & (Join-Path $Pkg 'install.ps1') @a -HomeDir $h -Yes -NoPlugins -WhatIf *> $null } catch { $err = $_ }
-Check (-not $err) "F: install.ps1 accepts the splatted arguments $err"
+Check (-not $err -and $LASTEXITCODE -eq 0) "F: install.ps1 accepts the splatted arguments and exits 0 $err"
+# F2: a failing install reaches the window's exit code (an unknown block stops install.ps1 with exit 1)
+$bad = @{ Rules = 'dev'; Add = 'nosuchblock' }
+try { & (Join-Path $Pkg 'install.ps1') @bad -HomeDir $h -Yes -NoPlugins -WhatIf *> $null } catch { }
+Check ($LASTEXITCODE -eq 1) 'F2: failed install gives exit code 1'
+# G: the window starts from the current install
+Check ((Get-PreviousChoice $h).Rules -eq 'basic' -and -not (Get-PreviousChoice $h).Strict) 'G: empty home = basic, no blocks, no strict'
+$utf8 = New-Object System.Text.UTF8Encoding $false
+[IO.File]::WriteAllText("$h\.claude\CLAUDE.base.md", "<!-- ai-cli-harness v1.3.0 rules=dev blocks=web,data -->`nx", $utf8)
+[IO.File]::WriteAllText("$h\.claude\harness-blocks.json", '{"blocks":["web","data"]}', $utf8)
+[IO.File]::WriteAllText("$h\.claude\harness-strict.json", '{"added":[]}', $utf8)
+$c = Get-PreviousChoice $h
+Check ($c.Rules -eq 'dev' -and ($c.Blocks -join ',') -eq 'web,data' -and $c.Strict) 'G: dev + web,data + strict read back'
+[IO.File]::WriteAllText("$h\.claude\CLAUDE.base.md", "<!-- ai-cli-harness v1.2.2 rules=unity -->`nx", $utf8)
+Remove-Item "$h\.claude\harness-blocks.json"
+$c = Get-PreviousChoice $h
+Check ($c.Rules -eq 'dev' -and ($c.Blocks -join ',') -eq 'unity') 'G: legacy rules=unity = dev + unity'
+Check ((Format-InstallArgs (Get-InstallArgs 'basic' @() $false $true)) -eq '-NoPlugins -Rules basic') 'H: no-plugins checkbox'
 Remove-Item -Recurse -Force $h
 
 if ($fail) { "$fail check(s) failed"; exit 1 } else { 'all checks OK' }
