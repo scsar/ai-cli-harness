@@ -52,7 +52,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # preview, 
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # no Y/N question
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # basic (default) | dev | unity (= dev -Add unity)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # blocks: office, web, data, unity
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip caveman + ponytail (no GitHub downloads)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip caveman + ponytail and the update check (no GitHub access)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks less (sandboxed commands)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add Claude's own deny rules (see below)
 ```
@@ -104,6 +104,8 @@ Install and update never touch `CLAUDE.local.md`.
 ## Undo and uninstall
 
 - `되돌리기.bat` (`restore.ps1`) copies one install backup back into place. The current state is backed up first.
+  Harness files the install created (hooks, strict settings) are moved into that backup too, so no hook stays
+  active. Backups made before 1.4.1 do not list created files; those files stay.
 - `제거하기.bat` (`uninstall.ps1`) removes only what the harness added: its hooks, its files and the rule files it
   built. Other hooks, `CLAUDE.local.md` and the plugins stay. Removed files are moved to
   `backups\harness-uninstall-<timestamp>\`.

@@ -2,6 +2,12 @@
 
 버전 번호는 `VERSION` 파일에 있고, 설치하면 `CLAUDE.md` 첫 줄에 기록됩니다.
 
+## 1.4.1 (2026-12-01)
+
+- 고침: 되돌리기를 해도 설치 때 새로 생긴 파일(`guard-hook.js`, `harness-strict.json`, 원래 없던 `.codex\hooks.json` 등)이 남아 훅과 엄격 모드가 계속 작동하던 문제. 이제 설치할 때 새로 만든 파일을 백업 폴더의 `new-files.txt`에 기록하고, 되돌릴 때 지우지 않고 보관 폴더로 옮깁니다. 처음 설치한 PC도 되돌릴 수 있습니다. 1.4.0 이전 백업은 예전처럼 남겨 둡니다.
+- 고침: `-NoPlugins`로 설치해도 마지막 단계에서 GitHub에 새 버전을 물어보던 문제. 이제 `-NoPlugins`이면 설치 중 GitHub에 접속하지 않습니다(`sync-harness.ps1 -NoUpdateCheck`).
+- 고침: 기록 파일(`guard-log.jsonl`)에서 `curl -u 사용자:비밀번호`, JWT, URL의 `sig=` 값이 가려지지 않던 문제.
+
 ## 1.4.0 (2026-12-01)
 
 Codex와 agy에게 비판적 검토를 받아, 확인된 문제를 고쳤습니다.

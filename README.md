@@ -82,7 +82,8 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 
 - 덮어쓰기 전에 지금 상태를 `사용자 폴더\.claude\backups\harness-restore-<날짜시간>\`에 따로 보관하며, 기존 백업은 지우지 않습니다.
 - 설치한 뒤에 그 파일들을 직접 고쳤거나 다른 프로그램이 바꿨다면, 그 변경도 함께 되돌려집니다. (위 보관 폴더에는 남아 있습니다.)
-- 설치하면서 새로 생긴 파일과 플러그인(caveman, ponytail)은 지우지 않습니다.
+- 설치하면서 새로 생긴 하네스 파일(훅, 엄격 모드 설정 등)은 지우지 않고 위 보관 폴더로 옮깁니다. 그래서 되돌린 뒤에는 훅도 작동하지 않습니다. (1.4.0 이전에 만든 백업은 새로 생긴 파일을 기록하지 않아 그대로 남습니다.)
+- 플러그인(caveman, ponytail)은 그대로 둡니다.
 - Codex를 쓰신다면 되돌린 뒤 `codex`를 한 번 실행해 훅을 다시 승인해 주세요.
 
 ### 하네스를 지우고 싶을 때
@@ -133,7 +134,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # Y/N 질�
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy가 덜 묻도록 기본값 설정
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # 규칙 종류: basic(기본) | dev | unity(= dev -Add unity)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, web, data, unity (쉼표로 여러 개)
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail을 받지 않고 규칙과 훅만 설치
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail을 받지 않고 규칙과 훅만 설치 (설치 중 새 버전 확인도 하지 않음)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # 엄격 모드: Claude 자체 차단 규칙 추가 (아래 "엄격 모드")
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리기: 바뀔 내용만 보기 (-Yes: 질문 없이 가장 최근 백업으로)
 ```
@@ -181,7 +182,7 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 - Windows에서는 Claude의 OS 샌드박스가 동작하지 않습니다(WSL2에서만 동작). 그래서 `node -e`처럼 프로그램이 직접 여는 파일은 엄격 모드로도 막을 수 없습니다.
 - 넣은 규칙은 `사용자 폴더\.claude\harness-strict.json`에 기록해 두고, Strict 없이 다시 설치하거나 `제거하기.bat`을 실행하면 그 규칙만 뺍니다. 원래 있던 내 규칙은 그대로 남습니다.
 
-막거나 확인을 요청한 호출은 `사용자 폴더\.claude\guard-log.jsonl`에 한 줄씩 기록됩니다(시간, 프로그램, 도구, 규칙, 결정, 대상 경로나 명령 앞 200자). 파일 내용은 기록하지 않으며, 명령에 보이는 키나 토큰 값(`API_KEY=...`, `Bearer ...`, `sk-`·`ghp_` 등)은 `***`로 가립니다. 다만 완벽하지는 않으니 이슈에 올리기 전에 한 번 확인해 주세요. `점검하기.bat`을 실행하면 최근 7일 동안 어떤 규칙이 몇 번 막았는지 요약해서 보여줍니다. 정상적인 작업이 자꾸 막힌다면 GitHub 이슈로 알려 주세요. 기록 파일이 1MB를 넘으면 `guard-log.1.jsonl`로 옮기고 새로 시작합니다(이전 파일은 하나만 보관).
+막거나 확인을 요청한 호출은 `사용자 폴더\.claude\guard-log.jsonl`에 한 줄씩 기록됩니다(시간, 프로그램, 도구, 규칙, 결정, 대상 경로나 명령 앞 200자). 파일 내용은 기록하지 않으며, 명령에 보이는 키나 토큰 값(`API_KEY=...`, `Bearer ...`, `sk-`·`ghp_`, `curl -u 사용자:비밀번호`, JWT, URL의 `sig=` 등)은 `***`로 가립니다. 다만 완벽하지는 않으니 이슈에 올리기 전에 한 번 확인해 주세요. `점검하기.bat`을 실행하면 최근 7일 동안 어떤 규칙이 몇 번 막았는지 요약해서 보여줍니다. 정상적인 작업이 자꾸 막힌다면 GitHub 이슈로 알려 주세요. 기록 파일이 1MB를 넘으면 `guard-log.1.jsonl`로 옮기고 새로 시작합니다(이전 파일은 하나만 보관).
 
 막힌 이유는 AI에게 그대로 전달되므로, AI가 편집 도구 같은 안전한 방법으로 다시 시도합니다. Codex는 훅이 바뀌면 `codex`를 한 번 실행해 다시 승인해야 합니다. 승인하지 않으면 Codex가 훅을 조용히 건너뛰기 때문에, 점검(`점검하기.bat`) 때 `WARN codex hook not trusted`로 알려드립니다.
 
