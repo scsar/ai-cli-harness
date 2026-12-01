@@ -28,6 +28,9 @@ jobs:
       - name: Domain blocks (temp homes)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\blocks.test.ps1; exit $LASTEXITCODE
+      - name: Install window arguments
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\install-ui.test.ps1; exit $LASTEXITCODE
       - name: Strict mode (temp homes)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\strict.test.ps1; exit $LASTEXITCODE
