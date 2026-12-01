@@ -18,7 +18,7 @@ $dry = [bool]$WhatIfPreference
 function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
 function Stop-Restore($msg) { Write-Host "`n[중단] $msg" -ForegroundColor Yellow; exit 1 }
 function Get-RelFiles($dir) {
-    Get-ChildItem $dir -Recurse -File | ForEach-Object { $_.FullName.Substring($dir.Length).TrimStart('\') }
+    Get-ChildItem $dir -Recurse -File | ForEach-Object { $_.FullName.Substring($dir.Length).TrimStart('\') } | Where-Object { $_ -ne 'new-files.txt' }
 }
 
 # Keep in sync with $targets in install.ps1: every file the install may create or change.
@@ -45,12 +45,19 @@ if (-not $Yes -and -not $dry) {
 }
 $set = $sets[$pick - 1].FullName
 $files = @(Get-RelFiles $set)
-if ($files.Count -eq 0) { Stop-Restore "백업 폴더가 비어 있습니다: $set" }
+# Files the install created (listed since v1.4.1); only known install targets, never anything else.
+$list = Join-Path $set 'new-files.txt'
+$created = @(if (Test-Path $list) { [IO.File]::ReadAllLines($list) | Where-Object { $installTargets -contains $_ -and (Test-Path (Join-Path $HomeDir $_)) } })
+if ($files.Count -eq 0 -and $created.Count -eq 0) { Stop-Restore "백업 폴더가 비어 있습니다: $set" }
 
 # 2. Show what changes, confirm
 Step "2/3 되돌릴 파일 ($($sets[$pick - 1].Name))"
 foreach ($rel in $files) { "  $rel" }
-$left = @($installTargets | Where-Object { $files -notcontains $_ -and (Test-Path (Join-Path $HomeDir $_)) })
+if ($created.Count) {
+    '  옮기는 파일 (설치 때 새로 생김, 지우지 않고 아래 보관 폴더로 옮김):'
+    foreach ($rel in $created) { "    $rel" }
+}
+$left = @($installTargets | Where-Object { $files -notcontains $_ -and $created -notcontains $_ -and (Test-Path (Join-Path $HomeDir $_)) })
 if ($left.Count) {
     '  그대로 두는 파일 (설치 때 새로 생겨 백업에 없음, 지우지 않음):'
     foreach ($rel in $left) { "    $rel" }
@@ -82,6 +89,14 @@ foreach ($rel in $files) {
         Copy-Item (Join-Path $set $rel) $dst -Force
     }
     "  $rel"
+}
+foreach ($rel in $created) {
+    $dst = Join-Path $HomeDir $rel
+    if ($PSCmdlet.ShouldProcess($dst, "move to $now")) {
+        New-Item -ItemType Directory -Force (Split-Path (Join-Path $now $rel)) | Out-Null
+        Move-Item $dst (Join-Path $now $rel)
+    }
+    "  옮김: $rel"
 }
 if (-not $dry) { "  지금 상태 보관: $now" }
 

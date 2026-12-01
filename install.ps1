@@ -9,7 +9,7 @@
   .\install.ps1 -AgyDefaults   # agy asks less: sandboxed commands, auto-approved workspace edits
   .\install.ps1 -Rules dev     # rules for developers (basic = non-developers, unity = developers + Unity)
   .\install.ps1 -Rules dev -Add web,data   # plus domain blocks from harness\blocks\ (rules + their guard rules)
-  .\install.ps1 -NoPlugins     # skip caveman + ponytail (no downloads from GitHub)
+  .\install.ps1 -NoPlugins     # skip caveman + ponytail and the update check (no GitHub access)
   .\install.ps1 -Strict        # also add Claude's own deny rules (secrets, Unity files, force push) + agy sandbox defaults
 #>
 [CmdletBinding(SupportsShouldProcess)]
@@ -150,6 +150,12 @@ foreach ($rel in $targets) {
     }
     $n++
 }
+# Files this install creates: restore.ps1 moves them away so an undo leaves no hooks or strict mode behind.
+$new = @($targets | Where-Object { -not (Test-Path (Join-Path $HomeDir $_)) })
+if ($new.Count -and $PSCmdlet.ShouldProcess($backup, 'write new-files.txt')) {
+    New-Item -ItemType Directory -Force $backup | Out-Null
+    [IO.File]::WriteAllLines((Join-Path $backup 'new-files.txt'), [string[]]$new)
+}
 "  파일 $n 개 -> $backup"
 
 # 2. Harness files
@@ -267,7 +273,7 @@ if ($PSCmdlet.ShouldProcess('AGENTS.md, GEMINI.md', 'sync')) {
     foreach ($d in @(if ($has.codex) { '.codex' }) + @(if ($has.agy) { '.gemini' })) {
         New-Item -ItemType Directory -Force (Join-Path $HomeDir $d) | Out-Null
     }
-    & (Join-Path $p.claudeDir 'sync-harness.ps1') -HomeDir $HomeDir -Rebuild | ForEach-Object { "  $_" }
+    & (Join-Path $p.claudeDir 'sync-harness.ps1') -HomeDir $HomeDir -Rebuild -NoUpdateCheck:$NoPlugins | ForEach-Object { "  $_" }
 }
 
 Step '설치 완료. 이제 할 일'

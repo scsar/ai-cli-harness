@@ -32,6 +32,7 @@ $p = Install @('-Rules', 'dev')
 Check ((& $body $p.home) -notmatch '### Unity|<!-- BLOCKS -->') 'B: dev has no blocks and no marker'
 Check (@(& $blocksOf $p.home).Count -eq 0) 'B: harness-blocks.json is empty'
 Check ((& $read "$($p.home)\.claude\CLAUDE.base.md") -match '^<!-- ai-cli-harness v\S+ rules=dev -->') 'B: no blocks= in stamp'
+Check ($p.out -notmatch 'update check skipped|update: ai-cli-harness') 'B: -NoPlugins install skips the update check'
 
 # C. basic takes blocks too; unknown block stops before changing anything
 $b = Install @('-Rules', 'basic', '-Add', 'unity')

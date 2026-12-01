@@ -1,7 +1,8 @@
 # Build CLAUDE.md = CLAUDE.base.md (package rules) + CLAUDE.local.md (personal rules),
 # copy it -> Codex AGENTS.md, agy GEMINI.md, then check that the hooks are still registered.
 # -Rebuild: rebuild even if CLAUDE.md was edited by hand (the old file is backed up first).
-param([string]$HomeDir = $HOME, [switch]$Rebuild)
+# -NoUpdateCheck: do not ask GitHub for the latest release (install -NoPlugins passes it).
+param([string]$HomeDir = $HOME, [switch]$Rebuild, [switch]$NoUpdateCheck)
 $ErrorActionPreference = 'Stop'
 $warn = 0
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -42,11 +43,11 @@ if (Test-Path $base) {
     }
     "rules: ai-cli-harness $ver ($rules$(if ($blockStamp) { ' + ' + $blockStamp.Substring(8) }))$(if ($o) { ' + CLAUDE.local.md' })"
     # Update notice: ask GitHub for the latest release tag only (anonymous, no personal data). Never blocks the check.
-    try {
+    if (-not $NoUpdateCheck) { try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $latest = (Invoke-RestMethod 'https://api.github.com/repos/scsar/ai-cli-harness/releases/latest' -TimeoutSec 5 -UserAgent 'ai-cli-harness').tag_name
         if ([version]$latest.TrimStart('v') -gt [version]$ver.TrimStart('v')) { "update: ai-cli-harness $latest available - https://github.com/scsar/ai-cli-harness/releases/latest" }
-    } catch { 'note: update check skipped (offline or GitHub unreachable)' }
+    } catch { 'note: update check skipped (offline or GitHub unreachable)' } }
 } else {
     "WARN $base missing: CLAUDE.md is not built from the package (installed before v1.0?). Rerun the installer to use CLAUDE.local.md."; $warn++
 }
