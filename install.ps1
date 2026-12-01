@@ -26,6 +26,21 @@ if ($Strict) { $AgyDefaults = $true }
 $ErrorActionPreference = 'Stop'
 $pkg = $PSScriptRoot
 # Domain blocks: -Rules unity is dev + the unity block (kept for older .bat files and scripts).
+# Without -Add, a reinstall keeps the blocks installed before (the window passes -Add explicitly).
+# Meetings were built into every rule set before 1.5.0, and dev starts with them on.
+if (-not $PSBoundParameters.ContainsKey('Add')) {
+    $prevBlocks = @(); $prevVer = $null
+    $bj = Join-Path $HomeDir '.claude\harness-blocks.json'
+    if (Test-Path $bj) { try { $prevBlocks = @(([IO.File]::ReadAllText($bj) | ConvertFrom-Json).blocks) } catch { } }
+    $bm = Join-Path $HomeDir '.claude\CLAUDE.base.md'
+    if (Test-Path $bm) {
+        $first = [IO.File]::ReadAllText($bm) -split "`n" | Select-Object -First 1
+        if ($first -match 'ai-cli-harness v(\S+)') { $v = $null; if ([version]::TryParse($Matches[1], [ref]$v)) { $prevVer = $v } }
+        if ($first -match 'rules=unity') { $prevBlocks += 'unity' }
+    }
+    $meetingOn = if ($prevVer) { $prevVer -lt [version]'1.5.0' } else { -not (Test-Path $bm) -and $Rules -ne 'basic' }
+    $Add = (@($prevBlocks) + @(if ($meetingOn) { 'meeting' })) -join ','
+}
 $blocks = @(@($Add -split '[,\s]+' | Where-Object { $_ }) + @(if ($Rules -eq 'unity') { 'unity' }) | ForEach-Object { $_.ToLower() } | Select-Object -Unique)
 foreach ($b in $blocks) {
     if (-not (Test-Path (Join-Path $pkg "harness\blocks\$b.md"))) {
@@ -135,6 +150,7 @@ $p = @{
 Step '1/5 기존 파일 백업'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $backup = Join-Path $HomeDir ".claude\backups\harness-install-$stamp"
+for ($i = 2; Test-Path $backup; $i++) { $backup = Join-Path $HomeDir ".claude\backups\harness-install-$stamp-$i" }  # same-second reinstall
 $targets = @('.claude\CLAUDE.md', '.claude\CLAUDE.base.md', '.claude\harness-reminder.md', '.claude\harness-reminder.js', '.claude\sync-harness.ps1',
     '.claude\guard-hook.js', '.claude\guard-hook.test.js', '.claude\check-codex-hooks.js', '.claude\harness-strict.json', '.claude\harness-blocks.json',
     '.claude\settings.json', '.codex\hooks.json', '.codex\AGENTS.md',
@@ -150,12 +166,8 @@ foreach ($rel in $targets) {
     }
     $n++
 }
-# Files this install creates: restore.ps1 moves them away so an undo leaves no hooks or strict mode behind.
-$new = @($targets | Where-Object { -not (Test-Path (Join-Path $HomeDir $_)) })
-if ($new.Count -and $PSCmdlet.ShouldProcess($backup, 'write new-files.txt')) {
-    New-Item -ItemType Directory -Force $backup | Out-Null
-    [IO.File]::WriteAllLines((Join-Path $backup 'new-files.txt'), [string[]]$new)
-}
+# Remembered so step 5 can list only the files this install really created (new-files.txt).
+$existed = @($targets | Where-Object { Test-Path (Join-Path $HomeDir $_) })
 "  파일 $n 개 -> $backup"
 
 # 2. Harness files
@@ -196,9 +208,14 @@ if ((Test-Path $existing) -and -not (Test-Path $localRules)) {
 if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($Rules)")) {
     New-Item -ItemType Directory -Force $p.claudeDir | Out-Null
     [IO.File]::WriteAllText((Join-Path $p.claudeDir 'CLAUDE.base.md'), "<!-- ai-cli-harness $HarnessVersion rules=$Rules$blockStamp -->`n" + $ruleText, $utf8)
-    $reminder = [IO.File]::ReadAllText($reminderSrc, $utf8).TrimEnd()
-    if ($blocks -contains 'meeting') { $reminder += "`r`n- Check-in meeting (`"회의`") at a safe stopping point after context compaction, ~15 user requests or ~50 tool calls, or a direction change. Skip for short simple sessions." }
-    [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-reminder.md'), $reminder + "`r`n", $utf8)
+    $reminder = [IO.File]::ReadAllText($reminderSrc, $utf8)
+    $nl = if ($reminder -match "`r`n") { "`r`n" } else { "`n" }  # keep the source's line endings (a release zip has LF)
+    $reminder = $reminder.TrimEnd()
+    if ($blocks -contains 'meeting') {
+        $next = ([regex]::Matches($reminder, '(?m)^\d+\.')).Count + 1
+        $reminder += "$nl$next. Check-in meeting (`"회의`") at a safe stopping point after context compaction, ~15 user requests or ~50 tool calls, or a direction change. Skip for short simple sessions."
+    }
+    [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-reminder.md'), $reminder + $nl, $utf8)
     # The guard turns on block rules (e.g. unity-file) only for the blocks listed here.
     [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-blocks.json'), (ConvertTo-Json @{ blocks = @($blocks) } -Compress) + "`n", $utf8)
 }
@@ -276,6 +293,14 @@ if ($PSCmdlet.ShouldProcess('AGENTS.md, GEMINI.md', 'sync')) {
         New-Item -ItemType Directory -Force (Join-Path $HomeDir $d) | Out-Null
     }
     & (Join-Path $p.claudeDir 'sync-harness.ps1') -HomeDir $HomeDir -Rebuild -NoUpdateCheck:$NoPlugins | ForEach-Object { "  $_" }
+}
+# Only after a finished install: files that did not exist before and do now. restore.ps1 moves exactly these away,
+# so an undo leaves no hooks or strict mode behind and never touches files the install did not make.
+$created = @($targets | Where-Object { $existed -notcontains $_ -and (Test-Path (Join-Path $HomeDir $_)) })
+if ($created.Count -and $PSCmdlet.ShouldProcess($backup, 'write new-files.txt')) {
+    New-Item -ItemType Directory -Force $backup | Out-Null
+    # The header marks a list written after the install (1.4.1/1.5.0 wrote every missing target first; restore ignores those).
+    [IO.File]::WriteAllLines((Join-Path $backup 'new-files.txt'), [string[]](@('# created by install') + $created))
 }
 
 Step '설치 완료. 이제 할 일'

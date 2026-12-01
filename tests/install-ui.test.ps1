@@ -42,6 +42,13 @@ Check ($c.Rules -eq 'dev' -and ($c.Blocks -join ',') -eq 'unity,meeting') 'G: le
 [IO.File]::WriteAllText("$h\.claude\CLAUDE.base.md", "<!-- ai-cli-harness v1.5.0 rules=dev -->`nx", $utf8)
 [IO.File]::WriteAllText("$h\.claude\harness-blocks.json", '{"blocks":[]}', $utf8)
 Check (@((Get-PreviousChoice $h).Blocks).Count -eq 0) 'G: 1.5.0 install without meeting stays without'
+Check (-not (Get-PreviousChoice $h).Fresh -and (Get-PreviousChoice (Join-Path $h 'none')).Fresh) 'G: Fresh only without a previous install'
+[IO.File]::WriteAllText("$h\.claude\CLAUDE.base.md", "<!-- ai-cli-harness v1 rules=dev -->`nx", $utf8)
+$err = $null; try { $c = Get-PreviousChoice $h } catch { $err = $_ }
+Check (-not $err -and $c.Rules -eq 'dev') 'G: odd version stamp does not throw'
+[IO.File]::WriteAllText("$h\.claude\CLAUDE.base.md", "<!-- ai-cli-harness v1.4.1 rules=dev -->`nx", $utf8)
+[IO.File]::WriteAllText("$h\.claude\harness-blocks.json", '{"blocks":["meeting"]}', $utf8)
+Check (((Get-PreviousChoice $h).Blocks -join ',') -eq 'meeting') 'G: meeting not added twice'
 Check ((Format-InstallArgs (Get-InstallArgs 'basic' @() $false $true)) -eq '-NoPlugins -Rules basic') 'H: no-plugins checkbox'
 Remove-Item -Recurse -Force $h
 

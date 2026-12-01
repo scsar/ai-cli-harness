@@ -32,10 +32,10 @@ $out = Install $h dev
 Check (-not (Test-Path "$h\.claude\CLAUDE.local.md")) 'A: -Yes does not move a foreign CLAUDE.md'
 Check ($out -match '옮기지 않았습니다') 'A: says it was not moved'
 $md = & $read "$h\.claude\CLAUDE.md"
-Check ($md -match "^<!-- ai-cli-harness $ver rules=dev body=\w{12} -->") 'A: CLAUDE.md stamped'
+Check ($md -match "^<!-- ai-cli-harness $ver rules=dev blocks=meeting body=\w{12} -->") 'A: CLAUDE.md stamped (first dev install starts with meeting)'
 Check ($md -notmatch 'my own rules') 'A: foreign rules replaced'
 Check ((& $read "$h\.codex\AGENTS.md") -eq $md) 'A: AGENTS.md = CLAUDE.md'
-Check ($out -match "rules: ai-cli-harness $ver \(dev\)") 'A: sync prints version'
+Check ($out -match "rules: ai-cli-harness $ver \(dev \+ meeting\)") 'A: sync prints version'
 
 # B. Overlay appended; sync idempotent
 [IO.File]::WriteAllText("$h\.claude\CLAUDE.local.md", "- Always use tabs.`n", $utf8)

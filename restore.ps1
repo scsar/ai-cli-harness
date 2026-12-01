@@ -27,13 +27,24 @@ $installTargets = @('.claude\CLAUDE.md', '.claude\CLAUDE.base.md', '.claude\harn
     '.claude\settings.json', '.codex\hooks.json', '.codex\AGENTS.md',
     '.gemini\GEMINI.md', '.gemini\config\hooks.json', '.gemini\antigravity-cli\settings.json')
 
+# Files the install created and that still exist; only known install targets, never anything else.
+# Only lists with the header (since 1.6.0, written after a finished install) count: 1.4.1/1.5.0 listed every
+# missing target, including files the install never made, so those lists are ignored and the files stay.
+function Get-Created($dir) {
+    $list = Join-Path $dir 'new-files.txt'
+    if (-not (Test-Path $list)) { return }
+    $lines = [IO.File]::ReadAllLines($list)
+    if ($lines.Count -eq 0 -or $lines[0] -ne '# created by install') { return }
+    $lines | Select-Object -Skip 1 | Where-Object { $installTargets -contains $_ -and (Test-Path (Join-Path $HomeDir $_)) }
+}
+
 # 1. Pick a backup
 Step '1/3 백업 고르기'
 $root = Join-Path $HomeDir '.claude\backups'
 $sets = @(Get-ChildItem $root -Directory -Filter 'harness-install-*' -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
 if ($sets.Count -eq 0) { Stop-Restore "되돌릴 설치 백업이 없습니다: $root" }
 for ($i = 0; $i -lt $sets.Count; $i++) {
-    "  [$($i + 1)] $($sets[$i].Name)  (파일 $(@(Get-RelFiles $sets[$i].FullName).Count)개)"
+    "  [$($i + 1)] $($sets[$i].Name)  (파일 $(@(Get-RelFiles $sets[$i].FullName).Count)개, 설치 때 새로 생긴 파일 $(@(Get-Created $sets[$i].FullName).Count)개)"
 }
 $pick = 1
 if (-not $Yes -and -not $dry) {
@@ -45,9 +56,7 @@ if (-not $Yes -and -not $dry) {
 }
 $set = $sets[$pick - 1].FullName
 $files = @(Get-RelFiles $set)
-# Files the install created (listed since v1.4.1); only known install targets, never anything else.
-$list = Join-Path $set 'new-files.txt'
-$created = @(if (Test-Path $list) { [IO.File]::ReadAllLines($list) | Where-Object { $installTargets -contains $_ -and (Test-Path (Join-Path $HomeDir $_)) } })
+$created = @(Get-Created $set)
 if ($files.Count -eq 0 -and $created.Count -eq 0) { Stop-Restore "백업 폴더가 비어 있습니다: $set" }
 
 # 2. Show what changes, confirm
@@ -75,6 +84,7 @@ if (-not $Yes -and -not $dry) {
 # 3. Back up the current state, then copy the backup into place. Never delete a backup.
 Step '3/3 되돌리기'
 $now = Join-Path $root "harness-restore-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+for ($i = 2; Test-Path $now; $i++) { $now = Join-Path $root "harness-restore-$(Get-Date -Format 'yyyyMMdd-HHmmss')-$i" }
 foreach ($rel in $files) {
     $dst = Join-Path $HomeDir $rel
     if ((Test-Path $dst) -and $PSCmdlet.ShouldProcess($dst, "backup to $now")) {
