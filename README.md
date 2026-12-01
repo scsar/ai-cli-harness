@@ -114,18 +114,30 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
 
 ### 하네스 규칙을 내 방식으로 바꾸기
 
-하네스가 정한 규칙과 안전 훅은 모두 **기본값**입니다. 아래 개인 파일 3개로 무엇이든 바꿀 수 있고, 이 파일들은 설치, 업데이트, 되돌리기, 제거 때 건드리지 않습니다.
+하네스는 회사가 나눠 준 **기본 업무 매뉴얼**과 같습니다. 여기에 내 메모를 붙이면 **메모가 매뉴얼보다 우선**합니다. 매뉴얼이 새 판으로 바뀌어도(업데이트, 다시 설치) 내 메모는 그대로 남습니다.
 
-| 바꾸고 싶은 것 | 파일 (`사용자 폴더\.claude\`) | 방법 |
-|---|---|---|
-| 글로 된 규칙 | `CLAUDE.local.md` | 적은 내용이 하네스 규칙 뒤에 붙고, **충돌하면 내 규칙이 이깁니다** (예: "회의는 하지 않는다", "계획 승인은 파일 3개 이상 바꿀 때만"). 첫 줄에 `<!-- replace harness rules -->`를 쓰면 하네스 규칙을 빼고 이 파일만 씁니다. 바꾼 뒤 `점검하기.bat`을 실행합니다 |
-| 매 턴 다시 알려주는 핵심 규칙 | `harness-reminder.local.md` | 적은 내용이 리마인더 끝에 붙습니다. 첫 줄에 `<!-- replace harness reminder -->`를 쓰면 하네스 리마인더 대신 이 파일만 씁니다. 다음 질문부터 바로 적용됩니다 |
-| 안전 훅 | `harness-local.json` | `{"off": ["sed-inplace"], "allow": ["^git push --force origin my-branch$"]}`처럼 씁니다. `off`에 적은 규칙은 끄고, `allow`의 정규식(대소문자 무시)에 명령이나 경로가 맞으면 검사 없이 허용합니다. 다음 호출부터 바로 적용됩니다 |
+| 이렇게 하고 싶으면 | 이렇게 하세요 |
+|---|---|
+| AI의 말투나 일하는 방식을 바꾸고 싶다 (예: "회의는 하지 마", "답은 더 자세히") | Claude에게 **"내 규칙에 ○○ 추가해줘"**라고 말한 뒤, `점검하기.bat`을 더블클릭합니다 |
+| 매번 상기시킬 말을 넣고 싶다 | Claude에게 **"매번 알려주는 규칙에 ○○ 추가해줘"**라고 말합니다. 다음 질문부터 적용됩니다 |
+| 안전장치가 내 일을 자꾸 막는다 | `안전장치-설정하기.bat`을 더블클릭하고, 끌 안전장치의 번호를 고릅니다. 최근 7일 동안 몇 번 막았는지도 보여줍니다 |
+| 원래대로 돌리고 싶다 | Claude에게 "내 규칙에서 ○○ 지워줘"라고 하거나, `안전장치-설정하기.bat`에서 다시 켭니다 |
 
-- 끌 수 있는 규칙 이름: `ps-write`, `sed-inplace`, `office-binary`, `unity-file`, `git-risky`, `harness-self`, `db-destructive`, `deploy`, `secret-read`. 막힌 이유는 `guard-log.jsonl`의 `rule` 칸에 나옵니다.
-- `harness-local.json`은 **직접 메모장으로 고쳐야 합니다.** AI가 스스로 안전 훅을 끄지 못하도록 이 파일은 자기 보호 대상입니다. 반대로 `CLAUDE.local.md`와 `harness-reminder.local.md`는 AI에게 고쳐 달라고 해도 됩니다.
-- `allow`에 `.*`처럼 넓은 패턴을 넣으면 안전 훅이 사실상 꺼집니다. 끈 규칙 때문에 생긴 사고는 막아 주지 못합니다.
-- 파일 내용이 깨져 있으면(JSON 오류, 잘못된 정규식) 그 부분만 무시하고 기본 보호를 유지합니다.
+> **안전장치는 본인만 끌 수 있습니다.** AI가 스스로 안전장치를 끄지 못하도록, `안전장치-설정하기.bat`과 그 설정 파일은 AI가 실행하거나 고치려고 하면 막힙니다. 끈 안전장치는 더 이상 막아 주지 않으니, 무엇을 막는지 모르겠다면 끄지 마세요.
+
+#### 고급: 직접 파일로 바꾸기
+
+위 방법은 모두 `사용자 폴더\.claude\`의 개인 파일 3개를 고치는 것입니다. 이 파일들은 설치, 업데이트, 되돌리기, 제거 때 건드리지 않습니다.
+
+| 파일 | 하는 일 |
+|---|---|
+| `CLAUDE.local.md` | 하네스 규칙 뒤에 붙고, 충돌하면 이 파일이 이깁니다. 첫 줄에 `<!-- replace harness rules -->`를 쓰면 하네스 규칙을 빼고 이 파일만 씁니다. 고친 뒤 `점검하기.bat`을 실행합니다 |
+| `harness-reminder.local.md` | 매 턴 알려주는 핵심 규칙 끝에 붙습니다. 첫 줄에 `<!-- replace harness reminder -->`를 쓰면 하네스 리마인더 대신 이 파일만 씁니다 |
+| `harness-local.json` | 안전장치 설정입니다. 예: `{"off": ["sed-inplace"], "allow": ["^git push --force origin my-branch$"]}`. `off`에 적은 안전장치는 꺼지고, `allow`의 정규식(대소문자 무시)에 맞는 명령이나 경로는 검사 없이 통과합니다. 메모장으로 직접 고치거나 `안전장치-설정하기.bat`(`off`만 바꿈)을 씁니다 |
+
+- 안전장치 이름: `ps-write`, `sed-inplace`, `git-risky`, `secret-read`, `harness-self`, `office-binary`, `unity-file`, `db-destructive`, `deploy`. 막혔을 때 이유는 `guard-log.jsonl`의 `rule` 칸에 나옵니다.
+- `allow`에 `.*`처럼 넓은 패턴을 넣으면 안전장치가 사실상 꺼집니다.
+- `harness-local.json` 내용이 깨져 있으면(JSON 오류, 잘못된 정규식) 그 부분만 무시하고 기본 보호를 유지합니다.
 
 `CLAUDE.md` 첫 줄의 `<!-- ai-cli-harness v1.6.0 rules=dev blocks=web,data ... -->`에는 설치된 버전(패키지의 `VERSION` 파일), 규칙 종류, 분야가 기록됩니다. 점검할 때도 `rules: ai-cli-harness v1.6.0 (dev + web,data)`처럼 보여줍니다. 버전별로 바뀐 내용은 `CHANGELOG.md`에서 볼 수 있습니다.
 
@@ -226,6 +238,7 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `점검하기.bat` | (설치 안 함) | 더블클릭으로 훅을 점검하고 규칙을 복사합니다 (`sync-harness.ps1` 실행) |
 | `install.ps1` | (설치 안 함) | 실제 설치 스크립트 |
 | `되돌리기.bat`, `restore.ps1` | (설치 안 함) | 설치 백업으로 되돌립니다 (더블클릭용 / 실제 스크립트) |
+| `안전장치-설정하기.bat`, `guard-settings.ps1` | (설치 안 함) | 안전장치를 번호로 골라 켜고 끕니다 (`harness-local.json`의 `off`). AI는 실행할 수 없습니다 |
 | `제거하기.bat`, `uninstall.ps1` | (설치 안 함) | 하네스만 뺍니다 (더블클릭용 / 실제 스크립트) |
 | `VERSION`, `CHANGELOG.md` | (설치 안 함) | 패키지 버전(`CLAUDE.md` 첫 줄에 기록됨) / 버전별 바뀐 내용 |
 | `README.en.md`, `CONTRIBUTING.md`, `SECURITY.md` | (설치 안 함) | 영어 안내 / 기여 방법과 테스트 / 보안 문제 신고 방법 |

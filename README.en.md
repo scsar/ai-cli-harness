@@ -113,7 +113,9 @@ uninstall never touch them (all in `%USERPROFILE%\.claude\`):
 - `harness-local.json`: `{"off": ["sed-inplace"], "allow": ["^git push --force origin my-branch$"]}`. `off` turns
   guard rules off (`ps-write`, `sed-inplace`, `office-binary`, `unity-file`, `git-risky`, `harness-self`,
   `db-destructive`, `deploy`, `secret-read`); a command or path matching an `allow` regex (case-insensitive) passes.
-  Edit it by hand: the guard protects it so an agent cannot switch the guard off. A broken file or pattern is ignored.
+  Edit it by hand, or double-click `안전장치-설정하기.bat` (`guard-settings.ps1`; `-Off`/`-On` for scripts) to toggle
+  rules by number. The guard protects the file and refuses to let an agent run that switch, so only you can turn
+  the guard off. A broken file or pattern is ignored.
 
 ## Undo and uninstall
 
