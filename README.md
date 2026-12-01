@@ -15,14 +15,14 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 | 묻지도 않고 `git push --force`, `reset --hard`를 실행하는 경우 | 확인 창을 띄우거나 막습니다 |
 | AI가 `.env`나 SSH 키를 읽어서 **비밀번호가 대화에 그대로 드러나는** 경우 | 읽기 전에 확인 창을 띄우거나 막습니다 |
 | 묻지도 않고 파일을 바꾸거나 지우거나, 밖으로 보내는 경우 | 먼저 계획을 보여주고 허락을 받습니다. 지워야 할 때는 백업 폴더로 옮기는 방법을 먼저 제안합니다 |
-| 같은 실수를 계속 되풀이하거나, 대화가 길어지면서 처음 목표를 잊는 경우 | 2~3번 실패하면 멈추고 상황을 보고합니다. 대화가 길어지면 중간 점검("회의")을 합니다 |
+| 같은 실수를 계속 되풀이하거나, 대화가 길어지면서 처음 목표를 잊는 경우 | 2~3번 실패하면 멈추고 상황을 보고합니다. `meeting` 분야를 고르면 대화가 길어질 때 중간 점검("회의")을 합니다 |
 | Claude에만 규칙을 넣어서 Codex, agy는 규칙 없이 움직이는 경우 | 규칙 원본 하나를 세 도구에 똑같이 복사하고, 빠진 설정이 있으면 알려줍니다 |
 
 ### 규칙 종류와 분야를 고를 수 있습니다
 
 - **비개발자용**: 코드를 모르는 동료나 가족도 안심하고 쓸 수 있도록, 쉬운 한국어로 설명하고 단계별로 안내합니다.
 - **개발자용**: git, 인코딩, 디버깅 절차, 검증, 리뷰에 관한 규칙이 들어 있습니다.
-- **분야**(여러 개 선택 가능): 문서(office), 웹(web), 데이터(data), Unity(unity) 중에서 하는 일에 맞게 고르면, 그 분야에서 자주 생기는 사고를 막는 규칙과 안전 훅이 더해집니다.
+- **분야**(여러 개 선택 가능): 문서(office), 웹(web), 데이터(data), Unity(unity), 점검 회의(meeting) 중에서 하는 일에 맞게 고르면, 그 분야에서 자주 생기는 사고를 막는 규칙과 안전 훅이 더해집니다.
 
 ### 설계 원칙
 
@@ -53,6 +53,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
    | `web` | 웹 개발 | 비밀 값을 브라우저에 노출되는 환경 변수에 넣지 않습니다. DB 작업 전에는 어느 DB에 연결되어 있는지 먼저 확인하고, 이미 적용된 마이그레이션은 고치지 않습니다. 수정한 뒤에는 실행 중인 앱에서 직접 확인합니다 | DB 초기화나 `DROP TABLE`, 운영 배포나 패키지 배포 전에 확인을 받습니다 |
    | `data` | 데이터 분석, 머신러닝 | 원본 데이터는 읽기만 하고, 분석 전에 데이터 형태부터 확인합니다. 데이터를 합치기 전후로 행 수를 비교하고, 전처리 전에 학습용과 검증용 데이터를 나눕니다. 노트북은 새 커널에서 처음부터 다시 실행해 봅니다 | 없음 |
    | `unity` | Unity 개발 | 씬과 프리팹은 직접 고치지 않고, unityMCP를 쓰는 방법 등을 따릅니다 | `.unity`, `.prefab`, `.asset`, `.meta`를 직접 고치려고 하면 막습니다 |
+   | `meeting` | 긴 작업 (개발자용을 고르면 자동으로 체크) | 대화가 길어지거나 방향이 바뀔 때 멈추고 목표, 한 일, 남은 결정을 짧게 정리해 묻습니다("회의"). 1.5.0 전에는 모든 규칙에 들어 있었습니다 | 없음 |
 
 3. **Strict 모드**: Claude 자체 차단 규칙을 한 겹 더 겁니다(아래 "엄격 모드" 참고).
 4. **플러그인 없이 설치**: caveman, ponytail을 GitHub에서 받지 않습니다. 외부 프로그램 설치가 막힌 회사 PC에서 고르시면 됩니다.
@@ -133,7 +134,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # 바뀔 �
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # Y/N 질문 없이 설치
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy가 덜 묻도록 기본값 설정
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # 규칙 종류: basic(기본) | dev | unity(= dev -Add unity)
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, web, data, unity (쉼표로 여러 개)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, web, data, unity, meeting (쉼표로 여러 개)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail을 받지 않고 규칙과 훅만 설치 (설치 중 새 버전 확인도 하지 않음)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # 엄격 모드: Claude 자체 차단 규칙 추가 (아래 "엄격 모드")
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리기: 바뀔 내용만 보기 (-Yes: 질문 없이 가장 최근 백업으로)
@@ -210,7 +211,7 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `README.en.md`, `CONTRIBUTING.md`, `SECURITY.md` | (설치 안 함) | 영어 안내 / 기여 방법과 테스트 / 보안 문제 신고 방법 |
 | `harness/CLAUDE.basic.md` | `~/.claude/CLAUDE.base.md` | 비개발자용 작업 규칙 |
 | `harness/CLAUDE.dev.md` | `~/.claude/CLAUDE.base.md` | 개발자용 작업 규칙 |
-| `harness/blocks/*.md` | (규칙에 합쳐짐) | 분야 규칙(`office`, `web`, `data`, `unity`). 고른 분야만 `<!-- BLOCKS -->` 줄 자리에 들어갑니다 |
+| `harness/blocks/*.md` | (규칙에 합쳐짐) | 분야 규칙(`office`, `web`, `data`, `unity`, `meeting`). 고른 분야만 `<!-- BLOCKS -->` 줄 자리에 들어갑니다 |
 | (설치 때 생성) | `~/.claude/harness-blocks.json` | 고른 분야 목록. 안전 훅이 이 파일을 읽어 분야별 규칙을 켭니다 |
 | `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 매 턴 다시 알려주는 핵심 규칙 9줄 (dev와 unity는 같은 파일) |
 | `harness/guard-hook.js` | `~/.claude/` | 안전 훅. 위험한 명령을 실행 전에 막습니다 |

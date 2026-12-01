@@ -28,6 +28,7 @@ for its field:
 | `web` | Web apps. Keep secrets out of browser-exposed env vars, print the target DB before touching it, never edit an applied migration | Asks before DB resets, `DROP TABLE` through a DB client, and production deploys or publishes (`--dry-run` is fine) |
 | `data` | Analysis and ML. Treat inputs as read-only, inspect data before analysis, compare row counts around joins, split before preprocessing | None |
 | `unity` | Unity. Never hand-edit scenes or prefabs; use unityMCP | Blocks writing `.unity`, `.prefab`, `.asset`, `.meta` |
+| `meeting` | Long sessions (pre-checked for `dev` in the install window). Stop at a safe point and review goal, progress and open decisions with the user. Part of every rule set before 1.5.0 | None |
 
 Blocks you do not pick are turned off, both their rules and their guard checks.
 
