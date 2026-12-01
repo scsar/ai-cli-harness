@@ -254,6 +254,60 @@ const sum = execFileSync('node', [path.join(tmp, 'guard-hook.js'), '--summary'])
 assert.ok(/1 blocked or asked/.test(sum) && /unity-file\s+deny\s+1\s+\(claude 1\)/.test(sum), `summary CLI: ${sum}`);
 fs.rmSync(path.join(tmp, 'guard-log.jsonl')); fs.mkdirSync(path.join(tmp, 'guard-log.jsonl')); // append now fails
 assert.strictEqual(run(blocked).hookSpecificOutput.permissionDecision, 'deny', 'log failure keeps the decision');
+// harness-self: files that keep the hooks and rules working (always on, not a block).
+const self = (input, host = 'claude') => (decide(input, host, { blocks: [] }) || ['allow'])[0];
+const selfCases = [
+  [{ tool_name: 'Edit', tool_input: { file_path: 'C:\\Users\\me\\.claude\\settings.json' } }, 'claude', 'ask'],
+  [{ tool_name: 'Write', tool_input: { file_path: 'C:/proj/.claude/settings.local.json' } }, 'claude', 'ask'],
+  [{ tool_name: 'Edit', tool_input: { file_path: 'C:/Users/me/.claude/settings.json' }, permission_mode: 'auto' }, 'claude', 'deny'],
+  [{ tool_name: 'apply_patch', tool_input: { command: patch('*** Update File: C:/Users/me/.codex/hooks.json', '@@', '-a', '+b') } }, 'codex', 'deny'],
+  [{ toolCall: { name: 'write_file', args: { Path: 'C:\\Users\\me\\.gemini\\GEMINI.md' } } }, 'agy', 'deny'],
+  [{ toolCall: { name: 'delete_file', args: { Path: 'C:\\Users\\me\\.claude\\guard-hook.js' } } }, 'agy', 'deny'],
+  [{ tool_name: 'Bash', tool_input: { command: 'echo x > ~/.claude/guard-hook.js' } }, 'claude', 'ask'],
+  [{ tool_name: 'Bash', tool_input: { command: 'cp a.json /c/Users/me/.codex/hooks.json' } }, 'claude', 'ask'],
+  [{ tool_name: 'Bash', tool_input: { command: 'rm -f ~/.claude/harness-reminder.js' } }, 'claude', 'ask'],
+  [{ tool_name: 'PowerShell', tool_input: { command: 'Remove-Item -Force "$env:USERPROFILE\\.claude\\harness-strict.json"' } }, 'claude', 'ask'],
+  [{ tool_name: 'Bash', tool_input: { command: 'cat ~/.claude/settings.json' } }, 'claude', 'allow'],
+  [{ tool_name: 'Bash', tool_input: { command: 'cp ~/.claude/settings.json backup/' } }, 'claude', 'allow'],
+  [{ tool_name: 'Edit', tool_input: { file_path: 'C:/repo/ai-cli-harness/harness/guard-hook.js' } }, 'claude', 'allow'],
+  [{ tool_name: 'Edit', tool_input: { file_path: 'C:/Users/me/.claude/CLAUDE.local.md' } }, 'claude', 'allow'],
+  [{ tool_name: 'Edit', tool_input: { file_path: 'C:/proj/CLAUDE.md' } }, 'claude', 'allow'],
+];
+for (const [input, host, want] of selfCases) assert.strictEqual(self(input, host), want, `harness-self ${host} ${JSON.stringify(input)}`);
+// review2 regressions: rule order, one command per line, quoted paths with spaces, home forms, colon -Destination.
+const rule = (command, tool_name = 'Bash') => (decide({ tool_name, tool_input: { command } }, 'claude', { blocks: ['unity'] }) || ['allow', '', 'allow']).filter((_, i) => i !== 1).join(' ');
+const review2 = [
+  ['Set-Content ~/.claude/guard-hook.js x', 'PowerShell', 'deny ps-write'],
+  ['cp t Assets/Main.prefab; cp t.json C:/x/.claude/settings.json', 'Bash', 'deny unity-file'],
+  ['git push --force origin x\nsed -i s/a/b/ f.cs', 'Bash', 'deny sed-inplace'],
+  ['cp a.txt b.txt\ncat ~/.claude/settings.json', 'Bash', 'allow allow'],
+  ['rm -f tmp.txt\ncat ~/.claude/settings.json', 'Bash', 'allow allow'],
+  ['cp a.txt b.txt\ncat Assets/Main.unity', 'Bash', 'allow allow'],
+  ['rm -f "C:/Users/John Doe/.claude/guard-hook.js"', 'Bash', 'ask harness-self'],
+  ['echo x > "C:/Users/John Doe/.claude/settings.json"', 'Bash', 'ask harness-self'],
+  ['cp a.txt "C:/My Project/Assets/Main.unity"', 'Bash', 'deny unity-file'],
+  ['git commit -m "cp a ~/.claude/settings.json later"', 'Bash', 'allow allow'],
+  ['rm -f "${HOME}/.claude/guard-hook.js"', 'Bash', 'ask harness-self'],
+  ['rm -f "$USERPROFILE/.claude/guard-hook.js"', 'Bash', 'ask harness-self'],
+  ['Clear-Content ~/.claude/guard-hook.js', 'PowerShell', 'ask harness-self'],
+  ['rm -rf ~/.claude', 'Bash', 'ask harness-self'],
+  ['mv ~/.codex ~/.codex.bak', 'Bash', 'ask harness-self'],
+  ['Copy-Item a.json -Destination:~/.claude/settings.json', 'PowerShell', 'ask harness-self'],
+  ['Copy-Item ~/.claude/settings.json -Destination:backup/', 'PowerShell', 'allow allow'],
+];
+for (const [cmd, tool, want] of review2) assert.strictEqual(rule(cmd, tool), want, `review2 ${JSON.stringify(cmd)}`);
+// curl -u: the whole value is masked in every common form.
+for (const c of ['curl -u SECRETKEY: https://a', 'curl -u :SECRETPASS https://a', 'curl -uadmin:SECRETPASS https://a', 'curl -u "admin:my SECRETPASS" https://a', 'curl --user=admin:SECRETPASS x']) {
+  assert.ok(!/SECRET/.test(logEntry({ tool_name: 'Bash', tool_input: { command: 'git push --force x && ' + c } }, 'claude', ['ask', '', 'git-risky']).target), `curl mask: ${c}`);
+}
+assert.ok(logEntry({ tool_name: 'Bash', tool_input: { command: 'git push --force -u origin main' } }, 'claude', ['ask', '', 'git-risky']).target.includes('-u origin'), 'git -u is not a curl credential');
+
+// --probe only logs; agy still needs an explicit allow or it denies the call.
+const probe = (host) => JSON.parse(execFileSync('node', [path.join(tmp, 'guard-hook.js'), host, '--probe'], { input: JSON.stringify(blocked) }).toString());
+assert.deepStrictEqual(probe('agy'), { decision: 'allow' }, 'probe allows explicitly for agy');
+const probeFirst = JSON.parse(execFileSync('node', [path.join(tmp, 'guard-hook.js'), '--probe', 'agy'], { input: '{}' }).toString());
+assert.deepStrictEqual(probeFirst, { decision: 'allow' }, '--probe before the host still reads the host');
+assert.deepStrictEqual(probe('claude'), {}, 'probe passes through for claude');
 // -Strict: harness-strict.json next to the script turns Claude's ask into a deny.
 const readEnv = { tool_name: 'Read', tool_input: { file_path: '.env' } };
 assert.strictEqual(run(readEnv).hookSpecificOutput.permissionDecision, 'ask', 'no strict record: ask');

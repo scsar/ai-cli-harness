@@ -68,23 +68,51 @@ const readsSecret = (c) => [...c.matchAll(READER)].some((m) => readArgs(m[1], m[
 const NESTED_SHELL = /(?:^|[\s;&|(])(?:bash|sh|zsh|powershell|pwsh|cmd)(?:\.exe)?\s+[-/]/i;
 // Test the command without quoted prose, plus each quoted part when a nested shell runs it.
 // shortcut: quoted positional args after the script (bash -c '...' -- 'cat .env') are checked as scripts too; rare, ask only.
-const scan = (cmd, test) => test(dropProse(cmd))
-  || (NESTED_SHELL.test(dropProse(cmd)) && quotedParts(cmd).some((q) => test(dropComments(q))));
+const scan = (cmd, test, drop = dropProse) => test(drop(cmd))
+  || (NESTED_SHELL.test(drop(cmd)) && quotedParts(cmd).some((q) => test(dropComments(q))));
+// For write checks: a quoted string with spaces that starts like a path ("C:/Users/John Doe/...", "~/...") is kept.
+// shortcut: a quoted relative path with spaces ("My Project/Assets/A.unity") is still dropped as prose.
+const PATHLIKE = /^["'](?:[A-Za-z]:[\\/]|[~$%]|\.{0,2}[\\/])/;
+const dropProseKeepPaths = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => (/\s/.test(m) && !PATHLIKE.test(m) ? '""' : m));
+// Shell words with quotes removed; a quoted word may contain spaces.
+const words = (s) => [...s.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
 
 // Shell commands that write, copy or move onto Unity files (reading them, e.g. cat/grep, stays allowed).
-const WRITER = /(?:^|[\s;&|(])(?:cp|mv|copy|move|ren|rename|Copy-Item|Move-Item|Rename-Item|tee|Tee-Object|Set-Content|Add-Content|Out-File)(?:\.exe)?\s+([^;&|]*)/gi;
-const UNITY_REDIRECT = />>?\s*['"]?[^\s'"|;&]+\.(unity|prefab|asset|meta)(?=['"\s;|&]|$)/i;
+// [^;&|\n]: one command per line, so a `cat` on the next line is not an argument.
+const WRITER = /(?:^|[\s;&|(])(?:cp|mv|copy|move|ren|rename|Copy-Item|Move-Item|Rename-Item|tee|Tee-Object|Set-Content|Add-Content|Out-File)(?:\.exe)?\s+([^;&|\n]*)/gi;
+const REDIRECT_TARGET = />>?\s*(?:"([^"]+)"|'([^']+)'|([^\s'"|;&]+))/g;
+const DELETER = /(?:^|[\s;&|(])(?:rm|rmdir|del|erase|Remove-Item|ri|Clear-Content|clc)(?:\.exe)?\s+([^;&|\n]*)/gi;
 // stripQuoted: a quoted literal ('a>Main.unity') is not a redirect; a quoted redirect target still is.
-// Copy commands write only to their last argument, so copying a Unity file out as a backup is fine.
+// Copy commands write only to their last argument, so copying a file out as a backup is fine.
 const COPY_ONLY = /^(?:cp|copy|Copy-Item)(?:\.exe)?$/i;
-const writesUnity = (c) => UNITY_REDIRECT.test(stripQuoted(c))
-  || [...c.matchAll(WRITER)].some((m) => {
-    const args = m[1].split(/\s+/).filter(Boolean).map((a) => a.replace(/['"]/g, ''));
+// Paths a shell command writes, moves onto or (withDelete) deletes or empties.
+const writeTargets = (c, withDelete = false) => {
+  const out = [...stripQuoted(c).matchAll(REDIRECT_TARGET)].map((m) => m[1] ?? m[2] ?? m[3]);
+  for (const m of c.matchAll(WRITER)) {
+    const args = words(m[1]);
     const tool = m[0].trim().split(/\s+/)[0].replace(/^[;&|(]/, '');
-    const dest = args.findIndex((a) => /^-Destination$/i.test(a));
-    const targets = !COPY_ONLY.test(tool) ? args : dest >= 0 ? args.slice(dest + 1, dest + 2) : args.filter((a) => !a.startsWith('-')).slice(-1);
-    return targets.some((a) => UNITY_EXT.test(a));
-  });
+    const dest = args.findIndex((a) => /^-Destination(?::|$)/i.test(a));  // -Destination x or -Destination:x
+    const destArg = dest < 0 ? null : /:/.test(args[dest]) ? args[dest].replace(/^-Destination:/i, '') : args[dest + 1];
+    out.push(...(!COPY_ONLY.test(tool) ? args : dest >= 0 ? [destArg] : args.filter((a) => !a.startsWith('-')).slice(-1)));
+  }
+  if (withDelete) for (const m of c.matchAll(DELETER)) out.push(...words(m[1]).filter((a) => !a.startsWith('-')));
+  return out.filter(Boolean);
+};
+const writesUnity = (c) => writeTargets(c).some((a) => UNITY_EXT.test(a));
+
+// Harness files: editing them can switch the guard or the rules off. Hook configs anywhere (a project's
+// .claude/settings.json can set disableAllHooks); harness scripts and built rules only under a user home.
+// CLAUDE.local.md (personal rules) and the repo's harness/ sources stay editable.
+// shortcut: relative paths from the home folder (.claude/guard-hook.js) and writes by node/python are not seen; not a sandbox.
+const HOOK_CONFIG = /(?:^|\/)\.claude\/settings(?:\.local)?\.json$|(?:^|\/)\.codex\/(?:hooks\.json|config\.toml)$|(?:^|\/)\.gemini\/(?:config\/hooks\.json|antigravity-cli\/settings\.json)$/i;
+const HOME = String.raw`(?:^(?:~|\$\{?home\}?|\$\{?env:userprofile\}?|\$\{?userprofile\}?|%userprofile%)|\/users\/[^/]+)\/`;
+const HOME_FILE = new RegExp(HOME + String.raw`(?:\.claude\/(?:guard-hook\.js|harness-reminder\.(?:js|md)|harness-(?:blocks|strict)\.json|claude(?:\.base)?\.md|sync-harness\.ps1|check-codex-hooks\.js)|\.codex\/agents\.md|\.gemini\/gemini\.md)$`, 'i');
+// The whole folder (rm -rf ~/.claude, mv ~/.codex ...) or a hook folder.
+const HOME_DIR = new RegExp(HOME + String.raw`(?:\.claude|\.codex|\.gemini|\.gemini\/config)\/?$`, 'i');
+const isHarnessFile = (p) => {
+  const n = String(p).replace(/['"]/g, '').replace(/\\/g, '/');
+  return HOOK_CONFIG.test(n) || HOME_FILE.test(n) || HOME_DIR.test(n);
+};
 // PowerShell started from another shell (Bash -> powershell -Command ...) gets the PowerShell write rules too.
 // Only a real invocation counts: powershell/pwsh followed by an option, not the word in some text.
 // shortcut: then a plain Bash `>` in the same command line is also denied; rare, accept until it shows up in guard-log.
@@ -151,19 +179,7 @@ function decide(input, host = 'claude', opts = {}) {
   const prompt = host === 'claude' && !opts.strict && !NO_PROMPT_MODES.has(input.permission_mode);
   const ask = prompt ? 'ask' : 'deny';
   const self = prompt ? '' : ' No approval prompt is available here: if the user wants it, they run it themselves.';
-  if (n.cmd) {
-    for (const [re, name] of GIT_RISKY) {
-      if (scan(n.cmd, (c) => re.test(c))) return [ask, `Harness: ${name} needs explicit user approval for this specific action.${self}`, 'git-risky'];
-    }
-  }
-  if (blockOn(opts, 'web') && n.cmd) {
-    if (dbWipe(n.cmd) || scan(n.cmd, dbWipe))
-      return [ask, `Harness: this command can wipe a database. Print which database it targets and get explicit user approval for this specific command.${self}`, 'db-destructive'];
-    if (scan(n.cmd, (c) => DEPLOY.test(c)))
-      return [ask, `Harness: production deploy or package publish needs explicit user approval for this specific command.${self}`, 'deploy'];
-  }
-  if ((n.cmd && scan(n.cmd, readsSecret)) || (n.readPaths || []).some(isSecret))
-    return [ask, `Harness: reading a secret file (.env, private key, credentials) needs explicit user approval for this specific file.${self}`, 'secret-read'];
+  // Hard denies first: an approval for one part of a command must not let a forbidden part through.
   if (n.cmd) {
     if (n.ps && PS_WRITE.test(n.cmd))
       return ['deny', 'Harness: never write code/text files through PowerShell (Set-Content/Out-File/>) - it corrupts Korean text (PowerShell 5.1 > writes UTF-16). Use the Edit/Write tools, or run the program through cmd so the bytes stay as they are: cmd /c "python gen.py > out.csv".', 'ps-write'];
@@ -173,18 +189,35 @@ function decide(input, host = 'claude', opts = {}) {
   }
   if (blockOn(opts, 'office') && (n.writePaths || []).some((p) => OFFICE_BINARY.test(p)))
     return ['deny', 'Harness: Office/HWP/PDF files are binary; a text edit corrupts them. Write a script (e.g. python-docx, openpyxl) that saves a new copy.', 'office-binary'];
-  if (blockOn(opts, 'unity') && ((n.cmd && scan(n.cmd, writesUnity)) || (n.writePaths || []).some((p) => UNITY_EXT.test(p))))
+  if (blockOn(opts, 'unity') && ((n.cmd && scan(n.cmd, writesUnity, dropProseKeepPaths)) || (n.writePaths || []).some((p) => UNITY_EXT.test(p))))
     return ['deny', 'Harness: never hand-edit .unity/.prefab/.asset/.meta files. Use unityMCP tools or an editor script.', 'unity-file'];
+  if (n.cmd) {
+    for (const [re, name] of GIT_RISKY) {
+      if (scan(n.cmd, (c) => re.test(c))) return [ask, `Harness: ${name} needs explicit user approval for this specific action.${self}`, 'git-risky'];
+    }
+  }
+  if ((n.writePaths || []).some(isHarnessFile) || (n.cmd && scan(n.cmd, (c) => writeTargets(c, true).some(isHarnessFile), dropProseKeepPaths)))
+    return [ask, `Harness: this file keeps the harness hooks and rules working. Changing it needs explicit user approval for this specific file; personal rules go in ~/.claude/CLAUDE.local.md, settings changes through the installer.${self}`, 'harness-self'];
+  if (blockOn(opts, 'web') && n.cmd) {
+    if (dbWipe(n.cmd) || scan(n.cmd, dbWipe))
+      return [ask, `Harness: this command can wipe a database. Print which database it targets and get explicit user approval for this specific command.${self}`, 'db-destructive'];
+    if (scan(n.cmd, (c) => DEPLOY.test(c)))
+      return [ask, `Harness: production deploy or package publish needs explicit user approval for this specific command.${self}`, 'deploy'];
+  }
+  if ((n.cmd && scan(n.cmd, readsSecret)) || (n.readPaths || []).some(isSecret))
+    return [ask, `Harness: reading a secret file (.env, private key, credentials) needs explicit user approval for this specific file.${self}`, 'secret-read'];
   return null;
 }
 
 // Secret values a command may carry inline; masked before the guard log keeps any command text.
 // shortcut: known shapes only (KEY=value, Bearer/Basic, common token prefixes); README tells users to check before sharing.
 const SECRET_VALUES = [
+  // First, before KEY: below reads "-u APIKEY: url" as a key/value pair.
+  // curl -u user:pass, -u KEY:, -u :pass, -uuser:pass, -u "user:pass with spaces": the whole value
+  [/(\bcurl\b[^|;&\n]*?\s(?:-u|--user)(?:[\s=]+|(?=[^\s-])))(?:"[^"]*"|'[^']*'|\S+)/gi, '$1***'],
   [/(\/\/)[^\s/@]+@/g, '$1***@'], // URL credentials
   [/\b([\w.-]*(?:key|token|secret|passw(?:or)?d|pwd|auth|credential|api)[\w.-]*\s*[=:]\s*)(["']?)[^\s"'&|;]+\2/gi, '$1$2***$2'],
   [/\b(Bearer|Basic)\s+[^\s"']+/gi, '$1 ***'],
-  [/(\s(?:-u|--user)[\s=]+)(["']?)[^\s"':]+:[^\s"']+\2/g, '$1$2***$2'], // curl -u user:pass
   [/\beyJ[\w-]+\.eyJ[\w-]+\.[\w-]+/g, '***'], // JWT
   [/\b((?:sig|signature)=)[^\s"'&|;]+/gi, '$1***'], // signed URLs (SAS sig=)
   [/\b(?:sk-(?:proj-|ant-)?|gh[pousr]_|github_pat_|glpat-|xox[abpr]-|AKIA|AIza)[\w-]{6,}/g, '***'],
@@ -230,7 +263,7 @@ if (require.main === module && process.argv.includes('--summary')) {
   const files = ['guard-log.1.jsonl', 'guard-log.jsonl'].map((f) => path.join(__dirname, f)).filter((f) => fs.existsSync(f));
   if (files.length) console.log(summarize(files.flatMap((f) => fs.readFileSync(f, 'utf8').split(/\r?\n/))).join('\n'));
 } else if (require.main === module) {
-  const host = process.argv[2] || 'claude';
+  const host = process.argv.slice(2).find((a) => !a.startsWith('--')) || 'claude';  // --probe may come first
   // agy treats a reply without "decision" as deny, so allow must be explicit there.
   let out = host === 'agy' ? { decision: 'allow' } : {};
   try {
@@ -241,7 +274,7 @@ if (require.main === module && process.argv.includes('--summary')) {
       const dir = require('path').join(__dirname, 'guard-probe');
       fs.mkdirSync(dir, { recursive: true });
       fs.appendFileSync(require('path').join(dir, `${host}.jsonl`), raw.trim().replace(/\r?\n/g, ' ') + '\n', 'utf8');
-      process.stdout.write('{}');
+      process.stdout.write(JSON.stringify(out)); // agy denies on '{}'
       return;
     }
     const input = raw.trim() ? JSON.parse(raw) : null;
