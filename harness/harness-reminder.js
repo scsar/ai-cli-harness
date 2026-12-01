@@ -16,8 +16,18 @@ if (!['claude', 'codex', 'agy'].includes(host)) {
     const raw = fs.readFileSync(0, 'utf8').replace(/^﻿/, '');
     if (raw.trim()) input = JSON.parse(raw);
   } catch (e) { process.stderr.write(`harness-reminder: bad stdin JSON (${e.message})\n`); }
-  try { text = fs.readFileSync(path.join(__dirname, 'harness-reminder.md'), 'utf8'); }
-  catch (e) { fail(`cannot read harness-reminder.md (${e.message})`); }
+  // The user's harness-reminder.local.md is added at the end, or replaces the harness lines when its first line is
+  // <!-- replace harness reminder -->. Read every turn, so edits apply without a reinstall.
+  let local = '';
+  try { local = fs.readFileSync(path.join(__dirname, 'harness-reminder.local.md'), 'utf8').replace(/^﻿/, '').trim(); }
+  catch (e) { if (e.code !== 'ENOENT') process.stderr.write(`harness-reminder: cannot read harness-reminder.local.md (${e.message})\n`); }
+  const replace = /^<!-- replace harness reminder -->/.test(local);
+  if (replace) text = local.replace(/^<!-- replace harness reminder -->\s*/, '');
+  else {
+    try { text = fs.readFileSync(path.join(__dirname, 'harness-reminder.md'), 'utf8'); }
+    catch (e) { fail(`cannot read harness-reminder.md (${e.message})`); }
+    if (text && local) text = text.trimEnd() + '\n' + local + '\n';
+  }
 
   if (text) {
     let out = {};

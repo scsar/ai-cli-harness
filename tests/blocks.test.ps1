@@ -71,6 +71,25 @@ $null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'ins
 Check ((@(& $blocksOf $f1.home) -join ',') -eq 'web,meeting') 'F: upgrade from 1.4.x keeps blocks and adds meeting'
 Check ((& $read "$($f1.home)\.claude\harness-reminder.md") -match '(?m)^9\. Check-in meeting') 'F: meeting reminder line is numbered'
 
+# G. Personal files: CLAUDE.local.md appends or (with the marker) replaces the rules; harness-reminder.local.md
+#    appends to or replaces the per-turn reminder.
+$g = Install @('-Rules', 'basic')
+$sync = { powershell -NoProfile -ExecutionPolicy Bypass -File "$($g.home)\.claude\sync-harness.ps1" -HomeDir $g.home -NoUpdateCheck 2>&1 | Out-String }
+[IO.File]::WriteAllText("$($g.home)\.claude\CLAUDE.local.md", "- MY RULE`n", $utf8)
+$s = & $sync; $md = & $read "$($g.home)\.claude\CLAUDE.md"
+Check ($md -match 'Personal rules win' -and $md -match '- MY RULE' -and $s -match '\+ CLAUDE\.local\.md') 'G: local rules appended after harness rules'
+[IO.File]::WriteAllText("$($g.home)\.claude\CLAUDE.local.md", "<!-- replace harness rules -->`n# Only mine`n", $utf8)
+$s = & $sync; $md = & $read "$($g.home)\.claude\CLAUDE.md"
+Check ($md -match '# Only mine' -and $md -notmatch 'Global harness' -and $md -match '^<!-- ai-cli-harness v\S+ rules=basic body=\w{12} -->' -and $s -match 'replaced by CLAUDE\.local\.md') 'G: marker replaces the harness rules, stamp kept'
+Check ((& $read "$($g.home)\.codex\AGENTS.md") -eq $md -or -not (Test-Path "$($g.home)\.codex")) 'G: copies follow the replaced rules'
+$rem = { ('{}' | node "$($g.home)\.claude\harness-reminder.js" claude | ConvertFrom-Json).hookSpecificOutput.additionalContext }
+[IO.File]::WriteAllText("$($g.home)\.claude\harness-reminder.local.md", "- MY REMINDER`n", $utf8)
+$r = & $rem
+Check ($r -match 'HARNESS REMINDER' -and $r -match '- MY REMINDER') 'G: local reminder appended'
+[IO.File]::WriteAllText("$($g.home)\.claude\harness-reminder.local.md", "<!-- replace harness reminder -->`nONLY MINE`n", $utf8)
+$r = & $rem
+Check ($r -match 'ONLY MINE' -and $r -notmatch 'HARNESS REMINDER') 'G: local reminder replaces'
+
 if ($fail) { "temp homes kept for inspection: $($homes -join ' ')"; "$fail check(s) failed"; exit 1 }
 Remove-Item -Recurse -Force $homes
 'all checks OK'

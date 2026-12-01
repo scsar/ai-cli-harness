@@ -308,4 +308,5 @@ Step '설치 완료. 이제 할 일'
 '  2. Claude 앱(또는 Claude Code)에 로그인되어 있지 않다면 로그인합니다.'
 if ($has.codex) { '  3. Codex: Codex 앱(또는 codex)을 처음 열 때 새 훅을 믿을지 물으면 승인합니다.' }
 '  4. 확인: Claude에게 "HARNESS REMINDER로 시작하는 글이 보여?"라고 물어봅니다. 보인다고 하면 성공입니다.'
+'  5. 내 방식으로 바꾸려면: README의 "하네스 규칙을 내 방식으로 바꾸기"를 보세요 (CLAUDE.local.md, harness-reminder.local.md, harness-local.json).'
 exit 0  # success; a leftover exit code from a native tool above must not read as a failure

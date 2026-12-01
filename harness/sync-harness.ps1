@@ -23,7 +23,10 @@ if (Test-Path $base) {
     $blockStamp = if ($Matches[3]) { " blocks=$($Matches[3])" } else { '' }
     $body = $b.Substring($Matches[0].Length)
     $o = if (Test-Path $local) { [IO.File]::ReadAllText($local, $utf8).Trim() } else { '' }
-    if ($o) { $body = $body.TrimEnd() + "`n`n<!-- Personal rules from ~/.claude/CLAUDE.local.md: edit that file, then run sync-harness.ps1 -->`n" + $o + "`n" }
+    # First line <!-- replace harness rules -->: the user owns the whole rule text; the harness rules are left out.
+    $replaced = $o -match '^<!-- replace harness rules -->'
+    if ($replaced) { $body = ($o -replace '^<!-- replace harness rules -->\r?\n?', '').TrimEnd() + "`n" }
+    elseif ($o) { $body = $body.TrimEnd() + "`n`n<!-- Personal rules from ~/.claude/CLAUDE.local.md: edit that file, then run sync-harness.ps1 -->`n" + $o + "`n" }
     $new = "<!-- ai-cli-harness $ver rules=$rules$blockStamp body=$(Get-BodyHash $body) -->`n" + $body
     $cur = if (Test-Path $src) { [IO.File]::ReadAllText($src, $utf8) } else { '' }
     $intact = ($cur -eq '') -or (($cur -match $stampRe) -and $Matches[4] -eq (Get-BodyHash $cur.Substring($Matches[0].Length)))
@@ -41,7 +44,7 @@ if (Test-Path $base) {
             "WARN $src was edited by hand, so it was not rebuilt. Move your lines to $local, then run: sync-harness.ps1 -Rebuild"; $warn++
         }
     }
-    "rules: ai-cli-harness $ver ($rules$(if ($blockStamp) { ' + ' + $blockStamp.Substring(8) }))$(if ($o) { ' + CLAUDE.local.md' })"
+    "rules: ai-cli-harness $ver ($rules$(if ($blockStamp) { ' + ' + $blockStamp.Substring(8) }))$(if ($replaced) { ' replaced by CLAUDE.local.md' } elseif ($o) { ' + CLAUDE.local.md' })"
     # Update notice: ask GitHub for the latest release tag only (anonymous, no personal data). Never blocks the check.
     if (-not $NoUpdateCheck) { try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12

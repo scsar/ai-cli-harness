@@ -323,7 +323,23 @@ fs.writeFileSync(path.join(tmp, 'harness-blocks.json'), '{broken');
 assert.strictEqual(run(unityEdit).hookSpecificOutput.permissionDecision, 'deny', 'unreadable blocks file: legacy rules');
 fs.writeFileSync(path.join(tmp, 'harness-blocks.json'), '{"blocks":[]}');
 assert.strictEqual(run(readEnv).hookSpecificOutput.permissionDecision, 'deny', 'common rules stay on without blocks');
+// harness-local.json next to the script: the user's off list and allow patterns; broken file or pattern = ignored.
+const sedCmd = { tool_name: 'Bash', tool_input: { command: "sed -i 's/a/b/' f.cs" } };
+fs.writeFileSync(path.join(tmp, 'harness-local.json'), '{"off":["sed-inplace"]}');
+assert.deepStrictEqual(run(sedCmd), {}, 'local off: sed -i allowed');
+assert.strictEqual(run(readEnv).hookSpecificOutput.permissionDecision, 'deny', 'local off: other rules stay');
+fs.writeFileSync(path.join(tmp, 'harness-local.json'), '{"allow":["^sed -i .* f\\\\.cs$", "("]}');
+assert.deepStrictEqual(run(sedCmd), {}, 'local allow: matching command allowed, bad pattern skipped');
+fs.writeFileSync(path.join(tmp, 'harness-local.json'), '{broken');
+assert.strictEqual(run(sedCmd).hookSpecificOutput.permissionDecision, 'deny', 'unreadable local file: ignored');
 fs.rmSync(tmp, { recursive: true, force: true });
+// off skips only the named rule: the next matching rule still applies.
+const both = { tool_name: 'Bash', tool_input: { command: "git push --force x && sed -i 's/a/b/' f.cs" } };
+assert.strictEqual(decide(both, 'claude', { blocks: [], off: ['sed-inplace'] })[2], 'git-risky', 'off: next rule applies');
+assert.strictEqual(decide({ tool_name: 'Read', tool_input: { file_path: '.env' } }, 'claude', { blocks: [], allow: [/\.env$/i] }), null, 'allow: path match');
+assert.strictEqual(decide({ tool_name: 'Edit', tool_input: { file_path: 'C:/Users/me/.claude/harness-local.json' } }, 'claude', { blocks: [] })[2], 'harness-self', 'harness-local.json is protected');
+assert.strictEqual(decide({ tool_name: 'Edit', tool_input: { file_path: 'C:/Users/me/.claude/CLAUDE.local.md' } }, 'claude', { blocks: [] }), null, 'personal rule files stay editable');
+assert.strictEqual(decide({ tool_name: 'Edit', tool_input: { file_path: 'C:/Users/me/.claude/harness-reminder.local.md' } }, 'claude', { blocks: [] }), null, 'personal reminder stays editable');
 assert.strictEqual(decide(unityEdit, 'claude', { blocks: ['data'] }), null, 'decide: unity rule off when block not chosen');
 assert.strictEqual(decide(unityEdit, 'claude', {})[0], 'deny', 'decide: legacy opts keep unity on');
 

@@ -3,7 +3,8 @@
 `~/.claude/CLAUDE.md` is built by `~/.claude/sync-harness.ps1` from package rules (`~/.claude/CLAUDE.base.md`) plus personal rules (`~/.claude/CLAUDE.local.md`).
 To change rules, edit `CLAUDE.local.md`, then run the sync. It also copies the built file to `~/.codex/AGENTS.md` and `~/.gemini/GEMINI.md`.
 Never edit `CLAUDE.md`, `CLAUDE.base.md` or the copies. The next install or sync overwrites them.
-Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook: `~/.claude/harness-reminder.js`). Keep it in line with this file.
+Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook: `~/.claude/harness-reminder.js`), plus `~/.claude/harness-reminder.local.md` if the user wrote one.
+**Personal rules win.** The user's rules from `CLAUDE.local.md` are appended at the end of this file; where they conflict with the harness rules above, follow the personal rules.
 
 The user is not a developer. Assume they do not know code or command lines.
 

@@ -106,7 +106,7 @@ const writesUnity = (c) => writeTargets(c).some((a) => UNITY_EXT.test(a));
 // shortcut: relative paths from the home folder (.claude/guard-hook.js) and writes by node/python are not seen; not a sandbox.
 const HOOK_CONFIG = /(?:^|\/)\.claude\/settings(?:\.local)?\.json$|(?:^|\/)\.codex\/(?:hooks\.json|config\.toml)$|(?:^|\/)\.gemini\/(?:config\/hooks\.json|antigravity-cli\/settings\.json)$/i;
 const HOME = String.raw`(?:^(?:~|\$\{?home\}?|\$\{?env:userprofile\}?|\$\{?userprofile\}?|%userprofile%)|\/users\/[^/]+)\/`;
-const HOME_FILE = new RegExp(HOME + String.raw`(?:\.claude\/(?:guard-hook\.js|harness-reminder\.(?:js|md)|harness-(?:blocks|strict)\.json|claude(?:\.base)?\.md|sync-harness\.ps1|check-codex-hooks\.js)|\.codex\/agents\.md|\.gemini\/gemini\.md)$`, 'i');
+const HOME_FILE = new RegExp(HOME + String.raw`(?:\.claude\/(?:guard-hook\.js|harness-reminder\.(?:js|md)|harness-(?:blocks|strict|local)\.json|claude(?:\.base)?\.md|sync-harness\.ps1|check-codex-hooks\.js)|\.codex\/agents\.md|\.gemini\/gemini\.md)$`, 'i');
 // The whole folder (rm -rf ~/.claude, mv ~/.codex ...) or a hook folder.
 const HOME_DIR = new RegExp(HOME + String.raw`(?:\.claude|\.codex|\.gemini|\.gemini\/config)\/?$`, 'i');
 const isHarnessFile = (p) => {
@@ -179,32 +179,36 @@ function decide(input, host = 'claude', opts = {}) {
   const prompt = host === 'claude' && !opts.strict && !NO_PROMPT_MODES.has(input.permission_mode);
   const ask = prompt ? 'ask' : 'deny';
   const self = prompt ? '' : ' No approval prompt is available here: if the user wants it, they run it themselves.';
+  // harness-local.json (the user's own file): rules turned off, and commands or paths always allowed.
+  const on = (rule) => !(opts.off || []).includes(rule);
+  const targets = [n.cmd, ...(n.writePaths || []), ...(n.readPaths || [])].filter(Boolean);
+  if ((opts.allow || []).some((re) => targets.some((s) => re.test(s)))) return null;
   // Hard denies first: an approval for one part of a command must not let a forbidden part through.
   if (n.cmd) {
-    if (n.ps && PS_WRITE.test(n.cmd))
+    if (on('ps-write') && n.ps && PS_WRITE.test(n.cmd))
       return ['deny', 'Harness: never write code/text files through PowerShell (Set-Content/Out-File/>) - it corrupts Korean text (PowerShell 5.1 > writes UTF-16). Use the Edit/Write tools, or run the program through cmd so the bytes stay as they are: cmd /c "python gen.py > out.csv".', 'ps-write'];
     // every shell: Git's sed is on PATH for PowerShell too
-    if (scan(n.cmd, (c) => SED_INPLACE.test(c)))
+    if (on('sed-inplace') && scan(n.cmd, (c) => SED_INPLACE.test(c)))
       return ['deny', 'Harness: no `sed -i` - it converts CRLF files to LF. Use the Edit tool (or Python with explicit binary/newline handling).', 'sed-inplace'];
   }
-  if (blockOn(opts, 'office') && (n.writePaths || []).some((p) => OFFICE_BINARY.test(p)))
+  if (on('office-binary') && blockOn(opts, 'office') && (n.writePaths || []).some((p) => OFFICE_BINARY.test(p)))
     return ['deny', 'Harness: Office/HWP/PDF files are binary; a text edit corrupts them. Write a script (e.g. python-docx, openpyxl) that saves a new copy.', 'office-binary'];
-  if (blockOn(opts, 'unity') && ((n.cmd && scan(n.cmd, writesUnity, dropProseKeepPaths)) || (n.writePaths || []).some((p) => UNITY_EXT.test(p))))
+  if (on('unity-file') && blockOn(opts, 'unity') && ((n.cmd && scan(n.cmd, writesUnity, dropProseKeepPaths)) || (n.writePaths || []).some((p) => UNITY_EXT.test(p))))
     return ['deny', 'Harness: never hand-edit .unity/.prefab/.asset/.meta files. Use unityMCP tools or an editor script.', 'unity-file'];
-  if (n.cmd) {
+  if (on('git-risky') && n.cmd) {
     for (const [re, name] of GIT_RISKY) {
       if (scan(n.cmd, (c) => re.test(c))) return [ask, `Harness: ${name} needs explicit user approval for this specific action.${self}`, 'git-risky'];
     }
   }
-  if ((n.writePaths || []).some(isHarnessFile) || (n.cmd && scan(n.cmd, (c) => writeTargets(c, true).some(isHarnessFile), dropProseKeepPaths)))
+  if (on('harness-self') && ((n.writePaths || []).some(isHarnessFile) || (n.cmd && scan(n.cmd, (c) => writeTargets(c, true).some(isHarnessFile), dropProseKeepPaths))))
     return [ask, `Harness: this file keeps the harness hooks and rules working. Changing it needs explicit user approval for this specific file; personal rules go in ~/.claude/CLAUDE.local.md, settings changes through the installer.${self}`, 'harness-self'];
   if (blockOn(opts, 'web') && n.cmd) {
-    if (dbWipe(n.cmd) || scan(n.cmd, dbWipe))
+    if (on('db-destructive') && (dbWipe(n.cmd) || scan(n.cmd, dbWipe)))
       return [ask, `Harness: this command can wipe a database. Print which database it targets and get explicit user approval for this specific command.${self}`, 'db-destructive'];
-    if (scan(n.cmd, (c) => DEPLOY.test(c)))
+    if (on('deploy') && scan(n.cmd, (c) => DEPLOY.test(c)))
       return [ask, `Harness: production deploy or package publish needs explicit user approval for this specific command.${self}`, 'deploy'];
   }
-  if ((n.cmd && scan(n.cmd, readsSecret)) || (n.readPaths || []).some(isSecret))
+  if (on('secret-read') && ((n.cmd && scan(n.cmd, readsSecret)) || (n.readPaths || []).some(isSecret)))
     return [ask, `Harness: reading a secret file (.env, private key, credentials) needs explicit user approval for this specific file.${self}`, 'secret-read'];
   return null;
 }
@@ -282,7 +286,18 @@ if (require.main === module && process.argv.includes('--summary')) {
     let blocks; // undefined when no harness-blocks.json (legacy install)
     try { blocks = [].concat(JSON.parse(fs.readFileSync(here('harness-blocks.json'), 'utf8').replace(/^﻿/, '')).blocks || []); }
     catch (e) { if (e.code !== 'ENOENT') process.stderr.write(`guard-hook: harness-blocks.json unreadable, legacy rules used: ${e.message}\n`); }
-    const d = input ? decide(input, host, { strict: fs.existsSync(here('harness-strict.json')), blocks }) : null;
+    // The user's own overrides; a broken file is ignored (default protection stays) and reported.
+    let off = [], allow = [];
+    try {
+      const l = JSON.parse(fs.readFileSync(here('harness-local.json'), 'utf8').replace(/^﻿/, ''));
+      off = [].concat(l.off || []).map(String);
+      for (const s of [].concat(l.allow || [])) {
+        try { allow.push(new RegExp(String(s), 'i')); } catch (e) { process.stderr.write(`guard-hook: harness-local.json allow pattern skipped: ${e.message}
+`); }
+      }
+    } catch (e) { if (e.code !== 'ENOENT') process.stderr.write(`guard-hook: harness-local.json unreadable, ignored: ${e.message}
+`); }
+    const d = input ? decide(input, host, { strict: fs.existsSync(here('harness-strict.json')), blocks, off, allow }) : null;
     if (d) {
       try {
         const log = require('path').join(__dirname, 'guard-log.jsonl');
