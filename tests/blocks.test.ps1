@@ -67,6 +67,10 @@ Check ($kp.exit -ne 0 -and -not (Test-Path "$($kp.home)\.claude\CLAUDE.base.md")
 $src = & $read (Join-Path $Pkg 'install.ps1')
 Check ($src -notmatch '\$pl\.tag\)' -and $src -match '\$cur\.repo -ne \$pl\.repo') 'K: pin check needs the same repo and the sha (no tag, no fork)'
 
+# L. fewest-docs rule: in the rules and in reminder line 7 (no new numbered line)
+Check ((& $body $d.home) -match '### Comments and docs' -and (& $read "$($d.home)\.claude\harness-reminder.md") -match '(?m)^7\. .*Fewest docs') 'L: dev has the comments-and-docs rule and reminder'
+Check ((& $body $m.home) -notmatch 'meeting-<topic>\.md') 'L: meeting writes no separate minutes file'
+
 # D. sync keeps the block stamp and reports it; a second sync changes nothing
 $s1 = powershell -NoProfile -ExecutionPolicy Bypass -File "$($d.home)\.claude\sync-harness.ps1" -HomeDir $d.home -NoUpdateCheck 2>&1 | Out-String
 $md = & $read "$($d.home)\.claude\CLAUDE.md"
