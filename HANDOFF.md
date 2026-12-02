@@ -18,7 +18,7 @@
 
 ## 검증
 
-- 1.9.0 출시 보류(2026-12-02): 1차 Codex·agy(Orca) DO NOT SHIP(4/10, 7/10) -> 고침 -> 2차 둘 다 SHIP AFTER FIXES(7/10, 8/10) -> 1.8.x no-plugins 업그레이드, 고정 검사(git 제거, 선언 ref), Codex·agy 전용 자율형, 회의+자율형, Codex toml 표기 고침 -> 3차 agy SHIP 9/10, Codex SHIP AFTER FIXES 7/10 -> 1.8.x는 추정 없이 플러그인 받지 않음, toml 주석·따옴표 키, 회의 알림 줄 예외 항상, README·테스트 이름 고침. 4차 전체 평가는 하지 않음.
+- 1.9.0 출시 보류(2026-12-02): 1차 Codex·agy(Orca) DO NOT SHIP(4/10, 7/10) -> 고침 -> 2차 둘 다 SHIP AFTER FIXES(7/10, 8/10) -> 1.8.x no-plugins 업그레이드, 고정 검사(git 제거, 선언 ref), Codex·agy 전용 자율형, 회의+자율형, Codex toml 표기 고침 -> 3차 agy SHIP 9/10, Codex SHIP AFTER FIXES 7/10 -> 1.8.x는 추정 없이 플러그인 받지 않음, toml 주석·따옴표 키, 회의 알림 줄 예외 항상, README·테스트 이름 고침. Codex 후속 확인 SHIP(따옴표 친 `marketplaces`도 고침) -> 1.9.0 출시(2026-12-03).
 - 확인함: PowerShell 테스트 7개 모두 `all checks OK`, `guard-hook: 251 cases OK`.
 - 확인 안 함: 새 문서 규칙이 실제 에이전트 행동을 바꾸는지, 실제 플러그인 설치 경로(테스트는 모두 `-NoPlugins`), `agy plugin import claude`가 pstack을 가져오는지, 고정해서 추가한 마켓플레이스의 실제 커밋 확인(이 PC는 모두 고정 없이 추가된 상태).
 - 알려진 한계(3차 평가, 출시에 지장 없다고 판단): Claude를 지운 뒤 빈 `.claude\plugins` 폴더가 남은 Codex 전용 PC는 자율형 + `-NoPlugins`에서 설치가 멈춤(폴더를 지우면 됨). pstack `installPath` 폴더가 비어 있어도 설치된 것으로 봄. 1.8.x에서 플러그인을 쓰던 PC는 한 번 직접 켜야 함.
@@ -33,4 +33,3 @@
 
 1. `windows-app-guards` 브랜치(회사 PC 로컬, 원격에 없음)에도 `HANDOFF.md`가 있습니다. push한 뒤 합칠 때 두 내용을 한 파일로 정리합니다.
 2. 실제 설치 확인: 테스트용 PC나 계정에서 `install.ps1 -Rules dev -Add autonomous`를 실행하고 `claude plugin list`에 `pstack@cursor-plugins`가 보이는지 확인합니다.
-3. 1.9.0 출시 때 `VERSION`을 1.9.0으로 올립니다(지금 1.8.1).

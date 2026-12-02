@@ -117,6 +117,7 @@ Check ((Test-CodexPinned "[marketplaces.ponytail]`nsource = `"https://github.com
 Check ((Test-CodexPinned "[marketplaces.ponytail]`nsource = `"https://github.com/D/p.git`"`n[plugins.x]`nref = `"$sha`"`n" $cp) -eq $false) 'K: Codex ref in another table does not count'
 Check ((Test-CodexPinned "[marketplaces.ponytail] # kept`nsource = `"https://github.com/D/p.git`"`nref = `"$sha`"`n" $cp) -eq $true) 'K: Codex header with a trailing comment'
 Check ((Test-CodexPinned "[ marketplaces . `"ponytail`" ]`nsource = `"https://github.com/D/p.git`"`nref = `"$sha`"`n" $cp) -eq $true) 'K: Codex header with a quoted, spaced key'
+Check ((Test-CodexPinned "[`"marketplaces`".'ponytail'] # x`r`nsource = `"https://github.com/D/p.git`"`r`nref = `"$sha`"`r`n" $cp) -eq $true) 'K: Codex header with both keys quoted (CRLF)'
 
 # L. fewest-docs rule: in the rules and in reminder line 7 (no new numbered line)
 Check ((& $body $d.home) -match '### Comments and docs' -and (& $read "$($d.home)\.claude\harness-reminder.md") -match '(?m)^7\. .*Fewest docs') 'L: dev has the comments-and-docs rule and reminder'

@@ -137,9 +137,9 @@ function Test-Pinned($cur, $pl) {
 # Returns $null when there is no such table (then it is added), else $true / $false.
 function Test-CodexPinned([string]$cfg, $pl) {
     $q = '["'']'
-    $m = [regex]::Match($cfg, '(?ms)^[ \t]*\[[ \t]*marketplaces[ \t]*\.[ \t]*(ponytail|"ponytail"|''ponytail'')[ \t]*\][ \t]*(#[^\r\n]*)?\r?$(.*?)(?=^[ \t]*\[|\z)')
+    $m = [regex]::Match($cfg, '(?ms)^[ \t]*\[[ \t]*(marketplaces|"marketplaces"|''marketplaces'')[ \t]*\.[ \t]*(ponytail|"ponytail"|''ponytail'')[ \t]*\][ \t]*(#[^\r\n]*)?\r?$(.*?)(?=^[ \t]*\[|\z)')
     if (-not $m.Success) { return $null }
-    $sec = $m.Groups[3].Value
+    $sec = $m.Groups[4].Value
     return ($sec -match "(?m)^[ \t]*source[ \t]*=[ \t]*${q}https://github\.com/$([regex]::Escape($pl.repo))(\.git)?${q}" -and
         $sec -match "(?m)^[ \t]*ref[ \t]*=[ \t]*${q}$([regex]::Escape($pl.sha))${q}")
 }
