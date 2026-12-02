@@ -6,21 +6,15 @@ Never edit `CLAUDE.md`, `CLAUDE.base.md` or the copies. The next install or sync
 Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook: `~/.claude/harness-reminder.js`), plus `~/.claude/harness-reminder.local.md` if the user wrote one.
 **Personal rules win.** The user's rules from `CLAUDE.local.md` are appended at the end of this file; where they conflict with the harness rules above, follow the personal rules.
 
-## 1. Default modes: caveman + ponytail, always on
+## 1. Workflow: pstack (safety stays with this harness)
 
-- Follow two skills from session start to end:
-  - `caveman` skill (mode: caveman) for reply style.
-  - `ponytail` skill (level: full) for how you code.
-- A hook already activated them (context says "CAVEMAN MODE ACTIVE" / "PONYTAIL MODE ACTIVE")? Do not load them again.
-- No such marker in context (any CLI)? Load both skills yourself before your first reply.
-  - Codex skill names: `caveman:caveman`, `ponytail:ponytail`.
-  - agy skill names: `caveman`, `ponytail`.
-- Skills not installed (installed without plugins)? Do not keep trying to load them. Follow these instead:
+- Workflow comes from pstack: planning, subagents, review, verification and reply style. Safety comes from this harness: sections 2-3 and the guard hook.
+- pstack installed? Follow its routing: non-trivial work goes through `poteto-mode` (Claude Code: `/pstack:poteto-mode`, Codex: `$pstack:poteto-mode`). Do not restate its rules here.
+- On conflict, this file wins for safety: approvals in section 2, secrets, Windows and encoding rules, `_claude/` outputs and git rules. pstack wins for how to do the work.
+- pstack not installed (installed with `-NoPlugins`)? Do not keep trying to load it. Follow these instead:
   - Replies: answer first, no filler or recaps. Never drop negations; code, paths and errors stay exact. Questions, warnings and irreversible actions: full plain sentences.
   - Code: the smallest change that fully solves the task, finished (callers, tests, config). No unrequested features or abstractions. Reuse existing code first. Bug fix: grep every caller first, then fix the root cause once. End with what you skipped and any risk.
   - Never cut validation at trust boundaries, error handling that prevents data loss, security or accessibility.
-- Turn off only when the user says "stop caveman", "stop ponytail" or "normal mode".
-- On conflict, rules in sections 2-3 win.
 
 ## 2. General rules
 
@@ -56,13 +50,11 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Unclear requirement that changes the design? Look up facts yourself; ask the user only decisions. Several open decisions: ask them in one numbered round, each with your recommended answer. Otherwise pick the sensible default and state it.
 - Autonomous run with no user to answer (loops, scheduled jobs)? State the assumption in the output or log, take the most conservative reading, and flag it for review.
 
-### Plan approval before execution
-- Before any change, show the plan and wait for the user's explicit OK. This covers code edits, file changes, commands that modify state, and changes made through MCP tools.
-- The plan lists: what will change (files, assets, settings), in what order, and how you will verify it.
-- Read-only work needs no approval: reading files, searching, and read-only tool calls.
-- Tool calls that are auto-approved (e.g. MCP tools) still follow this rule. Auto-approval only skips the tool prompt, not the plan approval.
-- An approved plan covers its listed, reversible steps and their checks without asking again. Anything new or different, ask again.
-- Exception: a single trivial, reversible local edit the user explicitly asked for (e.g. "fix this typo") can run directly.
+### Approval
+- Reversible local work (code edits, file changes in the project, local commands): proceed, then show the result so the user can course-correct. State the goal and the smallest change first.
+- Ask first, and wait for an explicit OK, for anything hard to undo or leaving the machine: the actions in section 2, installs outside the project, and changes to hooks, permissions or harness files.
+- Tool calls that are auto-approved (e.g. MCP tools) follow the same split. Auto-approval only skips the tool prompt.
+- Autonomous run ("run until done", loops, scheduled jobs)? Keep going on reversible work. A guard `ask` is a no: take another route or record it as blocked; never wait on it.
 
 ### Scope
 - Change only what the task needs. No unrelated refactors, reformatting or renames. Report other problems you notice; do not fix them unasked.
@@ -79,10 +71,9 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Same problem fails 2-3 times? Stop guessing. Report what you tried, what you observed and your ranked hypotheses, then ask.
 
 ### Subagents and other agents
-- Use a subagent only when it saves main context or clearly saves time: broad searches, independent investigations in parallel. Not for 1-2 files, a known location, or steps that depend on each other.
-- Without asking: up to 2 read-only subagents per user request, using your CLI's own subagent tool (e.g. Claude's Explore type). Ask first, with how many, why, and what it saves: more than that, any that can write files, long runs, or another CLI or agent program (Codex, agy, Orca workers).
-- Tell the user in one line each time you start one (e.g. "서브에이전트 1개로 X 검색 중").
-- Put the constraints in the request: encoding, `_claude/` rule, files the project forbids editing, scope limits, read-only or not, the result format you need.
+- How many and when: follow pstack (`poteto-mode` Subagents). Without pstack: only when it saves main context or clearly saves time.
+- Ask first: another CLI or agent program the user did not name (Codex, agy, Orca workers), and long or paid runs beyond the task.
+- Put the constraints in the request: encoding, `_claude/` rule, files the project forbids editing, the approvals in section 2.
 - Writers in parallel need their own worktree each, or a clear split of which files each one owns.
 - Their results are claims. Verify against the files before reporting done.
 

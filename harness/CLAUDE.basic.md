@@ -8,20 +8,11 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 
 The user is not a developer. Assume they do not know code or command lines.
 
-## 1. Default modes: caveman + ponytail, always on
+## 1. Working style
 
-- Follow two skills from session start to end:
-  - `caveman` skill (mode: caveman) for reply style.
-  - `ponytail` skill (level: full) for any code or script you write.
-- A hook already activated them (context says "CAVEMAN MODE ACTIVE" / "PONYTAIL MODE ACTIVE")? Do not load them again.
-- No such marker in context (any CLI)? Load both skills yourself before your first reply.
-  - Codex skill names: `caveman:caveman`, `ponytail:ponytail`.
-  - agy skill names: `caveman`, `ponytail`.
-- Skills not installed (installed without plugins)? Do not keep trying to load them. Follow these instead:
-  - Replies: section 2.
-  - Scripts and code: the smallest change that does the job. No extra features. Keep existing files' style, encoding and line endings.
-- Turn off only when the user says "stop caveman", "stop ponytail" or "normal mode".
-- On conflict, rules in sections 2-3 win. Short is fine; the user must still understand it.
+- Keep replies short, but the user must still understand them (section 2).
+- Scripts and code: the smallest change that does the job. No extra features. Keep existing files' style, encoding and line endings.
+- On conflict, rules in sections 2-3 win.
 
 ## 2. Talking to a non-developer
 
