@@ -5,7 +5,7 @@
 **AI가 무엇을 하든, 사고는 실행 전에 막습니다.** 한국어 Windows 사용자를 위한 AI 코딩 도구 안전장치 겸 설치 패키지입니다.
 Claude Code, Codex, Antigravity CLI(agy) 세 도구에 같은 안전 규칙을 한 번에 설치하고, 꼭 지켜야 하는 규칙은 AI가 명령을 **실행하기 전에 실제로 막아 줍니다.** 설치는 `.bat` 파일을 더블클릭하는 것으로 끝납니다.
 
-일하는 방식(계획, 서브에이전트, 리뷰)은 [pstack](https://github.com/cursor/plugins/tree/main/pstack)에 맡기고, 이 하네스는 안전을 맡습니다. 개발자용으로 설치하면 pstack을 함께 설치합니다. pstack 없이도 하네스는 그대로 동작합니다.
+개발자용으로 설치하면 [pstack](https://github.com/cursor/plugins/tree/main/pstack)의 스킬(테스트 먼저, 영향 범위 확인, 설계 검토 등)을 함께 설치합니다. 진행 방식은 기본이 **협력형**(바꾸기 전에 계획을 보여주고 허락받기)이고, 개발자는 **자율형**(`autonomous`: 되돌릴 수 있는 일은 먼저 하고 결과를 보고)을 고를 수 있습니다. pstack 없이도 하네스는 그대로 동작합니다.
 
 ### 이런 사고를 막아 줍니다
 
@@ -31,7 +31,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 같은 안전 규칙을 �
 
 - **글로 된 규칙은 짧게, 꼭 지켜야 하는 것은 hook으로.** AI는 글로 된 규칙을 "거의 항상" 따르지만, 한글 깨짐처럼 한 번만 어겨도 손해가 큰 것은 실행 단계에서 막습니다.
 - **설정은 더하기만 합니다.** 기존 설정은 지우지 않고, 바꾸기 전에는 원본을 백업해 둡니다. 여러 번 실행해도 안전하며, `-WhatIf`로 바뀔 내용을 미리 볼 수 있습니다.
-- **워크플로는 pstack, 안전은 하네스.** 개발자용에는 pstack 플러그인을 함께 설치합니다. 둘이 부딪히면 안전에 관한 규칙(승인, 외부 전송, 비밀, 인코딩)은 하네스를 따릅니다. 비개발자용은 플러그인 없이 계획 승인을 그대로 받습니다.
+- **스킬은 pstack, 진행 방식과 안전은 하네스.** 개발자용에는 pstack 플러그인을 함께 설치합니다. 둘이 부딪히면 하네스를 따릅니다. 진행 방식은 비개발자용·개발자용 모두 협력형이 기본이고, 개발자용만 자율형을 고를 수 있습니다. 안전 규칙(외부 전송 승인, 비밀, 인코딩, 안전 훅)은 어느 쪽이든 같습니다.
 
 ## 설치 전에 필요한 것
 
@@ -56,12 +56,13 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 같은 안전 규칙을 �
    | `web` | 웹 개발 | 비밀 값을 브라우저에 노출되는 환경 변수에 넣지 않습니다. DB 작업 전에는 어느 DB에 연결되어 있는지 먼저 확인하고, 이미 적용된 마이그레이션은 고치지 않습니다. 수정한 뒤에는 실행 중인 앱에서 직접 확인합니다 | DB 초기화나 `DROP TABLE`, 운영 배포나 패키지 배포 전에 확인을 받습니다 |
    | `data` | 데이터 분석, 머신러닝 | 원본 데이터는 읽기만 하고, 분석 전에 데이터 형태부터 확인합니다. 데이터를 합치기 전후로 행 수를 비교하고, 전처리 전에 학습용과 검증용 데이터를 나눕니다. 노트북은 새 커널에서 처음부터 다시 실행해 봅니다 | 없음 |
    | `unity` | Unity 개발 | 씬과 프리팹은 직접 고치지 않고, unityMCP를 쓰는 방법 등을 따릅니다 | `.unity`, `.prefab`, `.asset`, `.meta`를 직접 고치려고 하면 막습니다 |
-   | `meeting` | 긴 작업 (개발자용을 고르면 자동으로 체크) | 대화가 길어지거나 방향이 바뀔 때 멈추고 목표, 한 일, 남은 결정을 짧게 정리해 묻습니다("회의"). 1.5.0 전에는 모든 규칙에 들어 있었습니다 | 없음 |
+   | `autonomous` | 자율형 진행 (개발자용만) | 되돌릴 수 있는 로컬 작업은 먼저 하고 결과를 보여줍니다. 지우기, 배포, 외부 전송, 훅·권한 변경은 그대로 먼저 묻습니다. 서브에이전트는 pstack 방식을 따르고, 자율 실행 중 안전 훅이 확인을 요구하면 '안 된다'로 받아들입니다. 고르면 `meeting`은 자동으로 켜지지 않습니다 | 없음 (안전 훅은 그대로) |
+| `meeting` | 긴 작업 (개발자용을 고르면 자동으로 체크) | 대화가 길어지거나 방향이 바뀔 때 멈추고 목표, 한 일, 남은 결정을 짧게 정리해 묻습니다("회의"). 1.5.0 전에는 모든 규칙에 들어 있었습니다 | 없음 |
 
 3. **Strict 모드**: Claude 자체 차단 규칙을 한 겹 더 겁니다(아래 "엄격 모드" 참고).
 4. **플러그인 없이 설치**: 개발자용의 pstack을 GitHub에서 받지 않습니다. 외부 프로그램 설치가 막힌 회사 PC에서 고르시면 됩니다.
 
-어떤 조합을 고르든 계획 승인, 백업, 안전 훅 같은 기본 안전 장치는 똑같이 적용됩니다. 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 창은 지난번에 고른 상태로 열리며, **체크를 푼 분야와 Strict 모드는 다시 설치할 때 꺼집니다.** 창 없이(`설치하기-개발자.bat`, `install.ps1`에 `-Add` 없이) 다시 설치하면 지난번 분야를 그대로 유지합니다. 처음 설치하는 개발자용과 1.5.0 이전에서 올라오는 경우에는 `meeting`이 함께 켜집니다.
+어떤 조합을 고르든 계획 승인, 백업, 안전 훅 같은 기본 안전 장치는 똑같이 적용됩니다. 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 창은 지난번에 고른 상태로 열리며, **체크를 푼 분야와 Strict 모드는 다시 설치할 때 꺼집니다.** 창 없이(`설치하기-개발자.bat`, `install.ps1`에 `-Add` 없이) 다시 설치하면 지난번 분야를 그대로 유지합니다. 처음 설치하는 개발자용과 1.5.0 이전에서 올라오는 경우에는 `meeting`이 함께 켜집니다(`autonomous`를 고른 경우는 제외).
 
 창 없이 바로 설치하고 싶다면 `설치하기-개발자.bat`(개발자용)이나 `설치하기-유니티.bat`(개발자용 + `unity`)을 더블클릭하면 됩니다. 창을 열 수 없는 PC에서는 `설치하기.bat`이 자동으로 비개발자용 콘솔 설치로 넘어갑니다.
 
@@ -165,7 +166,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # 바뀔 �
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # Y/N 질문 없이 설치
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy가 덜 묻도록 기본값 설정
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # 규칙 종류: basic(기본) | dev | unity(= dev -Add unity)
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, web, data, unity, meeting (쉼표로 여러 개)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, web, data, unity, meeting, autonomous (쉼표로 여러 개)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # pstack을 받지 않고 설치 중 새 버전 확인도 하지 않음 (Node.js 등 필수 프로그램이 없으면 winget 설치는 따로 물어봄)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # 엄격 모드: Claude 자체 차단 규칙 추가 (아래 "엄격 모드")
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리기: 바뀔 내용만 보기 (-Yes: 질문 없이 가장 최근 백업으로)
@@ -247,9 +248,9 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `README.en.md`, `CONTRIBUTING.md`, `SECURITY.md` | (설치 안 함) | 영어 안내 / 기여 방법과 테스트 / 보안 문제 신고 방법 |
 | `harness/CLAUDE.basic.md` | `~/.claude/CLAUDE.base.md` | 비개발자용 작업 규칙 |
 | `harness/CLAUDE.dev.md` | `~/.claude/CLAUDE.base.md` | 개발자용 작업 규칙 |
-| `harness/blocks/*.md` | (규칙에 합쳐짐) | 분야 규칙(`office`, `web`, `data`, `unity`, `meeting`). 고른 분야만 `<!-- BLOCKS -->` 줄 자리에 들어갑니다 |
+| `harness/blocks/*.md` | (규칙에 합쳐짐) | 분야 규칙(`office`, `web`, `data`, `unity`, `meeting`, `autonomous`). 고른 분야만 `<!-- BLOCKS -->` 줄 자리에 들어갑니다 |
 | (설치 때 생성) | `~/.claude/harness-blocks.json` | 고른 분야 목록. 안전 훅이 이 파일을 읽어 분야별 규칙을 켭니다 |
-| `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 매 턴 다시 알려주는 핵심 규칙 8줄, `meeting`을 고르면 9줄 (dev와 unity는 같은 파일) |
+| `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 매 턴 다시 알려주는 핵심 규칙 8줄, `meeting`·`autonomous`를 고르면 한 줄씩 추가 (dev와 unity는 같은 파일) |
 | `harness/guard-hook.js` | `~/.claude/` | 안전 훅. 위험한 명령을 실행 전에 막습니다 |
 | `harness/guard-hook.test.js` | `~/.claude/` | 안전 훅 자체 점검 (`node guard-hook.test.js`) |
 | `harness/check-codex-hooks.js` | `~/.claude/` | Codex가 우리 훅을 승인(신뢰)했는지 Codex에 물어 확인합니다. 승인 전이면 점검 때 `WARN`으로 알려줍니다 |

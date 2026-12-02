@@ -4,8 +4,9 @@
 
 **One-click safety setup for AI coding CLIs on Windows** (Claude Code, Codex, Antigravity CLI / agy).
 Whatever the AI does, accidents are stopped *before* a command runs. It installs one shared set of safety rules
-into all three tools and enforces the ones that must never break. Workflow (planning, subagents, review) is left to
-[pstack](https://github.com/cursor/plugins/tree/main/pstack), installed with the developer rules; the harness works without it. It is built for Korean Windows users, so most of the text you will see is in Korean.
+into all three tools and enforces the ones that must never break. Developer rules also install
+[pstack](https://github.com/cursor/plugins/tree/main/pstack) for its skills. The process is collaborative by default (plan first, then
+ask); developers can pick the `autonomous` block (reversible work first, then report). The harness works without pstack. It is built for Korean Windows users, so most of the text you will see is in Korean.
 
 ## What it prevents
 
@@ -30,6 +31,7 @@ for its field:
 | `web` | Web apps. Keep secrets out of browser-exposed env vars, print the target DB before touching it, never edit an applied migration | Asks before DB resets, `DROP TABLE` through a DB client, and production deploys or publishes (`--dry-run` is fine) |
 | `data` | Analysis and ML. Treat inputs as read-only, inspect data before analysis, compare row counts around joins, split before preprocessing | None |
 | `unity` | Unity. Never hand-edit scenes or prefabs; use unityMCP | Blocks writing `.unity`, `.prefab`, `.asset`, `.meta` |
+| `autonomous` | Developer rules only. Reversible local work proceeds, then is reported; deletes, deploys, external sends and hook changes still ask first. Subagents follow pstack. No automatic `meeting` | None (guard unchanged) |
 | `meeting` | Long sessions (pre-checked for `dev` in the install window). Stop at a safe point and review goal, progress and open decisions with the user. Part of every rule set before 1.5.0 | None |
 
 Blocks you do not pick are turned off, both their rules and their guard checks.
@@ -54,15 +56,15 @@ Command line (PowerShell):
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # preview, change nothing
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # no Y/N question
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # basic (default) | dev | unity (= dev -Add unity)
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # blocks: office, web, data, unity, meeting
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # blocks: office, web, data, unity, meeting, autonomous
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip pstack and the update check (winget may still offer Node.js if missing)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks less (sandboxed commands)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add Claude's own deny rules (see below)
 ```
 
 pstack (developer rules only) is pinned to a reviewed commit (`michael-denyer/pstack-claude` @ `98155c2`), because
-a tag can be moved later. On a conflict, the harness wins on safety (approvals, external sends, secrets, encoding)
-and pstack wins on how the work is done. caveman and ponytail from versions before 1.9.0 are not removed for you.
+a tag can be moved later. On a conflict the harness wins: its process (plan approval, questions, subagent limits) and its
+safety rules. caveman and ponytail from versions before 1.9.0 are not removed for you.
 
 ## The guard hook
 
