@@ -20,15 +20,17 @@
 - 확인 안 함: 새 문서 규칙이 실제 에이전트 행동을 바꾸는지, 실제 플러그인 설치 경로(테스트는 모두 `-NoPlugins`), `agy plugin import claude`가 pstack을 가져오는지, `claude plugin marketplace list --json`에 `ref`가 안 나와 기존 설치가 모두 "고정 안 됨"으로 안내될 가능성.
 - 근거 자료: 벤치마크(kisti-vrgame 과제 2개)와 2차 파일럿(과제 2개) 결과. 표본이 작아 확정 근거는 아닙니다.
 
+## 끝난 것 (main)
+
+- v1.8.1 릴리스(2026-12-02): 가드 수정 2건(437db9a, 9d46186 / PR #1). 태그, Release, zip 올라감. `PstackMerge`에 main 병합 완료(64676f8).
+
 ## 정할 것
 
-1. `437db9a`(가드 수정)를 1.8.1로 릴리스할지. 지금은 v1.8.0 사용자가 update 알림을 받지 못합니다.
-2. 가드 수정 `fix/guard-patch-paths`(9d46186)가 push됐지만 PR은 아직 없습니다(이 PC에 `gh` 없음). main 병합 뒤 1.8.1에 437db9a와 함께 넣을지 정합니다. 이 PC의 설치된 가드는 이 수정 버전입니다(병합 전 재설치하면 옛 가드로 돌아감).
-3. 자율형 + `-NoPlugins`를 경고로 둘지, 설치 중단으로 바꿀지.
+1. 자율형 + `-NoPlugins`를 경고로 둘지, 설치 중단으로 바꿀지.
 
 ## Start Here
 
-1. 집 PC 작업과 병합: `git fetch origin`, `git diff PstackMerge <집 브랜치>`로 비교한 뒤 겹치는 부분을 정리합니다. 집 PC 결정(caveman·ponytail 유지, 원본 pstack)은 이미 반영했습니다.
+1. 집 PC 작업과 병합: `git fetch origin`, `git diff PstackMerge <집 브랜치>`로 비교한 뒤 겹치는 부분을 정리합니다. 집 PC 결정(caveman·ponytail 유지, 원본 pstack)은 이미 반영했습니다. README, CHANGELOG, HANDOFF에서 충돌이 날 수 있습니다.
 2. `windows-app-guards` 브랜치에도 `HANDOFF.md`가 있습니다. 합칠 때 두 내용을 한 파일로 정리합니다.
-3. `PstackMerge`에 main을 병합해 가드 수정을 받습니다(PR 병합 뒤).
-4. 실제 설치 확인: 테스트용 PC나 계정에서 `install.ps1 -Rules dev -Add autonomous`를 실행하고 `claude plugin list`에 `pstack@cursor-plugins`가 보이는지 확인합니다.
+3. 실제 설치 확인: 테스트용 PC나 계정에서 `install.ps1 -Rules dev -Add autonomous`를 실행하고 `claude plugin list`에 `pstack@cursor-plugins`가 보이는지 확인합니다.
+4. 1.9.0 출시 때 `VERSION`을 1.9.0으로 올립니다(지금 1.8.1).
