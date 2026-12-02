@@ -54,12 +54,13 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
    | `web` | 웹 개발 | 비밀 값을 브라우저에 노출되는 환경 변수에 넣지 않습니다. DB 작업 전에는 어느 DB에 연결되어 있는지 먼저 확인하고, 이미 적용된 마이그레이션은 고치지 않습니다. 수정한 뒤에는 실행 중인 앱에서 직접 확인합니다 | DB 초기화나 `DROP TABLE`, 운영 배포나 패키지 배포 전에 확인을 받습니다 |
    | `data` | 데이터 분석, 머신러닝 | 원본 데이터는 읽기만 하고, 분석 전에 데이터 형태부터 확인합니다. 데이터를 합치기 전후로 행 수를 비교하고, 전처리 전에 학습용과 검증용 데이터를 나눕니다. 노트북은 새 커널에서 처음부터 다시 실행해 봅니다 | 없음 |
    | `unity` | Unity 개발 | 씬과 프리팹은 직접 고치지 않고, unityMCP를 쓰는 방법 등을 따릅니다 | `.unity`, `.prefab`, `.asset`, `.meta`를 직접 고치려고 하면 막습니다 |
+   | `autonomous` | 자율형 진행 (개발자용만) | 되돌릴 수 있는 로컬 작업은 먼저 하고 결과를 보여줍니다. 지우기, 배포, 외부 전송, 훅·권한 변경은 그대로 먼저 묻습니다. 계획 승인 규칙 대신 들어갑니다. 안전 훅이 막으면 다른 방법으로 우회하지 않고 '막힘'으로 기록합니다. 고르면 `meeting`은 자동으로 켜지지 않고, pstack 플러그인이 함께 설치됩니다(Claude만) | 없음 (안전 훅은 그대로) |
    | `meeting` | 긴 작업 (개발자용을 고르면 자동으로 체크) | 대화가 길어지거나 방향이 바뀔 때 멈추고 목표, 한 일, 남은 결정을 짧게 정리해 묻습니다("회의"). 1.5.0 전에는 모든 규칙에 들어 있었습니다 | 없음 |
 
 3. **Strict 모드**: Claude 자체 차단 규칙을 한 겹 더 겁니다(아래 "엄격 모드" 참고).
 4. **플러그인 없이 설치**: caveman, ponytail을 GitHub에서 받지 않습니다. 외부 프로그램 설치가 막힌 회사 PC에서 고르시면 됩니다.
 
-어떤 조합을 고르든 계획 승인, 백업, 안전 훅 같은 기본 안전 장치는 똑같이 적용됩니다. 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 창은 지난번에 고른 상태로 열리며, **체크를 푼 분야와 Strict 모드는 다시 설치할 때 꺼집니다.** 창 없이(`설치하기-개발자.bat`, `install.ps1`에 `-Add` 없이) 다시 설치하면 지난번 분야를 그대로 유지합니다. 처음 설치하는 개발자용과 1.5.0 이전에서 올라오는 경우에는 `meeting`이 함께 켜집니다.
+어떤 조합을 고르든 백업, 안전 훅, 지우기·배포·외부 전송 전 확인 같은 기본 안전 장치는 똑같이 적용됩니다(계획 승인은 `autonomous`에서만 빠집니다). 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 창은 지난번에 고른 상태로 열리며, **창에서 체크를 푼 항목은 다시 설치할 때 꺼집니다.** 창 없이(`설치하기-개발자.bat`, 옵션 없는 `install.ps1`) 다시 설치하면 지정하지 않은 선택(규칙 종류, 분야, Strict, pstack, 플러그인 없이 설치)은 지난번 그대로 유지하고, 설치 첫 줄에 무엇을 유지했는지 알려줍니다. 1.8.x 이하에서 올라오면 플러그인 선택 기록이 없어 플러그인을 받지 않습니다(받으려면 창에서 '플러그인 없이 설치'를 해제). 처음 설치하는 개발자용과 1.5.0 이전에서 올라오는 경우에는 `meeting`이 함께 켜집니다(`autonomous`를 고른 경우는 제외).
 
 창 없이 바로 설치하고 싶다면 `설치하기-개발자.bat`(개발자용)이나 `설치하기-유니티.bat`(개발자용 + `unity`)을 더블클릭하면 됩니다. 창을 열 수 없는 PC에서는 `설치하기.bat`이 자동으로 비개발자용 콘솔 설치로 넘어갑니다.
 
@@ -143,11 +144,16 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
 
 ## 참고
 
-- **플러그인 버전 고정:** caveman, ponytail은 검토를 마친 릴리스의 커밋(해시)으로 고정해 설치합니다. 태그는 나중에 다른 커밋으로 옮겨질 수 있지만, 커밋 해시는 바뀌지 않기 때문입니다. 설치되는 버전은 설치 전 안내 화면에 나오며, 플러그인 저장소에 새 코드가 올라와도 자동으로 따라가지 않습니다.
+- **플러그인 버전 고정:** caveman, ponytail, pstack은 검토를 마친 릴리스의 커밋(해시)으로 고정해 설치합니다. 같은 이름이라도 다른 저장소(포크)에서 받았거나 태그로 받은 것은 고정되지 않은 것으로 봅니다. 태그는 나중에 다른 커밋으로 옮겨질 수 있지만, 커밋 해시는 바뀌지 않기 때문입니다. 설치되는 버전은 설치 전 안내 화면에 나오며, 플러그인 저장소에 새 코드가 올라와도 자동으로 따라가지 않습니다.
   - 이 하네스의 이전 버전으로 이미 설치하셨다면, 기존 플러그인은 고정하지 않은 채 그대로 두고 설치 중에 `참고:` 줄로 알려드립니다. 고정하고 싶다면 아래 명령을 실행한 뒤 설치를 다시 해 주세요(플러그인 설정값은 다시 정해야 할 수도 있습니다).
     ```powershell
-    claude plugin marketplace remove caveman; claude plugin marketplace remove ponytail   # Claude
+    claude plugin marketplace remove caveman --scope user; claude plugin marketplace remove ponytail --scope user   # Claude (--scope 없이 쓰면 모든 범위에서 지워짐)
     codex plugin marketplace remove ponytail                                              # Codex
+    ```
+- **pstack:** 개발자용 선택 플러그인입니다(`-Pstack`, `autonomous`를 고르면 자동 포함, Claude만). 작업 절차 스킬(`/pstack:poteto-mode` 등)을 씁니다. 진행 방식은 하네스 규칙이 우선합니다. `-NoPlugins`로 설치했다면 직접 설치할 수 있습니다. Claude를 쓰는 PC에서 `autonomous`를 `-NoPlugins`와 함께 고르면, pstack이 아래 명령으로 먼저 설치되어 있지 않은 한 설치가 멈춥니다.
+    ```powershell
+    claude plugin marketplace add cursor/plugins#398a4386fc824cb5e5aa538b156fccc93c73857a
+    claude plugin install pstack@cursor-plugins
     ```
 - ponytail은 매 턴의 사용량을 내 PC의 파일(`~/.config/ponytail/band/`)에 기록합니다. 원치 않으시면 Claude Code에서 `/plugin configure ponytail@ponytail` → `ledger`를 끄면 됩니다.
 - agy는 실행한 폴더 밖의 파일을 읽을 때 따로 물어봅니다. 작업할 폴더 안에서 실행하시는 것이 편합니다.
@@ -162,9 +168,11 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # 바뀔 �
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # Y/N 질문 없이 설치
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy가 덜 묻도록 기본값 설정
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # 규칙 종류: basic(기본) | dev | unity(= dev -Add unity)
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, web, data, unity, meeting (쉼표로 여러 개)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, web, data, unity, meeting, autonomous (쉼표로 여러 개)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail을 받지 않고 설치 중 새 버전 확인도 하지 않음 (Node.js 등 필수 프로그램이 없으면 winget 설치는 따로 물어봄)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # pstack 플러그인(작업 절차 스킬, cursor/plugins)도 설치. 개발자용만, Claude만. autonomous를 고르면 자동 포함
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # 엄격 모드: Claude 자체 차단 규칙 추가 (아래 "엄격 모드")
+.\install.ps1 -Rules dev -Add '' -Strict:$false -Pstack:$false -NoPlugins:$false   # 지난번 선택을 모두 끄고 다시 고르기 (PowerShell 창에서 직접 실행. powershell -File로는 :$false가 안 됨. 옵션을 안 주면 지난번 선택 유지)
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리기: 바뀔 내용만 보기 (-Yes: 질문 없이 가장 최근 백업으로)
 ```
 
@@ -213,7 +221,7 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 - Claude 차단 규칙은 경로에 변수가 들어가거나(`cat "$HOME/.env"`) 중간에 옵션이 끼어 있으면(`git -C repo push --force`) 알아보지 못합니다. 이런 경우는 안전 훅이 잡아서 거부합니다.
 - agy는 샌드박스 기본값(`-AgyDefaults`)도 함께 켭니다. Codex는 설정을 바꾸지 않으며, 샌드박스나 승인이 꺼진 설정이면 `점검하기.bat`이 알려줍니다.
 - Windows에서는 Claude의 OS 샌드박스가 동작하지 않습니다(WSL2에서만 동작). 그래서 `node -e`처럼 프로그램이 직접 여는 파일은 엄격 모드로도 막을 수 없습니다.
-- 넣은 규칙은 `사용자 폴더\.claude\harness-strict.json`에 기록해 두고, Strict 없이 다시 설치하거나 `제거하기.bat`을 실행하면 그 규칙만 뺍니다. 원래 있던 내 규칙은 그대로 남습니다.
+- 넣은 규칙은 `사용자 폴더\.claude\harness-strict.json`에 기록해 두고, 설치 창에서 Strict를 풀고 다시 설치하거나(`-Strict:$false`) `제거하기.bat`을 실행하면 그 규칙만 뺍니다. 옵션 없이 다시 설치하면 Strict는 유지됩니다. 원래 있던 내 규칙은 그대로 남습니다.
 
 막거나 확인을 요청한 호출은 `사용자 폴더\.claude\guard-log.jsonl`에 한 줄씩 기록됩니다(시간, 프로그램, 도구, 규칙, 결정, 대상 경로나 명령 앞 200자). 파일 내용은 기록하지 않으며, 명령에 보이는 키나 토큰 값(`API_KEY=...`, `Bearer ...`, `sk-`·`ghp_`, `curl -u 사용자:비밀번호`, JWT, URL의 `sig=` 등)은 `***`로 가립니다. 다만 완벽하지는 않으니 이슈에 올리기 전에 한 번 확인해 주세요. `점검하기.bat`을 실행하면 최근 7일 동안 어떤 규칙이 몇 번 막았는지 요약해서 보여줍니다. 정상적인 작업이 자꾸 막힌다면 GitHub 이슈로 알려 주세요. 기록 파일이 1MB를 넘으면 `guard-log.1.jsonl`로 옮기고 새로 시작합니다(이전 파일은 하나만 보관).
 
@@ -244,9 +252,9 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `README.en.md`, `CONTRIBUTING.md`, `SECURITY.md` | (설치 안 함) | 영어 안내 / 기여 방법과 테스트 / 보안 문제 신고 방법 |
 | `harness/CLAUDE.basic.md` | `~/.claude/CLAUDE.base.md` | 비개발자용 작업 규칙 |
 | `harness/CLAUDE.dev.md` | `~/.claude/CLAUDE.base.md` | 개발자용 작업 규칙 |
-| `harness/blocks/*.md` | (규칙에 합쳐짐) | 분야 규칙(`office`, `web`, `data`, `unity`, `meeting`). 고른 분야만 `<!-- BLOCKS -->` 줄 자리에 들어갑니다 |
+| `harness/blocks/*.md` | (규칙에 합쳐짐) | 분야 규칙(`office`, `web`, `data`, `unity`, `meeting`, `autonomous`). 고른 분야만 `<!-- BLOCKS -->` 줄 자리에 들어갑니다 |
 | (설치 때 생성) | `~/.claude/harness-blocks.json` | 고른 분야 목록. 안전 훅이 이 파일을 읽어 분야별 규칙을 켭니다 |
-| `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 매 턴 다시 알려주는 핵심 규칙 8줄, `meeting`을 고르면 9줄 (dev와 unity는 같은 파일) |
+| `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 매 턴 다시 알려주는 핵심 규칙 8줄, `meeting`을 고르면 한 줄 추가, `autonomous`를 고르면 2번 줄(계획 승인)을 바꿈 (dev와 unity는 같은 파일) |
 | `harness/guard-hook.js` | `~/.claude/` | 안전 훅. 위험한 명령을 실행 전에 막습니다 |
 | `harness/guard-hook.test.js` | `~/.claude/` | 안전 훅 자체 점검 (`node guard-hook.test.js`) |
 | `harness/check-codex-hooks.js` | `~/.claude/` | Codex가 우리 훅을 승인(신뢰)했는지 Codex에 물어 확인합니다. 승인 전이면 점검 때 `WARN`으로 알려줍니다 |

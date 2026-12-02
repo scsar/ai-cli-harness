@@ -10,17 +10,16 @@ param()
 
 # Window choices -> install.ps1 arguments. Kept separate so tests can dot-source this file without a window.
 # A hashtable, not an array: an array splatted into a script in-process binds '-Rules' as a value, not a name.
-function Get-InstallArgs([string]$Rules, [string[]]$Blocks, [bool]$Strict, [bool]$NoPlugins = $false) {
-    $a = @{ Rules = $Rules }
-    $b = @($Blocks | Where-Object { $_ })
-    if ($b.Count) { $a.Add = $b -join ',' }
-    if ($Strict) { $a.Strict = $true }
-    if ($NoPlugins) { $a.NoPlugins = $true }
-    $a
+# Every choice is passed, off ones too: install.ps1 keeps any option it is not given from the previous install.
+function Get-InstallArgs([string]$Rules, [string[]]$Blocks, [bool]$Strict, [bool]$NoPlugins = $false, [bool]$Pstack = $false) {
+    # autonomous is for developer rules only (install.ps1 refuses it with basic).
+    $b = @($Blocks | Where-Object { $_ -and -not ($_ -eq 'autonomous' -and $Rules -eq 'basic') })
+    # pstack: developer rules only.
+    @{ Rules = $Rules; Add = $b -join ','; Strict = $Strict; NoPlugins = $NoPlugins; Pstack = $Pstack -and $Rules -ne 'basic' }
 }
-# The current install, so a reinstall starts from it (reinstall replaces blocks and strict mode).
+# The current install, so a reinstall starts from it.
 function Get-PreviousChoice([string]$HomeDir) {
-    $c = @{ Rules = 'basic'; Blocks = @(); Strict = $false }
+    $c = @{ Rules = 'basic'; Blocks = @(); Strict = $false; Pstack = $false; NoPlugins = $false }
     $base = Join-Path $HomeDir '.claude\CLAUDE.base.md'
     if (Test-Path $base) {
         $stamp = [IO.File]::ReadAllText($base) -split "`n" | Select-Object -First 1
@@ -30,14 +29,24 @@ function Get-PreviousChoice([string]$HomeDir) {
         $old = $stamp -match 'ai-cli-harness v(\S+)' -and [version]::TryParse($Matches[1], [ref]$v) -and $v -lt [version]'1.5.0'
     }
     $bj = Join-Path $HomeDir '.claude\harness-blocks.json'
-    if (Test-Path $bj) { try { $c.Blocks = @(([IO.File]::ReadAllText($bj) | ConvertFrom-Json).blocks) } catch { } }
+    $j = $null
+    if (Test-Path $bj) { try { $j = [IO.File]::ReadAllText($bj) | ConvertFrom-Json; $c.Blocks = @($j.blocks); $c.Pstack = [bool]$j.pstack; $c.NoPlugins = [bool]$j.noPlugins } catch { } }
     # Meetings were built into every rule set before 1.5.0; keep them on for those installs.
     if ($old -and $c.Blocks -notcontains 'meeting') { $c.Blocks = @($c.Blocks) + 'meeting' }
     $c.Fresh = -not (Test-Path $base)
+    # 1.8.x and older did not record -NoPlugins, and installed plugins cannot tell (caveman may come from elsewhere):
+    # download nothing until the user turns plugins on.
+    $c.LegacyNoPlugins = -not $c.Fresh -and -not ($j -and $j.PSObject.Properties['noPlugins'])
+    if ($c.LegacyNoPlugins) { $c.NoPlugins = $true }
     $c.Strict = Test-Path (Join-Path $HomeDir '.claude\harness-strict.json')
     $c
 }
-function Format-InstallArgs($a) { ($a.Keys | Sort-Object | ForEach-Object { if ($a[$_] -is [bool]) { "-$_" } else { "-$_ $($a[$_])" } }) -join ' ' }
+function Format-InstallArgs($a) {
+    ($a.Keys | Sort-Object | ForEach-Object {
+        $v = $a[$_]
+        if ($v -is [bool]) { if ($v) { "-$_" } else { "-${_}:`$false" } } elseif ($v -eq '') { "-$_ ''" } else { "-$_ $v" }
+    }) -join ' '
+}
 if ($MyInvocation.InvocationName -eq '.') { return }
 
 $pkg = $PSScriptRoot
@@ -48,6 +57,7 @@ $desc = @{
     data   = '데이터 분석, 머신러닝'
     unity  = 'Unity 개발 (Unity 파일은 직접 고치지 않음)'
     meeting = '긴 작업 중간에 점검 회의 (개발자 기본)'
+    autonomous = '자율형: 되돌릴 수 있는 일은 먼저 하고 결과를 보고 (개발자 전용, 끄면 협력형)'
 }
 try {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -83,11 +93,30 @@ try {
     $script:meetingTouched = -not $prev.Fresh
     if ($meetingBox) { $meetingBox.Add_Click({ $script:meetingTouched = $true }) }
     $rDev.Add_CheckedChanged({ if ($rDev.Checked -and $meetingBox -and -not $script:meetingTouched) { $meetingBox.Checked = $true } })
+    # Autonomous: developer rules only; turning it on drops the automatic meeting (pstack pauses on its own).
+    $autoBox = $boxes | Where-Object { $_.Tag -eq 'autonomous' }
+    if ($autoBox) {
+        $syncAuto = { $autoBox.Enabled = $rDev.Checked; if (-not $rDev.Checked) { $autoBox.Checked = $false } }
+        & $syncAuto
+        $rDev.Add_CheckedChanged($syncAuto)
+        $autoBox.Add_Click({ if ($autoBox.Checked -and $meetingBox -and -not $script:meetingTouched) { $meetingBox.Checked = $false } })
+    }
 
     Add-Label '3. 추가 보호' $true
     $strict = New-Object Windows.Forms.CheckBox -Property @{ Text = 'Strict 모드 (비밀 파일 읽기, 강제 push 등을 Claude 자체 규칙으로도 막음)'; AutoSize = $true; Checked = $prev.Strict }
-    $noPlugins = New-Object Windows.Forms.CheckBox -Property @{ Text = '플러그인 없이 설치 (caveman, ponytail을 GitHub에서 받지 않음. 회사 PC용)'; AutoSize = $true }
-    $flow.Controls.AddRange(@($strict, $noPlugins))
+    $noPlugins = New-Object Windows.Forms.CheckBox -Property @{ Text = '플러그인 없이 설치 (caveman, ponytail을 GitHub에서 받지 않음. 회사 PC용)'; AutoSize = $true; Checked = $prev.NoPlugins }
+    $pstackBox = New-Object Windows.Forms.CheckBox -Property @{ Text = 'pstack 플러그인 (작업 절차 스킬, 개발자 전용, 자율형은 항상 포함)'; AutoSize = $true; Checked = $prev.Pstack }
+    # Developer rules only; autonomous always includes it, so it is checked and locked then.
+    $syncPstack = {
+        $on = $autoBox -and $autoBox.Checked
+        if ($on) { $pstackBox.Checked = $true }
+        $pstackBox.Enabled = $rDev.Checked -and -not $on
+        if (-not $rDev.Checked) { $pstackBox.Checked = $false }
+    }
+    & $syncPstack
+    $rDev.Add_CheckedChanged($syncPstack)
+    if ($autoBox) { $autoBox.Add_CheckedChanged($syncPstack) }
+    $flow.Controls.AddRange(@($strict, $noPlugins, $pstackBox))
 
     $btns = New-Object Windows.Forms.FlowLayoutPanel -Property @{ AutoSize = $true; Margin = '0,16,0,0' }
     $ok = New-Object Windows.Forms.Button -Property @{ Text = '설치'; DialogResult = 'OK'; AutoSize = $true }
@@ -101,7 +130,7 @@ try {
 }
 
 if ($result -ne 'OK') { Write-Host '설치를 취소했습니다.'; exit 0 }
-$installArgs = Get-InstallArgs $(if ($rDev.Checked) { 'dev' } else { 'basic' }) @($boxes | Where-Object Checked | ForEach-Object Tag) $strict.Checked $noPlugins.Checked
+$installArgs = Get-InstallArgs $(if ($rDev.Checked) { 'dev' } else { 'basic' }) @($boxes | Where-Object Checked | ForEach-Object Tag) $strict.Checked $noPlugins.Checked $pstackBox.Checked
 Write-Host "install.ps1 $(Format-InstallArgs $installArgs)"
 if ($WhatIfPreference) { exit 0 }
 & (Join-Path $pkg 'install.ps1') @installArgs

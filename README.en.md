@@ -29,6 +29,7 @@ for its field:
 | `web` | Web apps. Keep secrets out of browser-exposed env vars, print the target DB before touching it, never edit an applied migration | Asks before DB resets, `DROP TABLE` through a DB client, and production deploys or publishes (`--dry-run` is fine) |
 | `data` | Analysis and ML. Treat inputs as read-only, inspect data before analysis, compare row counts around joins, split before preprocessing | None |
 | `unity` | Unity. Never hand-edit scenes or prefabs; use unityMCP | Blocks writing `.unity`, `.prefab`, `.asset`, `.meta` |
+| `autonomous` | Developer rules only. Reversible local work proceeds, then is reported; deletes, deploys, external sends and hook changes still ask first. No automatic `meeting`; installs the pstack plugin (Claude only). On a PC that uses Claude, with `-NoPlugins`, install stops unless pstack is already installed (user scope) | None (guard unchanged) |
 | `meeting` | Long sessions (pre-checked for `dev` in the install window). Stop at a safe point and review goal, progress and open decisions with the user. Part of every rule set before 1.5.0 | None |
 
 Blocks you do not pick are turned off, both their rules and their guard checks.
@@ -40,7 +41,9 @@ of the three CLIs is found, the installer offers to install Node.js or Claude Co
 
 1. Download the release zip and extract it.
 2. Double-click `설치하기.bat`. A window lets you pick the rule set, the blocks, strict mode and whether to skip the
-   plugins. It opens with your current choices; blocks and strict mode you uncheck are turned off.
+   plugins. It opens with your current choices; anything you uncheck is turned off. A reinstall without the window keeps
+   every choice it is not given (rule set, blocks, strict, pstack, no-plugins) and prints what it kept. An upgrade from 1.8.x or older has no plugin record, so it downloads no plugins until you
+   uncheck "no plugins" in the window.
    To skip the window, use `설치하기-개발자.bat` (dev) or `설치하기-유니티.bat` (dev + unity).
 3. Read the preview and type `Y`. Then restart the CLIs. If you use Codex, run `codex` once and approve the new hooks.
 
@@ -53,10 +56,12 @@ Command line (PowerShell):
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # preview, change nothing
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # no Y/N question
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # basic (default) | dev | unity (= dev -Add unity)
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # blocks: office, web, data, unity, meeting
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # blocks: office, web, data, unity, meeting, autonomous
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip caveman + ponytail and the update check (winget may still offer Node.js if missing)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # also the pstack plugin (cursor/plugins), developer rules and Claude only; autonomous includes it
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks less (sandboxed commands)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add Claude's own deny rules (see below)
+.\install.ps1 -Rules dev -Add '' -Strict:$false -Pstack:$false -NoPlugins:$false   # turn every previous choice off (in PowerShell itself; powershell -File cannot pass :$false; options not given are kept)
 ```
 
 The caveman (short answers) and ponytail (minimal code) plugins are pinned to the commit of a reviewed release
@@ -91,8 +96,8 @@ The caveman (short answers) and ponytail (minimal code) plugins are pinned to th
 - It also turns on the agy sandbox defaults. Codex settings are not changed, but `점검하기.bat` tells you when your
   Codex config has the sandbox or approvals turned off. Claude's OS sandbox is not available on native Windows
   (WSL2 only).
-- The added rules are recorded in `harness-strict.json`. Reinstalling without strict mode, or uninstalling, removes
-  only those.
+- The added rules are recorded in `harness-strict.json`. Unchecking strict mode in the window
+  (`-Strict:$false`), or uninstalling, removes only those. A reinstall without options keeps strict mode.
 
 ## Your own rules
 

@@ -7,9 +7,16 @@ $utf8 = New-Object System.Text.UTF8Encoding $false
 $fail = 0
 $homes = @()
 function Check($ok, $msg) { if ($ok) { "OK   $msg" } else { "FAIL $msg"; $script:fail++ } }
-function Install([string[]]$extra) {
+function Install([string[]]$extra, [string]$pstackScope) {
     $h = Join-Path $env:TEMP "harness-blocks-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
     New-Item -ItemType Directory -Force "$h\.claude" | Out-Null
+    # Fake a Claude plugins folder ('none': Claude in use without pstack) or a pstack record with its files on disk.
+    if ($pstackScope) {
+        $pp = "$h\.claude\plugins\cache\cursor-plugins\pstack"
+        New-Item -ItemType Directory -Force $pp | Out-Null
+        $rec = if ($pstackScope -eq 'none') { '{}' } else { "{`"pstack@cursor-plugins`":[{`"scope`":`"$pstackScope`",`"installPath`":`"$($pp -replace '\\', '\\')`"}]}" }
+        [IO.File]::WriteAllText("$h\.claude\plugins\installed_plugins.json", "{`"version`":2,`"plugins`":$rec}", $utf8)
+    }
     $script:homes += $h
     $out = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $h -Yes -NoPlugins @extra 2>&1 | Out-String
     @{ home = $h; out = $out; exit = $LASTEXITCODE }
@@ -49,8 +56,72 @@ Check ($x.exit -ne 0 -and $x.out -match 'nosuchblock' -and -not (Test-Path "$($x
 
 # E. meeting block: rule text and the reminder line come only with -Add meeting
 $m = Install @('-Rules', 'basic', '-Add', 'meeting')
-Check ((& $body $m.home) -match '### Check-in meetings' -and (& $read "$($m.home)\.claude\harness-reminder.md") -match 'Check-in meeting') 'E: meeting block adds rules and reminder line'
+Check ((& $body $m.home) -match '### Check-in meetings' -and (& $read "$($m.home)\.claude\harness-reminder.md") -match 'Check-in meeting.*During an autonomous run, write it to the status file and keep going') 'E: meeting block adds rules and reminder line (with the autonomous-run exception)'
+# A 1.8.x home (no noPlugins record) reinstalled from the console downloads nothing and says how to turn plugins on
+[IO.File]::WriteAllText("$($m.home)\.claude\harness-blocks.json", '{"blocks":["meeting"]}', $utf8)
+$lg = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $m.home -Yes 2>&1 | Out-String
+Check ($LASTEXITCODE -eq 0 -and $lg -match '1\.8\.x' -and $lg -match 'NoPlugins:\$false' -and ((& $read "$($m.home)\.claude\harness-blocks.json") | ConvertFrom-Json).noPlugins) 'E: 1.8.x home reinstall keeps no-plugins and explains it'
 Check ((& $body $p.home) -notmatch 'Check-in meeting' -and (& $read "$($p.home)\.claude\harness-reminder.md") -notmatch 'Check-in meeting') 'E: no meeting without the block'
+
+# K. autonomous block: developer rules only; installed in place of the approval + subagent sections and reminder item 2; no automatic meeting
+$k = Install @('-Rules', 'dev', '-Add', 'autonomous') 'user'
+$kbody = & $body $k.home
+Check ($k.exit -eq 0 -and $kbody -match '### Autonomous mode' -and $kbody -notmatch '### Plan approval before execution|### Subagents and other agents' -and $kbody -match '### Scope' -and $kbody -match '### Processes and installs') 'K: autonomous replaces the approval and subagent sections, the rest stays'
+$krem = & $read "$($k.home)\.claude\harness-reminder.md"
+Check ($krem -match '(?m)^2\. Autonomous mode' -and $krem -notmatch 'Plan approval' -and ([regex]::Matches($krem, '(?m)^\d+\.')).Count -eq 8) 'K: reminder item 2 replaced, no extra line'
+Check ($kbody -notmatch 'take another route' -and $kbody -match 'never retry the same action another way') 'K: a guard denial is never routed around'
+$null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $k.home -Yes 2>&1
+$kj = (& $read "$($k.home)\.claude\harness-blocks.json") | ConvertFrom-Json
+Check ((@($kj.blocks) -join ',') -eq 'autonomous' -and $kj.pstack -and $kj.noPlugins -and (& $read "$($k.home)\.claude\CLAUDE.base.md") -match 'rules=dev ') 'K: reinstall with no options keeps rules, blocks, pstack and no-plugins'
+$null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $k.home -Rules basic -Yes 2>&1
+Check ($LASTEXITCODE -eq 0 -and @(& $blocksOf $k.home) -notcontains 'autonomous') 'K: switching to basic drops autonomous instead of stopping'
+$kb = Install @('-Rules', 'basic', '-Add', 'autonomous')
+Check ($kb.exit -ne 0 -and -not (Test-Path "$($kb.home)\.claude\CLAUDE.base.md")) 'K: basic + autonomous stops, nothing written'
+Check ((& $body $d.home) -notmatch '### Autonomous mode') 'K: plain dev has no autonomous rules'
+$kn = Install @('-Rules', 'dev', '-Add', 'autonomous') 'none'
+Check ($kn.exit -ne 0 -and $kn.out -match 'README "pstack"' -and -not (Test-Path "$($kn.home)\.claude\CLAUDE.base.md")) 'K: Claude without pstack + autonomous + -NoPlugins stops, nothing written'
+$kl = Install @('-Rules', 'dev', '-Add', 'autonomous') 'local'
+Check ($kl.exit -ne 0 -and -not (Test-Path "$($kl.home)\.claude\CLAUDE.base.md")) 'K: a project-only (local) pstack does not count'
+$ko = Install @('-Rules', 'dev', '-Add', 'autonomous')
+Check ($ko.exit -eq 0 -and (& $body $ko.home) -match '### Autonomous mode') 'K: no Claude plugins folder and no claude command: autonomous installs without pstack'
+$kg = Install @('-Rules', 'dev', '-Add', 'autonomous') 'user'
+Remove-Item -Recurse -Force "$($kg.home)\.claude\plugins\cache"
+$null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $kg.home -Yes 2>&1
+Check ($LASTEXITCODE -ne 0) 'K: a pstack record whose files are gone does not count'
+$kp = Install @('-Rules', 'basic', '-Pstack')
+Check ($kp.exit -ne 0 -and -not (Test-Path "$($kp.home)\.claude\CLAUDE.base.md")) 'K: basic + -Pstack stops, nothing written'
+# meeting + autonomous: the meeting never waits during an autonomous run (rules and reminder line)
+$km = Install @('-Rules', 'dev', '-Add', 'meeting,autonomous') 'user'
+Check ((& $body $km.home) -match 'Exception, autonomous run' -and (& $read "$($km.home)\.claude\harness-reminder.md") -match '(?m)^\d+\. Check-in meeting.*During an autonomous run, write it to the status file and keep going') 'K: meeting + autonomous: meeting does not wait in an autonomous run'
+# Pin checks from install.ps1: Test-Pinned (declared ref: CLI output, else known_marketplaces.json) and Test-CodexPinned
+$ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $Pkg 'install.ps1'), [ref]$null, [ref]$null)
+foreach ($n in 'Test-Pinned', 'Test-CodexPinned') {
+    . ([scriptblock]::Create($ast.FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq $n }, $true)[0].Extent.Text))
+}
+$HomeDir = Join-Path $env:TEMP "harness-blocks-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; $script:homes += $HomeDir
+New-Item -ItemType Directory -Force "$HomeDir\.claude\plugins" | Out-Null
+$sha = 'a' * 40; $pl = @{ repo = 'o/r'; sha = $sha }
+[IO.File]::WriteAllText("$HomeDir\.claude\plugins\known_marketplaces.json", "{`"m1`":{`"source`":{`"source`":`"github`",`"repo`":`"o/r`",`"ref`":`"$sha`"}},`"m2`":{`"source`":{`"source`":`"github`",`"repo`":`"o/r`",`"ref`":`"main`"}},`"m3`":{`"source`":{`"source`":`"github`",`"repo`":`"o/r`"}}}", $utf8)
+Check (Test-Pinned ([pscustomobject]@{ name = 'x'; repo = 'o/r'; ref = $sha }) $pl) 'K: declared ref in the CLI output = pinned'
+Check (Test-Pinned ([pscustomobject]@{ name = 'm1'; repo = 'o/r' }) $pl) 'K: declared ref in known_marketplaces.json = pinned'
+Check (-not (Test-Pinned ([pscustomobject]@{ name = 'm2'; repo = 'o/r' }) $pl)) 'K: a branch ref is not pinned'
+Check (-not (Test-Pinned ([pscustomobject]@{ name = 'm3'; repo = 'o/r' }) $pl)) 'K: no declared ref is not pinned'
+Check (-not (Test-Pinned ([pscustomobject]@{ name = 'm1'; repo = 'fork/r' }) $pl)) 'K: a fork is not pinned'
+Remove-Item "$HomeDir\.claude\plugins\known_marketplaces.json"
+Check (-not (Test-Pinned ([pscustomobject]@{ name = 'm1'; repo = 'o/r' }) $pl)) 'K: unreadable record is not pinned and does not throw'
+$cp = @{ repo = 'D/p'; sha = $sha }
+Check ($null -eq (Test-CodexPinned "[marketplaces.other]`nsource = `"x`"`n" $cp)) 'K: Codex without a ponytail table = add it'
+Check ((Test-CodexPinned "[marketplaces.ponytail]`r`nsource_type = `"git`"`r`nsource = `"https://github.com/D/p.git`"`r`nref = `"$sha`"`r`n[x]`r`n" $cp) -eq $true) 'K: Codex pinned (CRLF)'
+Check ((Test-CodexPinned "  [marketplaces.ponytail]`n  source = 'https://github.com/D/p'`n  ref='$sha'`n" $cp) -eq $true) 'K: Codex pinned (indented, single quotes)'
+Check ((Test-CodexPinned "[marketplaces.ponytail]`nsource = `"https://github.com/F/p.git`"`nref = `"$sha`"`n" $cp) -eq $false) 'K: Codex fork is not pinned'
+Check ((Test-CodexPinned "[marketplaces.ponytail]`nsource = `"https://github.com/D/p.git`"`n[plugins.x]`nref = `"$sha`"`n" $cp) -eq $false) 'K: Codex ref in another table does not count'
+Check ((Test-CodexPinned "[marketplaces.ponytail] # kept`nsource = `"https://github.com/D/p.git`"`nref = `"$sha`"`n" $cp) -eq $true) 'K: Codex header with a trailing comment'
+Check ((Test-CodexPinned "[ marketplaces . `"ponytail`" ]`nsource = `"https://github.com/D/p.git`"`nref = `"$sha`"`n" $cp) -eq $true) 'K: Codex header with a quoted, spaced key'
+Check ((Test-CodexPinned "[`"marketplaces`".'ponytail'] # x`r`nsource = `"https://github.com/D/p.git`"`r`nref = `"$sha`"`r`n" $cp) -eq $true) 'K: Codex header with both keys quoted (CRLF)'
+
+# L. fewest-docs rule: in the rules and in reminder line 7 (no new numbered line)
+Check ((& $body $d.home) -match '### Comments and docs' -and (& $read "$($d.home)\.claude\harness-reminder.md") -match '(?m)^7\. .*Fewest docs') 'L: dev has the comments-and-docs rule and reminder'
+Check ((& $body $m.home) -notmatch 'meeting-<topic>\.md') 'L: meeting writes no separate minutes file'
 
 # D. sync keeps the block stamp and reports it; a second sync changes nothing
 $s1 = powershell -NoProfile -ExecutionPolicy Bypass -File "$($d.home)\.claude\sync-harness.ps1" -HomeDir $d.home -NoUpdateCheck 2>&1 | Out-String
