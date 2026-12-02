@@ -60,7 +60,7 @@ $null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'ins
 Check ((@(& $blocksOf $k.home) -join ',') -eq 'autonomous') 'K: reinstall keeps autonomous and adds no meeting'
 $kb = Install @('-Rules', 'basic', '-Add', 'autonomous')
 Check ($kb.exit -ne 0 -and -not (Test-Path "$($kb.home)\.claude\CLAUDE.base.md")) 'K: basic + autonomous stops, nothing written'
-Check ((& $body $d.home) -notmatch 'Autonomous mode') 'K: plain dev has no autonomous rules'
+Check ((& $body $d.home) -notmatch '### Autonomous mode') 'K: plain dev has no autonomous rules'
 
 # D. sync keeps the block stamp and reports it; a second sync changes nothing
 $s1 = powershell -NoProfile -ExecutionPolicy Bypass -File "$($d.home)\.claude\sync-harness.ps1" -HomeDir $d.home -NoUpdateCheck 2>&1 | Out-String
