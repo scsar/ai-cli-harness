@@ -10,13 +10,15 @@ param()
 
 # Window choices -> install.ps1 arguments. Kept separate so tests can dot-source this file without a window.
 # A hashtable, not an array: an array splatted into a script in-process binds '-Rules' as a value, not a name.
-function Get-InstallArgs([string]$Rules, [string[]]$Blocks, [bool]$Strict, [bool]$NoPlugins = $false) {
+function Get-InstallArgs([string]$Rules, [string[]]$Blocks, [bool]$Strict, [bool]$NoPlugins = $false, [bool]$Pstack = $false) {
     $a = @{ Rules = $Rules }
     # autonomous is for developer rules only (install.ps1 refuses it with basic).
     $b = @($Blocks | Where-Object { $_ -and -not ($_ -eq 'autonomous' -and $Rules -eq 'basic') })
     if ($b.Count) { $a.Add = $b -join ',' }
     if ($Strict) { $a.Strict = $true }
     if ($NoPlugins) { $a.NoPlugins = $true }
+    # pstack: developer rules only; autonomous brings it in install.ps1, so no flag then.
+    if ($Pstack -and $Rules -ne 'basic' -and $b -notcontains 'autonomous') { $a.Pstack = $true }
     $a
 }
 # The current install, so a reinstall starts from it (reinstall replaces blocks and strict mode).
@@ -97,7 +99,18 @@ try {
     Add-Label '3. 추가 보호' $true
     $strict = New-Object Windows.Forms.CheckBox -Property @{ Text = 'Strict 모드 (비밀 파일 읽기, 강제 push 등을 Claude 자체 규칙으로도 막음)'; AutoSize = $true; Checked = $prev.Strict }
     $noPlugins = New-Object Windows.Forms.CheckBox -Property @{ Text = '플러그인 없이 설치 (caveman, ponytail을 GitHub에서 받지 않음. 회사 PC용)'; AutoSize = $true }
-    $flow.Controls.AddRange(@($strict, $noPlugins))
+    $pstackBox = New-Object Windows.Forms.CheckBox -Property @{ Text = 'pstack 플러그인 (작업 절차 스킬, 개발자 전용, 자율형은 항상 포함)'; AutoSize = $true }
+    # Developer rules only; autonomous always includes it, so it is checked and locked then.
+    $syncPstack = {
+        $on = $autoBox -and $autoBox.Checked
+        if ($on) { $pstackBox.Checked = $true }
+        $pstackBox.Enabled = $rDev.Checked -and -not $on
+        if (-not $rDev.Checked) { $pstackBox.Checked = $false }
+    }
+    & $syncPstack
+    $rDev.Add_CheckedChanged($syncPstack)
+    if ($autoBox) { $autoBox.Add_CheckedChanged($syncPstack) }
+    $flow.Controls.AddRange(@($strict, $noPlugins, $pstackBox))
 
     $btns = New-Object Windows.Forms.FlowLayoutPanel -Property @{ AutoSize = $true; Margin = '0,16,0,0' }
     $ok = New-Object Windows.Forms.Button -Property @{ Text = '설치'; DialogResult = 'OK'; AutoSize = $true }
@@ -111,7 +124,7 @@ try {
 }
 
 if ($result -ne 'OK') { Write-Host '설치를 취소했습니다.'; exit 0 }
-$installArgs = Get-InstallArgs $(if ($rDev.Checked) { 'dev' } else { 'basic' }) @($boxes | Where-Object Checked | ForEach-Object Tag) $strict.Checked $noPlugins.Checked
+$installArgs = Get-InstallArgs $(if ($rDev.Checked) { 'dev' } else { 'basic' }) @($boxes | Where-Object Checked | ForEach-Object Tag) $strict.Checked $noPlugins.Checked $pstackBox.Checked
 Write-Host "install.ps1 $(Format-InstallArgs $installArgs)"
 if ($WhatIfPreference) { exit 0 }
 & (Join-Path $pkg 'install.ps1') @installArgs

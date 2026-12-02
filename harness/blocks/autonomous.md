@@ -1,12 +1,12 @@
 ### Autonomous mode (autonomous block)
 - This block replaces "Plan approval before execution" and "Subagents and other agents" above, and the matching reminder lines. Everything else stays, including section 2 approvals and the guard hook.
-- pstack installed? Follow its routing: non-trivial work goes through `poteto-mode`.
+- pstack comes with this block (Claude Code). Follow its routing: non-trivial work goes through `poteto-mode`. pstack missing (Codex, agy, `-NoPlugins`)? Say so once, then work by the rules below.
 - A fork you can settle by running something: prototype it instead of asking.
 - Reversible local work (code edits, file changes in the project, local commands): proceed, then show the result so the user can course-correct. State the goal and the smallest change first.
 - Ask first, and wait for an explicit OK, for anything hard to undo or leaving the machine: the actions in section 2, installs outside the project, and changes to hooks, permissions or harness files.
 - Tool calls that are auto-approved (e.g. MCP tools) follow the same split. Auto-approval only skips the tool prompt.
 - Autonomous run ("run until done", loops, scheduled jobs)? Keep going on reversible work. A guard `ask` is a no: take another route or record it as blocked; never wait on it.
-- Subagents, how many and when: follow pstack (`poteto-mode` Subagents). Without pstack: only when it saves main context or clearly saves time.
+- Subagents, how many and when: follow pstack (`poteto-mode` Subagents). Without pstack (Codex, agy): only when it saves main context or clearly saves time.
 - Ask first: another CLI or agent program the user did not name (Codex, agy, Orca workers), and long or paid runs beyond the task.
 - Put the constraints in the request: encoding, `_claude/` rule, files the project forbids editing, the approvals in section 2.
 - Writers in parallel need their own worktree each, or a clear split of which files each one owns.

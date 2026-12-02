@@ -22,7 +22,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Turn off only when the user says "stop caveman", "stop ponytail" or "normal mode".
 - On conflict, rules in sections 2-3 win.
 
-### pstack (optional, when installed)
+### pstack (optional: `-Pstack`; always with the autonomous block)
 - Use its skills and principles (e.g. `tdd`, `blast-radius`, `architect`, `interrogate`, `how`, `why`) for how to do the work. Claude Code: `/pstack:<name>`, Codex: `$pstack:<name>`.
 - How the work proceeds stays with this file: plan approval, questions, subagent limits, check-in meetings. Where pstack (e.g. `poteto-mode`, "never block on the human") says otherwise, this file wins.
 - The autonomous block ("Autonomous mode" below) is installed? It sets how the work proceeds instead; it wins over this section and over any "plan approval" wording in other blocks.

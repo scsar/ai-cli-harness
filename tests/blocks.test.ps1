@@ -61,6 +61,11 @@ Check ((@(& $blocksOf $k.home) -join ',') -eq 'autonomous') 'K: reinstall keeps 
 $kb = Install @('-Rules', 'basic', '-Add', 'autonomous')
 Check ($kb.exit -ne 0 -and -not (Test-Path "$($kb.home)\.claude\CLAUDE.base.md")) 'K: basic + autonomous stops, nothing written'
 Check ((& $body $d.home) -notmatch '### Autonomous mode') 'K: plain dev has no autonomous rules'
+Check ($k.out -match 'README "pstack"')'K: autonomous + -NoPlugins warns that pstack is not installed'
+$kp = Install @('-Rules', 'basic', '-Pstack')
+Check ($kp.exit -ne 0 -and -not (Test-Path "$($kp.home)\.claude\CLAUDE.base.md")) 'K: basic + -Pstack stops, nothing written'
+$src = & $read (Join-Path $Pkg 'install.ps1')
+Check ($src -notmatch '\$pl\.tag\)' -and $src -match '\$cur\.repo -ne \$pl\.repo') 'K: pin check needs the same repo and the sha (no tag, no fork)'
 
 # D. sync keeps the block stamp and reports it; a second sync changes nothing
 $s1 = powershell -NoProfile -ExecutionPolicy Bypass -File "$($d.home)\.claude\sync-harness.ps1" -HomeDir $d.home -NoUpdateCheck 2>&1 | Out-String

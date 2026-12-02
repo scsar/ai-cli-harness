@@ -11,6 +11,7 @@
   .\install.ps1 -Rules dev -Add web,data   # plus domain blocks from harness\blocks\ (rules + their guard rules)
   .\install.ps1 -NoPlugins     # skip caveman + ponytail and the update check (no GitHub access)
   .\install.ps1 -Strict        # also add Claude's own deny rules (secrets, Unity files, force push) + agy sandbox defaults
+  .\install.ps1 -Rules dev -Pstack   # plus the pstack plugin (developer rules only; -Add autonomous includes it)
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -20,7 +21,8 @@ param(
     [switch]$Yes,
     [switch]$AgyDefaults,
     [switch]$NoPlugins,
-    [switch]$Strict
+    [switch]$Strict,
+    [switch]$Pstack
 )
 if ($Strict) { $AgyDefaults = $true }
 $ErrorActionPreference = 'Stop'
@@ -47,6 +49,11 @@ $blocks = @(@($Add -split '[,\s]+' | Where-Object { $_ }) + @(if ($Rules -eq 'un
 if ($blocks -contains 'autonomous' -and $Rules -eq 'basic') {
     Write-Host "`n[중단] 자율형(autonomous)은 개발자용 규칙(-Rules dev 또는 unity)에서만 쓸 수 있습니다." -ForegroundColor Yellow; exit 1
 }
+# Autonomous rules route work through pstack, so it comes with them.
+if ($blocks -contains 'autonomous') { $Pstack = [switch]$true }
+if ($Pstack -and $Rules -eq 'basic') {
+    Write-Host "`n[중단] pstack은 개발자용 규칙(-Rules dev 또는 unity)에서만 쓸 수 있습니다." -ForegroundColor Yellow; exit 1
+}
 foreach ($b in $blocks) {
     if (-not (Test-Path (Join-Path $pkg "harness\blocks\$b.md"))) {
         Write-Host "`n[중단] 없는 분야입니다: $b (있는 분야: $((Get-ChildItem (Join-Path $pkg 'harness\blocks') -Filter *.md).BaseName -join ', '))" -ForegroundColor Yellow; exit 1
@@ -62,6 +69,8 @@ $plugins = [ordered]@{
     caveman  = @{ repo = 'JuliusBrussee/caveman'; tag = 'v5.0.0'; sha = '4df9715b97f1e7bfb2d5ca8a25a3a4526a8f977e' }
     ponytail = @{ repo = 'DietrichGebert/ponytail'; tag = 'v5.3.3'; sha = '7801d061243d7b753bad0e0b3c057cd250b11755' }
 }
+# pstack lives in Cursor's marketplace (name cursor-plugins); Claude only.
+if ($Pstack) { $plugins.pstack = @{ repo = 'cursor/plugins'; tag = 'v0.15.50'; sha = '398a4386fc824cb5e5aa538b156fccc93c73857a'; market = 'cursor-plugins' } }
 
 function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
 function Stop-Install($msg) { Write-Host "`n[중단] $msg" -ForegroundColor Yellow; exit 1 }
@@ -127,9 +136,12 @@ Write-Host @'
   - 매번 대화할 때 핵심 규칙을 다시 알려주는 장치(알림 훅)를 등록합니다.
   - 한글 파일을 깨뜨리는 명령, 위험한 git 명령을 실행 전에 막는 장치(안전 훅)를 등록합니다.
 '@
-if ($NoPlugins) { Write-Host '  - 플러그인은 설치하지 않습니다 (-NoPlugins).' }
+if ($NoPlugins) {
+    Write-Host '  - 플러그인은 설치하지 않습니다 (-NoPlugins).'
+    if ($Pstack) { Write-Host '    주의: 자율형/pstack 규칙은 pstack 플러그인을 씁니다. README "pstack"의 명령으로 직접 설치하세요.' -ForegroundColor Yellow }
+}
 else {
-    Write-Host '  - caveman(짧은 답변), ponytail(코드는 필요한 만큼만) 플러그인을 인터넷(GitHub)에서 받아 설치합니다. 버전은 고정되어 있습니다.'
+    Write-Host "  - caveman(짧은 답변), ponytail(코드는 필요한 만큼만)$(if ($Pstack) { ', pstack(작업 절차, Claude만)' }) 플러그인을 인터넷(GitHub)에서 받아 설치합니다. 버전은 고정되어 있습니다."
     foreach ($k in $plugins.Keys) { Write-Host "      $k $($plugins[$k].tag)  https://github.com/$($plugins[$k].repo)" }
     Write-Host '    받지 않으려면 -NoPlugins 옵션으로 실행하세요.'
 }
@@ -262,10 +274,10 @@ if ($AgyDefaults) {
 }
 
 # 4. Plugins (use the CLIs, so only against the real home)
-Step '4/5 플러그인 설치: caveman, ponytail'
+Step "4/5 플러그인 설치: $($plugins.Keys -join ', ')"
 if ($NoPlugins) { '  건너뜀: -NoPlugins' }
 elseif (-not $realHome) { Write-Warning '건너뜀: 플러그인은 실제 사용자 폴더에만 설치됩니다.' }
-elseif ($PSCmdlet.ShouldProcess('caveman, ponytail', 'install plugins')) {
+elseif ($PSCmdlet.ShouldProcess($plugins.Keys -join ', ', 'install plugins')) {
     # A marketplace already added from an unpinned source cannot be re-added pinned (both CLIs refuse); keep it and say so.
     $unpinned = @()
     # The Claude desktop app alone has no `claude` command; plugins installed by the CLI also reach the app's Code tab
@@ -273,10 +285,12 @@ elseif ($PSCmdlet.ShouldProcess('caveman, ponytail', 'install plugins')) {
     elseif (Install-WithWinget claude 'Anthropic.ClaudeCode' 'Claude Code(플러그인 설치용)') {
         try { $known = @((claude plugin marketplace list --json) -join "`n" | ConvertFrom-Json) } catch { $known = @() }
         foreach ($name in $plugins.Keys) {
-            $pl = $plugins[$name]; $cur = $known | Where-Object { $_.name -eq $name }
+            $pl = $plugins[$name]; $m = if ($pl.market) { $pl.market } else { $name }
+            $cur = $known | Where-Object { $_.name -eq $m }
             if (-not $cur) { claude plugin marketplace add "$($pl.repo)#$($pl.sha)" }
-            elseif ($cur.ref -notin @($pl.sha, $pl.tag)) { $unpinned += "Claude $name" }  # tag = pinned by an older harness
-            claude plugin install "$name@$name"
+            # Pinned = same repo (not a fork) at the reviewed commit; a tag can be moved, so it no longer counts.
+            elseif ($cur.repo -ne $pl.repo -or $cur.ref -ne $pl.sha) { $unpinned += "Claude $name" }
+            claude plugin install "$name@$m"
         }
     } else { Write-Warning '건너뜀: claude 명령이 없어 Claude 플러그인을 설치하지 못했습니다. 규칙은 설치됩니다. 나중에 Claude Code를 설치하고 설치하기.bat를 다시 실행하세요.' }
     if ($has.codex -and -not (Get-Command codex -ErrorAction SilentlyContinue)) {
@@ -286,7 +300,7 @@ elseif ($PSCmdlet.ShouldProcess('caveman, ponytail', 'install plugins')) {
         $toml = Join-Path $HomeDir '.codex\config.toml'
         $cfg = if (Test-Path $toml) { [IO.File]::ReadAllText($toml) } else { '' }
         if ($cfg -notmatch '(?m)^\[marketplaces\.ponytail\]') { codex plugin marketplace add $pl.repo --ref $pl.sha }
-        elseif ($cfg -notmatch "(?m)^\[marketplaces\.ponytail\][^\[]*^ref = `"($([regex]::Escape($pl.sha))|$([regex]::Escape($pl.tag)))`"") { $unpinned += 'Codex ponytail' }
+        elseif ($cfg -notmatch "(?m)^\[marketplaces\.ponytail\][^\[]*^ref = `"$([regex]::Escape($pl.sha))`"") { $unpinned += 'Codex ponytail' }
         codex plugin add 'ponytail@ponytail'
         # caveman has no Codex marketplace; its own installer adds the Codex skills + SessionStart hook
         npx -y "github:$($plugins.caveman.repo)#$($plugins.caveman.sha)" -- --only codex

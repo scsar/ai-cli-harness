@@ -52,6 +52,9 @@ Check (((Get-PreviousChoice $h).Blocks -join ',') -eq 'meeting') 'G: meeting not
 Check ((Format-InstallArgs (Get-InstallArgs 'basic' @() $false $true)) -eq '-NoPlugins -Rules basic') 'H: no-plugins checkbox'
 Check ((Format-InstallArgs (Get-InstallArgs 'basic' @('autonomous', 'web') $false)) -eq '-Add web -Rules basic') 'I: basic drops autonomous'
 Check ((Format-InstallArgs (Get-InstallArgs 'dev' @('autonomous') $false)) -eq '-Add autonomous -Rules dev') 'I: dev keeps autonomous'
+Check ((Format-InstallArgs (Get-InstallArgs 'dev' @() $false $false $true)) -match '-Pstack') 'J: dev passes -Pstack'
+Check ((Format-InstallArgs (Get-InstallArgs 'basic' @() $false $false $true)) -notmatch '-Pstack') 'J: basic drops pstack'
+Check ((Format-InstallArgs (Get-InstallArgs 'dev' @('autonomous') $false $false $true)) -eq '-Add autonomous -Rules dev') 'J: autonomous needs no -Pstack flag'
 Remove-Item -Recurse -Force $h
 
 if ($fail) { "$fail check(s) failed"; exit 1 } else { 'all checks OK' }
