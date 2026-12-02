@@ -47,7 +47,7 @@ if (-not $ruleFiles) { '    (없음. CLAUDE.md가 하네스가 만든 파일이 
 foreach ($rel in $ruleFiles) { "    $rel -> $(if ($local) { 'CLAUDE.local.md 내용(내 규칙)만 남김' } else { '백업 폴더로 옮김' })" }
 @'
 
-  그대로 두는 것: CLAUDE.local.md(내 규칙), caveman/ponytail 플러그인, agy 기본값, 지금까지의 백업.
+  그대로 두는 것: CLAUDE.local.md(내 규칙), 플러그인(pstack, 이전 버전의 caveman/ponytail), agy 기본값, 지금까지의 백업.
   바꾸기 전 상태는 모두 사용자 폴더\.claude\backups\harness-uninstall-* 에 보관합니다.
 '@
 if (-not ($hookFiles -or $harnessFiles -or $ruleFiles)) { Stop-Uninstall '제거할 하네스가 없습니다. 아무것도 바뀌지 않았습니다.' }
@@ -101,6 +101,9 @@ foreach ($rel in $ruleFiles) {
 Step '제거 완료. 이제 할 일'
 '  1. 열려 있는 Claude(또는 Codex, agy) 창을 모두 닫고 다시 엽니다.'
 '  2. 플러그인도 지우려면:'
+'       claude plugin uninstall pstack@pstack-claude'
+'       codex plugin remove pstack@pstack-claude'
+'     이전 버전이 넣은 caveman, ponytail도 지우려면:'
 '       claude plugin uninstall caveman@caveman; claude plugin uninstall ponytail@ponytail'
 '       codex plugin remove ponytail@ponytail'
 '     Codex의 caveman은 caveman 자체 설치기로 넣었으므로 caveman 안내(github.com/JuliusBrussee/caveman)를 따릅니다.'

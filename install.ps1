@@ -4,12 +4,12 @@
   Easiest way: double-click 설치하기.bat.
 .EXAMPLE
   .\install.ps1 -WhatIf        # show what would change, change nothing
-  .\install.ps1                # harness, reminder hooks, caveman + ponytail (asks Y/N first)
+  .\install.ps1                # harness, reminder hooks (asks Y/N first); -Rules dev/unity also installs pstack
   .\install.ps1 -Yes           # same, without the Y/N question
   .\install.ps1 -AgyDefaults   # agy asks less: sandboxed commands, auto-approved workspace edits
   .\install.ps1 -Rules dev     # rules for developers (basic = non-developers, unity = developers + Unity)
   .\install.ps1 -Rules dev -Add web,data   # plus domain blocks from harness\blocks\ (rules + their guard rules)
-  .\install.ps1 -NoPlugins     # skip caveman + ponytail and the update check (no GitHub access)
+  .\install.ps1 -NoPlugins     # skip pstack and the update check (no GitHub access)
   .\install.ps1 -Strict        # also add Claude's own deny rules (secrets, Unity files, force push) + agy sandbox defaults
 #>
 [CmdletBinding(SupportsShouldProcess)]
@@ -53,10 +53,12 @@ $realHome = ((Resolve-Path $HomeDir).Path -eq (Resolve-Path $HOME).Path)
 $merge = Join-Path $pkg 'tools\merge-config.js'
 # Plugins are pinned to the commit of a reviewed release (tags can be moved; a commit cannot).
 # Update tag + sha together, only after reading that release.
+# pstack (workflow) is for developer rules only; the harness itself never depends on it.
+# pstack-claude has no release tags, so `tag` is the commit date it was reviewed at.
 $plugins = [ordered]@{
-    caveman  = @{ repo = 'JuliusBrussee/caveman'; tag = 'v5.0.0'; sha = '4df9715b97f1e7bfb2d5ca8a25a3a4526a8f977e' }
-    ponytail = @{ repo = 'DietrichGebert/ponytail'; tag = 'v5.3.3'; sha = '7801d061243d7b753bad0e0b3c057cd250b11755' }
+    pstack = @{ repo = 'michael-denyer/pstack-claude'; market = 'pstack-claude'; tag = '2026-12-01'; sha = '98155c283e53580985a4206cd29349ed9ec40fbe' }
 }
+$withPlugins = -not $NoPlugins -and $Rules -ne 'basic'
 
 function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
 function Stop-Install($msg) { Write-Host "`n[중단] $msg" -ForegroundColor Yellow; exit 1 }
@@ -123,8 +125,9 @@ Write-Host @'
   - 한글 파일을 깨뜨리는 명령, 위험한 git 명령을 실행 전에 막는 장치(안전 훅)를 등록합니다.
 '@
 if ($NoPlugins) { Write-Host '  - 플러그인은 설치하지 않습니다 (-NoPlugins).' }
+elseif (-not $withPlugins) { Write-Host '  - 비개발자용 규칙에는 플러그인을 설치하지 않습니다.' }
 else {
-    Write-Host '  - caveman(짧은 답변), ponytail(코드는 필요한 만큼만) 플러그인을 인터넷(GitHub)에서 받아 설치합니다. 버전은 고정되어 있습니다.'
+    Write-Host '  - pstack(작업 방식: 계획, 서브에이전트, 리뷰) 플러그인을 인터넷(GitHub)에서 받아 설치합니다. 버전은 고정되어 있습니다.'
     foreach ($k in $plugins.Keys) { Write-Host "      $k $($plugins[$k].tag)  https://github.com/$($plugins[$k].repo)" }
     Write-Host '    받지 않으려면 -NoPlugins 옵션으로 실행하세요.'
 }
@@ -253,10 +256,11 @@ if ($AgyDefaults) {
 }
 
 # 4. Plugins (use the CLIs, so only against the real home)
-Step '4/5 플러그인 설치: caveman, ponytail'
+Step '4/5 플러그인 설치: pstack'
 if ($NoPlugins) { '  건너뜀: -NoPlugins' }
+elseif (-not $withPlugins) { '  건너뜀: 비개발자용 규칙' }
 elseif (-not $realHome) { Write-Warning '건너뜀: 플러그인은 실제 사용자 폴더에만 설치됩니다.' }
-elseif ($PSCmdlet.ShouldProcess('caveman, ponytail', 'install plugins')) {
+elseif ($PSCmdlet.ShouldProcess('pstack', 'install plugins')) {
     # A marketplace already added from an unpinned source cannot be re-added pinned (both CLIs refuse); keep it and say so.
     $unpinned = @()
     # The Claude desktop app alone has no `claude` command; plugins installed by the CLI also reach the app's Code tab
@@ -264,23 +268,22 @@ elseif ($PSCmdlet.ShouldProcess('caveman, ponytail', 'install plugins')) {
     elseif (Install-WithWinget claude 'Anthropic.ClaudeCode' 'Claude Code(플러그인 설치용)') {
         try { $known = @((claude plugin marketplace list --json) -join "`n" | ConvertFrom-Json) } catch { $known = @() }
         foreach ($name in $plugins.Keys) {
-            $pl = $plugins[$name]; $cur = $known | Where-Object { $_.name -eq $name }
+            $pl = $plugins[$name]; $cur = $known | Where-Object { $_.name -eq $pl.market }
             if (-not $cur) { claude plugin marketplace add "$($pl.repo)#$($pl.sha)" }
-            elseif ($cur.ref -notin @($pl.sha, $pl.tag)) { $unpinned += "Claude $name" }  # tag = pinned by an older harness
-            claude plugin install "$name@$name"
+            elseif ($cur.ref -ne $pl.sha) { $unpinned += "Claude $name" }
+            claude plugin install "$name@$($pl.market)"
         }
     } else { Write-Warning '건너뜀: claude 명령이 없어 Claude 플러그인을 설치하지 못했습니다. 규칙은 설치됩니다. 나중에 Claude Code를 설치하고 설치하기.bat를 다시 실행하세요.' }
     if ($has.codex -and -not (Get-Command codex -ErrorAction SilentlyContinue)) {
         Write-Warning '건너뜀: codex 명령이 없어 Codex 플러그인을 설치하지 못했습니다. 규칙은 설치됩니다.'
     } elseif ($has.codex) {
-        $pl = $plugins.ponytail
+        $pl = $plugins.pstack; $m = [regex]::Escape($pl.market)
         $toml = Join-Path $HomeDir '.codex\config.toml'
         $cfg = if (Test-Path $toml) { [IO.File]::ReadAllText($toml) } else { '' }
-        if ($cfg -notmatch '(?m)^\[marketplaces\.ponytail\]') { codex plugin marketplace add $pl.repo --ref $pl.sha }
-        elseif ($cfg -notmatch "(?m)^\[marketplaces\.ponytail\][^\[]*^ref = `"($([regex]::Escape($pl.sha))|$([regex]::Escape($pl.tag)))`"") { $unpinned += 'Codex ponytail' }
-        codex plugin add 'ponytail@ponytail'
-        # caveman has no Codex marketplace; its own installer adds the Codex skills + SessionStart hook
-        npx -y "github:$($plugins.caveman.repo)#$($plugins.caveman.sha)" -- --only codex
+        if ($cfg -notmatch "(?m)^\[marketplaces\.$m\]") { codex plugin marketplace add $pl.repo --ref $pl.sha }
+        elseif ($cfg -notmatch "(?m)^\[marketplaces\.$m\][^\[]*^ref = `"$([regex]::Escape($pl.sha))`"") { $unpinned += 'Codex pstack' }
+        codex plugin add "pstack@$($pl.market)"
+        '  참고: Codex에서 pstack 라우팅 훅은 codex를 한 번 실행해 /hooks 에서 승인해야 켜집니다.'
     }
     if ($has.agy) { & $(if (Get-Command agy -ErrorAction SilentlyContinue) { 'agy' } else { $agyExe }) plugin import claude }
     if ($unpinned) { Write-Host "  참고: 이미 설치된 플러그인($($unpinned -join ', '))은 버전 고정 없이 그대로 둡니다. 고정하는 방법은 README의 '플러그인 버전 고정'을 보세요." -ForegroundColor Yellow }
