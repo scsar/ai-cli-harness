@@ -52,7 +52,11 @@ $kept = @()
 if (-not $PSBoundParameters.ContainsKey('Rules') -and $prevRules) { $Rules = $prevRules; $kept += "규칙 $Rules" }
 if (-not $PSBoundParameters.ContainsKey('Strict') -and (Test-Path (Join-Path $HomeDir '.claude\harness-strict.json'))) { $Strict = [switch]$true; $kept += '-Strict' }
 if (-not $PSBoundParameters.ContainsKey('Pstack') -and $prev.pstack -and $Rules -ne 'basic') { $Pstack = [switch]$true; $kept += '-Pstack' }
-if (-not $PSBoundParameters.ContainsKey('NoPlugins') -and (Get-PreviousChoice $HomeDir).NoPlugins) { $NoPlugins = [switch]$true; $kept += '-NoPlugins' }
+$pc = Get-PreviousChoice $HomeDir
+if (-not $PSBoundParameters.ContainsKey('NoPlugins') -and $pc.NoPlugins) {
+    $NoPlugins = [switch]$true; $kept += '-NoPlugins'
+    if ($pc.LegacyNoPlugins) { Write-Host "1.8.x 이하 설치에는 플러그인 선택 기록이 없어 이번에는 플러그인을 받지 않습니다. 받으려면 설치 창에서 '플러그인 없이 설치'를 해제하거나 PowerShell에서 .\install.ps1 -NoPlugins:`$false 로 실행하세요." -ForegroundColor Yellow }
+}
 if ($Strict) { $AgyDefaults = $true }
 # Domain blocks: -Rules unity is dev + the unity block (kept for older .bat files and scripts).
 # Meetings were built into every rule set before 1.5.0, and dev starts with them on.
@@ -74,7 +78,7 @@ if ($blocks -contains 'autonomous') { $Pstack = [switch]$true }
 # Claude users of autonomous need pstack; with -NoPlugins it must be there already. Codex/agy-only PCs work without it.
 if ($blocks -contains 'autonomous' -and $NoPlugins -and $claudeUsed) {
     if (-not (Test-UserPstack)) {
-        Write-Host "`n[중단] 자율형(autonomous)은 pstack 플러그인이 필요합니다. -NoPlugins를 빼고 설치하거나, README `"pstack`"의 명령으로 pstack을 먼저 설치하세요." -ForegroundColor Yellow; exit 1
+        Write-Host "`n[중단] 자율형(autonomous)은 pstack 플러그인이 필요합니다. -NoPlugins를 빼고(지난번 선택이면 설치 창에서 해제하거나 -NoPlugins:`$false) 설치하거나, README `"pstack`"의 명령으로 pstack을 먼저 설치하세요." -ForegroundColor Yellow; exit 1
     }
 }
 if ($Pstack -and $Rules -eq 'basic') {
@@ -133,9 +137,9 @@ function Test-Pinned($cur, $pl) {
 # Returns $null when there is no such table (then it is added), else $true / $false.
 function Test-CodexPinned([string]$cfg, $pl) {
     $q = '["'']'
-    $m = [regex]::Match($cfg, '(?ms)^[ \t]*\[marketplaces\.ponytail\][ \t]*\r?$(.*?)(?=^[ \t]*\[|\z)')
+    $m = [regex]::Match($cfg, '(?ms)^[ \t]*\[[ \t]*marketplaces[ \t]*\.[ \t]*(ponytail|"ponytail"|''ponytail'')[ \t]*\][ \t]*(#[^\r\n]*)?\r?$(.*?)(?=^[ \t]*\[|\z)')
     if (-not $m.Success) { return $null }
-    $sec = $m.Groups[1].Value
+    $sec = $m.Groups[3].Value
     return ($sec -match "(?m)^[ \t]*source[ \t]*=[ \t]*${q}https://github\.com/$([regex]::Escape($pl.repo))(\.git)?${q}" -and
         $sec -match "(?m)^[ \t]*ref[ \t]*=[ \t]*${q}$([regex]::Escape($pl.sha))${q}")
 }
@@ -280,7 +284,7 @@ if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($
     $reminder = $reminder.TrimEnd()
     if ($blocks -contains 'meeting') {
         $next = ([regex]::Matches($reminder, '(?m)^\d+\.')).Count + 1
-        $reminder += "$nl$next. Check-in meeting (`"회의`") at a safe stopping point after context compaction, ~15 user requests or ~50 tool calls, or a direction change. Skip for short simple sessions.$(if ($blocks -contains 'autonomous') { ' During an autonomous run, write it to the status file and keep going.' })"
+        $reminder += "$nl$next. Check-in meeting (`"회의`") at a safe stopping point after context compaction, ~15 user requests or ~50 tool calls, or a direction change. Skip for short simple sessions. During an autonomous run, write it to the status file and keep going."
     }
     if ($blocks -contains 'autonomous') {
         # Item 2 (plan approval) is replaced, not contradicted by a later line.

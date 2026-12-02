@@ -60,7 +60,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 3. **Strict 모드**: Claude 자체 차단 규칙을 한 겹 더 겁니다(아래 "엄격 모드" 참고).
 4. **플러그인 없이 설치**: caveman, ponytail을 GitHub에서 받지 않습니다. 외부 프로그램 설치가 막힌 회사 PC에서 고르시면 됩니다.
 
-어떤 조합을 고르든 계획 승인, 백업, 안전 훅 같은 기본 안전 장치는 똑같이 적용됩니다. 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 창은 지난번에 고른 상태로 열리며, **창에서 체크를 푼 항목은 다시 설치할 때 꺼집니다.** 창 없이(`설치하기-개발자.bat`, 옵션 없는 `install.ps1`) 다시 설치하면 지정하지 않은 선택(규칙 종류, 분야, Strict, pstack, 플러그인 없이 설치)은 지난번 그대로 유지하고, 설치 첫 줄에 무엇을 유지했는지 알려줍니다. 처음 설치하는 개발자용과 1.5.0 이전에서 올라오는 경우에는 `meeting`이 함께 켜집니다(`autonomous`를 고른 경우는 제외).
+어떤 조합을 고르든 백업, 안전 훅, 지우기·배포·외부 전송 전 확인 같은 기본 안전 장치는 똑같이 적용됩니다(계획 승인은 `autonomous`에서만 빠집니다). 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 창은 지난번에 고른 상태로 열리며, **창에서 체크를 푼 항목은 다시 설치할 때 꺼집니다.** 창 없이(`설치하기-개발자.bat`, 옵션 없는 `install.ps1`) 다시 설치하면 지정하지 않은 선택(규칙 종류, 분야, Strict, pstack, 플러그인 없이 설치)은 지난번 그대로 유지하고, 설치 첫 줄에 무엇을 유지했는지 알려줍니다. 1.8.x 이하에서 올라오면 플러그인 선택 기록이 없어 플러그인을 받지 않습니다(받으려면 창에서 '플러그인 없이 설치'를 해제). 처음 설치하는 개발자용과 1.5.0 이전에서 올라오는 경우에는 `meeting`이 함께 켜집니다(`autonomous`를 고른 경우는 제외).
 
 창 없이 바로 설치하고 싶다면 `설치하기-개발자.bat`(개발자용)이나 `설치하기-유니티.bat`(개발자용 + `unity`)을 더블클릭하면 됩니다. 창을 열 수 없는 PC에서는 `설치하기.bat`이 자동으로 비개발자용 콘솔 설치로 넘어갑니다.
 
@@ -150,7 +150,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
     claude plugin marketplace remove caveman --scope user; claude plugin marketplace remove ponytail --scope user   # Claude (--scope 없이 쓰면 모든 범위에서 지워짐)
     codex plugin marketplace remove ponytail                                              # Codex
     ```
-- **pstack:** 개발자용 선택 플러그인입니다(`-Pstack`, `autonomous`를 고르면 자동 포함, Claude만). 작업 절차 스킬(`/pstack:poteto-mode` 등)을 씁니다. 진행 방식은 하네스 규칙이 우선합니다. `-NoPlugins`로 설치했다면 직접 설치할 수 있습니다. `autonomous`를 `-NoPlugins`와 함께 고르면, pstack이 아래 명령으로 먼저 설치되어 있지 않은 한 설치가 멈춥니다.
+- **pstack:** 개발자용 선택 플러그인입니다(`-Pstack`, `autonomous`를 고르면 자동 포함, Claude만). 작업 절차 스킬(`/pstack:poteto-mode` 등)을 씁니다. 진행 방식은 하네스 규칙이 우선합니다. `-NoPlugins`로 설치했다면 직접 설치할 수 있습니다. Claude를 쓰는 PC에서 `autonomous`를 `-NoPlugins`와 함께 고르면, pstack이 아래 명령으로 먼저 설치되어 있지 않은 한 설치가 멈춥니다.
     ```powershell
     claude plugin marketplace add cursor/plugins#398a4386fc824cb5e5aa538b156fccc93c73857a
     claude plugin install pstack@cursor-plugins

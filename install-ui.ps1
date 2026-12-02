@@ -34,12 +34,10 @@ function Get-PreviousChoice([string]$HomeDir) {
     # Meetings were built into every rule set before 1.5.0; keep them on for those installs.
     if ($old -and $c.Blocks -notcontains 'meeting') { $c.Blocks = @($c.Blocks) + 'meeting' }
     $c.Fresh = -not (Test-Path $base)
-    # 1.8.x and older did not record -NoPlugins: without caveman in Claude, assume it was skipped (no surprise download).
-    if (-not $c.Fresh -and -not ($j -and $j.PSObject.Properties['noPlugins'])) {
-        $ip = Join-Path $HomeDir '.claude\plugins\installed_plugins.json'
-        $hasCaveman = $false; try { $hasCaveman = [bool](([IO.File]::ReadAllText($ip) | ConvertFrom-Json).plugins.'caveman@caveman') } catch { }
-        $c.NoPlugins = -not $hasCaveman
-    }
+    # 1.8.x and older did not record -NoPlugins, and installed plugins cannot tell (caveman may come from elsewhere):
+    # download nothing until the user turns plugins on.
+    $c.LegacyNoPlugins = -not $c.Fresh -and -not ($j -and $j.PSObject.Properties['noPlugins'])
+    if ($c.LegacyNoPlugins) { $c.NoPlugins = $true }
     $c.Strict = Test-Path (Join-Path $HomeDir '.claude\harness-strict.json')
     $c
 }

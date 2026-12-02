@@ -59,13 +59,15 @@ Check ((Fmt 'basic' @() $false $false $true) -match '-Pstack:\$false') 'J: basic
 [IO.File]::WriteAllText("$h\.claude\harness-blocks.json", '{"blocks":[],"pstack":true,"noPlugins":true}', $utf8)
 $c = Get-PreviousChoice $h
 Check ($c.Pstack -and $c.NoPlugins) 'G2: pstack and no-plugins read back'
-# G3: 1.8.x recorded no noPlugins: without caveman in Claude it counts as no-plugins (no surprise download), with caveman not
+# G3 (Get-PreviousChoice only): 1.8.x recorded no noPlugins, so nothing is downloaded until the user turns plugins on
 [IO.File]::WriteAllText("$h\.claude\CLAUDE.base.md", "<!-- ai-cli-harness v1.8.1 rules=dev -->`nx", $utf8)
 [IO.File]::WriteAllText("$h\.claude\harness-blocks.json", '{"blocks":[]}', $utf8)
-Check ((Get-PreviousChoice $h).NoPlugins) 'G3: 1.8.x home without caveman = no-plugins'
 New-Item -ItemType Directory -Force "$h\.claude\plugins" | Out-Null
 [IO.File]::WriteAllText("$h\.claude\plugins\installed_plugins.json", '{"version":2,"plugins":{"caveman@caveman":[{"scope":"user"}]}}', $utf8)
-Check (-not (Get-PreviousChoice $h).NoPlugins) 'G3: 1.8.x home with caveman = plugins'
+$c = Get-PreviousChoice $h
+Check ($c.NoPlugins -and $c.LegacyNoPlugins) 'G3: 1.8.x home = no-plugins, even with caveman installed'
+[IO.File]::WriteAllText("$h\.claude\harness-blocks.json", '{"blocks":[],"noPlugins":false}', $utf8)
+Check (-not (Get-PreviousChoice $h).NoPlugins) 'G3: a recorded choice wins'
 Check (-not (Get-PreviousChoice (Join-Path $h 'none')).NoPlugins) 'G3: a fresh home = plugins'
 # K: turning everything off in the window really turns it off (a temp home installed with web + strict)
 $k = Join-Path $env:TEMP "harness-ui-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))"

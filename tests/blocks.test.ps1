@@ -56,7 +56,11 @@ Check ($x.exit -ne 0 -and $x.out -match 'nosuchblock' -and -not (Test-Path "$($x
 
 # E. meeting block: rule text and the reminder line come only with -Add meeting
 $m = Install @('-Rules', 'basic', '-Add', 'meeting')
-Check ((& $body $m.home) -match '### Check-in meetings' -and (& $read "$($m.home)\.claude\harness-reminder.md") -match 'Check-in meeting') 'E: meeting block adds rules and reminder line'
+Check ((& $body $m.home) -match '### Check-in meetings' -and (& $read "$($m.home)\.claude\harness-reminder.md") -match 'Check-in meeting.*During an autonomous run, write it to the status file and keep going') 'E: meeting block adds rules and reminder line (with the autonomous-run exception)'
+# A 1.8.x home (no noPlugins record) reinstalled from the console downloads nothing and says how to turn plugins on
+[IO.File]::WriteAllText("$($m.home)\.claude\harness-blocks.json", '{"blocks":["meeting"]}', $utf8)
+$lg = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $m.home -Yes 2>&1 | Out-String
+Check ($LASTEXITCODE -eq 0 -and $lg -match '1\.8\.x' -and $lg -match 'NoPlugins:\$false' -and ((& $read "$($m.home)\.claude\harness-blocks.json") | ConvertFrom-Json).noPlugins) 'E: 1.8.x home reinstall keeps no-plugins and explains it'
 Check ((& $body $p.home) -notmatch 'Check-in meeting' -and (& $read "$($p.home)\.claude\harness-reminder.md") -notmatch 'Check-in meeting') 'E: no meeting without the block'
 
 # K. autonomous block: developer rules only; installed in place of the approval + subagent sections and reminder item 2; no automatic meeting
@@ -79,7 +83,7 @@ Check ($kn.exit -ne 0 -and $kn.out -match 'README "pstack"' -and -not (Test-Path
 $kl = Install @('-Rules', 'dev', '-Add', 'autonomous') 'local'
 Check ($kl.exit -ne 0 -and -not (Test-Path "$($kl.home)\.claude\CLAUDE.base.md")) 'K: a project-only (local) pstack does not count'
 $ko = Install @('-Rules', 'dev', '-Add', 'autonomous')
-Check ($ko.exit -eq 0 -and (& $body $ko.home) -match '### Autonomous mode') 'K: no Claude plugins folder (Codex/agy only): autonomous installs without pstack'
+Check ($ko.exit -eq 0 -and (& $body $ko.home) -match '### Autonomous mode') 'K: no Claude plugins folder and no claude command: autonomous installs without pstack'
 $kg = Install @('-Rules', 'dev', '-Add', 'autonomous') 'user'
 Remove-Item -Recurse -Force "$($kg.home)\.claude\plugins\cache"
 $null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $kg.home -Yes 2>&1
@@ -111,6 +115,8 @@ Check ((Test-CodexPinned "[marketplaces.ponytail]`r`nsource_type = `"git`"`r`nso
 Check ((Test-CodexPinned "  [marketplaces.ponytail]`n  source = 'https://github.com/D/p'`n  ref='$sha'`n" $cp) -eq $true) 'K: Codex pinned (indented, single quotes)'
 Check ((Test-CodexPinned "[marketplaces.ponytail]`nsource = `"https://github.com/F/p.git`"`nref = `"$sha`"`n" $cp) -eq $false) 'K: Codex fork is not pinned'
 Check ((Test-CodexPinned "[marketplaces.ponytail]`nsource = `"https://github.com/D/p.git`"`n[plugins.x]`nref = `"$sha`"`n" $cp) -eq $false) 'K: Codex ref in another table does not count'
+Check ((Test-CodexPinned "[marketplaces.ponytail] # kept`nsource = `"https://github.com/D/p.git`"`nref = `"$sha`"`n" $cp) -eq $true) 'K: Codex header with a trailing comment'
+Check ((Test-CodexPinned "[ marketplaces . `"ponytail`" ]`nsource = `"https://github.com/D/p.git`"`nref = `"$sha`"`n" $cp) -eq $true) 'K: Codex header with a quoted, spaced key'
 
 # L. fewest-docs rule: in the rules and in reminder line 7 (no new numbered line)
 Check ((& $body $d.home) -match '### Comments and docs' -and (& $read "$($d.home)\.claude\harness-reminder.md") -match '(?m)^7\. .*Fewest docs') 'L: dev has the comments-and-docs rule and reminder'

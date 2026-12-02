@@ -29,7 +29,7 @@ for its field:
 | `web` | Web apps. Keep secrets out of browser-exposed env vars, print the target DB before touching it, never edit an applied migration | Asks before DB resets, `DROP TABLE` through a DB client, and production deploys or publishes (`--dry-run` is fine) |
 | `data` | Analysis and ML. Treat inputs as read-only, inspect data before analysis, compare row counts around joins, split before preprocessing | None |
 | `unity` | Unity. Never hand-edit scenes or prefabs; use unityMCP | Blocks writing `.unity`, `.prefab`, `.asset`, `.meta` |
-| `autonomous` | Developer rules only. Reversible local work proceeds, then is reported; deletes, deploys, external sends and hook changes still ask first. No automatic `meeting`; installs the pstack plugin (Claude only). With `-NoPlugins`, install stops unless pstack is already installed (user scope) | None (guard unchanged) |
+| `autonomous` | Developer rules only. Reversible local work proceeds, then is reported; deletes, deploys, external sends and hook changes still ask first. No automatic `meeting`; installs the pstack plugin (Claude only). On a PC that uses Claude, with `-NoPlugins`, install stops unless pstack is already installed (user scope) | None (guard unchanged) |
 | `meeting` | Long sessions (pre-checked for `dev` in the install window). Stop at a safe point and review goal, progress and open decisions with the user. Part of every rule set before 1.5.0 | None |
 
 Blocks you do not pick are turned off, both their rules and their guard checks.
@@ -42,7 +42,8 @@ of the three CLIs is found, the installer offers to install Node.js or Claude Co
 1. Download the release zip and extract it.
 2. Double-click `설치하기.bat`. A window lets you pick the rule set, the blocks, strict mode and whether to skip the
    plugins. It opens with your current choices; anything you uncheck is turned off. A reinstall without the window keeps
-   every choice it is not given (rule set, blocks, strict, pstack, no-plugins) and prints what it kept.
+   every choice it is not given (rule set, blocks, strict, pstack, no-plugins) and prints what it kept. An upgrade from 1.8.x or older has no plugin record, so it downloads no plugins until you
+   uncheck "no plugins" in the window.
    To skip the window, use `설치하기-개발자.bat` (dev) or `설치하기-유니티.bat` (dev + unity).
 3. Read the preview and type `Y`. Then restart the CLIs. If you use Codex, run `codex` once and approve the new hooks.
 
