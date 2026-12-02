@@ -7,7 +7,7 @@
 - 규칙 3종: 비개발자(basic, 협력형), 개발자 협력형(dev, 기본), 개발자 자율형(dev + `autonomous` 분야). 비개발자 자율형은 없습니다(설치가 멈춤).
 - pstack: 원본 `cursor/plugins`, 커밋 `398a4386`(v0.15.50) 고정, Claude만, user 범위.
   - 개발자용 선택 옵션: `install.ps1 -Pstack`, 설치 창의 pstack 체크박스.
-  - `autonomous`를 고르면 항상 함께 설치됩니다. `-NoPlugins`와 함께면 설치하지 않고 경고만 합니다.
+  - `autonomous`를 고르면 항상 함께 설치됩니다. `-NoPlugins`와 함께면, pstack이 이미 user 범위로 설치되어 있지 않은 한 아무것도 바꾸지 않고 설치를 멈춥니다(테스트는 가짜 `installed_plugins.json`으로 확인).
 - caveman, ponytail은 그대로 기본 설치입니다.
 - 플러그인 고정 확인: 같은 저장소(포크 아님)이고 sha가 같아야 고정으로 봅니다. 태그는 인정하지 않습니다.
 - 주석·문서 최소화 규칙(dev·basic·meeting·리마인더 7번 줄): 남길 것은 검증할 수 있는 산출물(테스트, 스크립트, 이미지) > 작업당 md 하나(현재 상태로 다시 씀) > 주석. 보고서는 요청할 때만 파일로. 메모·주석은 코드와 대조한 뒤 따름. 회의록 파일은 만들지 않음.
@@ -24,13 +24,8 @@
 
 - v1.8.1 릴리스(2026-12-02): 가드 수정 2건(437db9a, 9d46186 / PR #1). 태그, Release, zip 올라감. `PstackMerge`에 main 병합 완료(64676f8).
 
-## 정할 것
-
-1. 자율형 + `-NoPlugins`를 경고로 둘지, 설치 중단으로 바꿀지.
-
 ## Start Here
 
-1. 집 PC 작업과 병합: `git fetch origin`, `git diff PstackMerge <집 브랜치>`로 비교한 뒤 겹치는 부분을 정리합니다. 집 PC 결정(caveman·ponytail 유지, 원본 pstack)은 이미 반영했습니다. README, CHANGELOG, HANDOFF에서 충돌이 날 수 있습니다.
-2. `windows-app-guards` 브랜치에도 `HANDOFF.md`가 있습니다. 합칠 때 두 내용을 한 파일로 정리합니다.
-3. 실제 설치 확인: 테스트용 PC나 계정에서 `install.ps1 -Rules dev -Add autonomous`를 실행하고 `claude plugin list`에 `pstack@cursor-plugins`가 보이는지 확인합니다.
-4. 1.9.0 출시 때 `VERSION`을 1.9.0으로 올립니다(지금 1.8.1).
+1. `windows-app-guards` 브랜치(회사 PC 로컬, 원격에 없음)에도 `HANDOFF.md`가 있습니다. push한 뒤 합칠 때 두 내용을 한 파일로 정리합니다.
+2. 실제 설치 확인: 테스트용 PC나 계정에서 `install.ps1 -Rules dev -Add autonomous`를 실행하고 `claude plugin list`에 `pstack@cursor-plugins`가 보이는지 확인합니다.
+3. 1.9.0 출시 때 `VERSION`을 1.9.0으로 올립니다(지금 1.8.1).

@@ -7,9 +7,14 @@ $utf8 = New-Object System.Text.UTF8Encoding $false
 $fail = 0
 $homes = @()
 function Check($ok, $msg) { if ($ok) { "OK   $msg" } else { "FAIL $msg"; $script:fail++ } }
-function Install([string[]]$extra) {
+function Install([string[]]$extra, [string]$pstackScope) {
     $h = Join-Path $env:TEMP "harness-blocks-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
     New-Item -ItemType Directory -Force "$h\.claude" | Out-Null
+    # Fake a pstack install record so autonomous can install with -NoPlugins.
+    if ($pstackScope) {
+        New-Item -ItemType Directory -Force "$h\.claude\plugins" | Out-Null
+        [IO.File]::WriteAllText("$h\.claude\plugins\installed_plugins.json", "{`"version`":2,`"plugins`":{`"pstack@cursor-plugins`":[{`"scope`":`"$pstackScope`"}]}}", $utf8)
+    }
     $script:homes += $h
     $out = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $h -Yes -NoPlugins @extra 2>&1 | Out-String
     @{ home = $h; out = $out; exit = $LASTEXITCODE }
@@ -53,7 +58,7 @@ Check ((& $body $m.home) -match '### Check-in meetings' -and (& $read "$($m.home
 Check ((& $body $p.home) -notmatch 'Check-in meeting' -and (& $read "$($p.home)\.claude\harness-reminder.md") -notmatch 'Check-in meeting') 'E: no meeting without the block'
 
 # K. autonomous block: developer rules only; replaces approval + subagent rules and adds a reminder line; no automatic meeting
-$k = Install @('-Rules', 'dev', '-Add', 'autonomous')
+$k = Install @('-Rules', 'dev', '-Add', 'autonomous') 'user'
 Check ($k.exit -eq 0 -and (& $body $k.home) -match '### Autonomous mode' -and (& $body $k.home) -match '### Plan approval before execution') 'K: dev + autonomous keeps the collaborative rules and adds the override'
 Check ((& $read "$($k.home)\.claude\harness-reminder.md") -match '(?m)^\d+\. Autonomous mode replaces item 2') 'K: autonomous reminder line'
 $null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $k.home -Rules dev -Yes -NoPlugins 2>&1
@@ -61,7 +66,10 @@ Check ((@(& $blocksOf $k.home) -join ',') -eq 'autonomous') 'K: reinstall keeps 
 $kb = Install @('-Rules', 'basic', '-Add', 'autonomous')
 Check ($kb.exit -ne 0 -and -not (Test-Path "$($kb.home)\.claude\CLAUDE.base.md")) 'K: basic + autonomous stops, nothing written'
 Check ((& $body $d.home) -notmatch '### Autonomous mode') 'K: plain dev has no autonomous rules'
-Check ($k.out -match 'README "pstack"')'K: autonomous + -NoPlugins warns that pstack is not installed'
+$kn = Install @('-Rules', 'dev', '-Add', 'autonomous')
+Check ($kn.exit -ne 0 -and $kn.out -match 'README "pstack"' -and -not (Test-Path "$($kn.home)\.claude\CLAUDE.base.md")) 'K: autonomous + -NoPlugins without pstack stops, nothing written'
+$kl = Install @('-Rules', 'dev', '-Add', 'autonomous') 'local'
+Check ($kl.exit -ne 0 -and -not (Test-Path "$($kl.home)\.claude\CLAUDE.base.md")) 'K: a project-only (local) pstack does not count'
 $kp = Install @('-Rules', 'basic', '-Pstack')
 Check ($kp.exit -ne 0 -and -not (Test-Path "$($kp.home)\.claude\CLAUDE.base.md")) 'K: basic + -Pstack stops, nothing written'
 $src = & $read (Join-Path $Pkg 'install.ps1')

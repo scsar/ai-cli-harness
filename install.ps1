@@ -51,6 +51,17 @@ if ($blocks -contains 'autonomous' -and $Rules -eq 'basic') {
 }
 # Autonomous rules route work through pstack, so it comes with them.
 if ($blocks -contains 'autonomous') { $Pstack = [switch]$true }
+# Without pstack, autonomous rules point at playbooks that do not exist, so -NoPlugins needs a user-scope pstack already.
+if ($blocks -contains 'autonomous' -and $NoPlugins) {
+    $hasPstack = $false
+    $ip = Join-Path $HomeDir '.claude\plugins\installed_plugins.json'
+    if (Test-Path $ip) {
+        try { $hasPstack = [bool](@(([IO.File]::ReadAllText($ip) | ConvertFrom-Json).plugins.'pstack@cursor-plugins') | Where-Object { $_.scope -eq 'user' }) } catch { }
+    }
+    if (-not $hasPstack) {
+        Write-Host "`n[중단] 자율형(autonomous)은 pstack 플러그인이 필요합니다. -NoPlugins를 빼고 설치하거나, README `"pstack`"의 명령으로 pstack을 먼저 설치하세요." -ForegroundColor Yellow; exit 1
+    }
+}
 if ($Pstack -and $Rules -eq 'basic') {
     Write-Host "`n[중단] pstack은 개발자용 규칙(-Rules dev 또는 unity)에서만 쓸 수 있습니다." -ForegroundColor Yellow; exit 1
 }
@@ -138,7 +149,7 @@ Write-Host @'
 '@
 if ($NoPlugins) {
     Write-Host '  - 플러그인은 설치하지 않습니다 (-NoPlugins).'
-    if ($Pstack) { Write-Host '    주의: 자율형/pstack 규칙은 pstack 플러그인을 씁니다. README "pstack"의 명령으로 직접 설치하세요.' -ForegroundColor Yellow }
+    if ($Pstack -and $blocks -notcontains 'autonomous') { Write-Host '    주의: pstack 규칙은 pstack 플러그인을 씁니다. README "pstack"의 명령으로 직접 설치하세요.' -ForegroundColor Yellow }
 }
 else {
     Write-Host "  - caveman(짧은 답변), ponytail(코드는 필요한 만큼만)$(if ($Pstack) { ', pstack(작업 절차, Claude만)' }) 플러그인을 인터넷(GitHub)에서 받아 설치합니다. 버전은 고정되어 있습니다."

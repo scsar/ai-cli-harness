@@ -150,7 +150,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
     claude plugin marketplace remove caveman --scope user; claude plugin marketplace remove ponytail --scope user   # Claude (--scope 없이 쓰면 모든 범위에서 지워짐)
     codex plugin marketplace remove ponytail                                              # Codex
     ```
-- **pstack:** 개발자용 선택 플러그인입니다(`-Pstack`, `autonomous`를 고르면 자동 포함, Claude만). 작업 절차 스킬(`/pstack:poteto-mode` 등)을 씁니다. 진행 방식은 하네스 규칙이 우선합니다. `-NoPlugins`로 설치했다면 직접 설치할 수 있습니다.
+- **pstack:** 개발자용 선택 플러그인입니다(`-Pstack`, `autonomous`를 고르면 자동 포함, Claude만). 작업 절차 스킬(`/pstack:poteto-mode` 등)을 씁니다. 진행 방식은 하네스 규칙이 우선합니다. `-NoPlugins`로 설치했다면 직접 설치할 수 있습니다. `autonomous`를 `-NoPlugins`와 함께 고르면, pstack이 아래 명령으로 먼저 설치되어 있지 않은 한 설치가 멈춥니다.
     ```powershell
     claude plugin marketplace add cursor/plugins#398a4386fc824cb5e5aa538b156fccc93c73857a
     claude plugin install pstack@cursor-plugins
