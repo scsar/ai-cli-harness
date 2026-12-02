@@ -30,11 +30,9 @@ const GIT_RISKY = [
 
 // Target paths of a Codex apply_patch body ("*** Add File: x", "*** Move to: y", ...).
 const PATCH_PATH = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): *(.+?)\s*$/gm;
-// shortcut: scans top-level string fields only, because the exact apply_patch input shape is unverified; recheck with --probe after Codex updates.
-const patchPaths = (ti) => {
-  const text = typeof ti === 'string' ? ti : Object.values(ti).filter((v) => typeof v === 'string').join('\n');
-  return text.includes('*** Begin Patch') ? [...text.matchAll(PATCH_PATH)].map((m) => m[1]) : [];
-};
+// The exact apply_patch input shape is unverified, so every string at any depth is scanned (nested objects, argv arrays).
+const strings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : []);
+const patchPaths = (ti) => strings(ti).filter((s) => s.includes('*** Begin Patch')).flatMap((s) => [...s.matchAll(PATCH_PATH)].map((m) => m[1]));
 
 // Secret files: reading one needs approval. Matched on the file name only.
 const SECRET_FILE = /^(\.env(\..+)?|.+\.(pem|key)|id_(rsa|ed25519).*|credentials.*\.json|\.npmrc|\.pypirc)$/i;
