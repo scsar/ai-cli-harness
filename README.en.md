@@ -41,7 +41,8 @@ of the three CLIs is found, the installer offers to install Node.js or Claude Co
 
 1. Download the release zip and extract it.
 2. Double-click `설치하기.bat`. A window lets you pick the rule set, the blocks, strict mode and whether to skip the
-   plugins. It opens with your current choices; blocks and strict mode you uncheck are turned off.
+   plugins. It opens with your current choices; anything you uncheck is turned off. A reinstall without the window keeps
+   every choice it is not given (rule set, blocks, strict, pstack, no-plugins) and prints what it kept.
    To skip the window, use `설치하기-개발자.bat` (dev) or `설치하기-유니티.bat` (dev + unity).
 3. Read the preview and type `Y`. Then restart the CLIs. If you use Codex, run `codex` once and approve the new hooks.
 
@@ -59,6 +60,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip cave
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # also the pstack plugin (cursor/plugins), developer rules and Claude only; autonomous includes it
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks less (sandboxed commands)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add Claude's own deny rules (see below)
+.\install.ps1 -Strict:$false -Pstack:$false -Add ''                  # turn previous choices off (in PowerShell itself)
 ```
 
 The caveman (short answers) and ponytail (minimal code) plugins are pinned to the commit of a reviewed release
@@ -93,8 +95,8 @@ The caveman (short answers) and ponytail (minimal code) plugins are pinned to th
 - It also turns on the agy sandbox defaults. Codex settings are not changed, but `점검하기.bat` tells you when your
   Codex config has the sandbox or approvals turned off. Claude's OS sandbox is not available on native Windows
   (WSL2 only).
-- The added rules are recorded in `harness-strict.json`. Reinstalling without strict mode, or uninstalling, removes
-  only those.
+- The added rules are recorded in `harness-strict.json`. Unchecking strict mode in the window
+  (`-Strict:$false`), or uninstalling, removes only those. A reinstall without options keeps strict mode.
 
 ## Your own rules
 

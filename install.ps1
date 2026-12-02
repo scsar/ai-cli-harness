@@ -24,26 +24,41 @@ param(
     [switch]$Strict,
     [switch]$Pstack
 )
-if ($Strict) { $AgyDefaults = $true }
 $ErrorActionPreference = 'Stop'
 $pkg = $PSScriptRoot
+# pstack installed for every project (user scope), as Claude records it.
+function Test-UserPstack {
+    $ip = Join-Path $HomeDir '.claude\plugins\installed_plugins.json'
+    try { return [bool](@(([IO.File]::ReadAllText($ip) | ConvertFrom-Json).plugins.'pstack@cursor-plugins') | Where-Object { $_.scope -eq 'user' }) } catch { return $false }
+}
+# A reinstall keeps every choice it is not given: rules, blocks, -Strict, -Pstack, -NoPlugins (the .bat files pass few
+# options, the window passes all of them). Turn one off explicitly, e.g. -Strict:$false or -Add ''.
+$prev = $null; $prevBlocks = @(); $prevVer = $null; $prevRules = $null
+$bj = Join-Path $HomeDir '.claude\harness-blocks.json'
+if (Test-Path $bj) { try { $prev = [IO.File]::ReadAllText($bj) | ConvertFrom-Json; $prevBlocks = @($prev.blocks) } catch { } }
+$bm = Join-Path $HomeDir '.claude\CLAUDE.base.md'
+if (Test-Path $bm) {
+    $first = [IO.File]::ReadAllText($bm) -split "`n" | Select-Object -First 1
+    if ($first -match 'ai-cli-harness v(\S+)') { $v = $null; if ([version]::TryParse($Matches[1], [ref]$v)) { $prevVer = $v } }
+    if ($first -match 'rules=(basic|dev|unity)\b') { $prevRules = $Matches[1] }
+    if ($prevRules -eq 'unity') { $prevBlocks += 'unity' }
+}
+$kept = @()
+if (-not $PSBoundParameters.ContainsKey('Rules') -and $prevRules) { $Rules = $prevRules; $kept += "규칙 $Rules" }
+if (-not $PSBoundParameters.ContainsKey('Strict') -and (Test-Path (Join-Path $HomeDir '.claude\harness-strict.json'))) { $Strict = [switch]$true; $kept += '-Strict' }
+if (-not $PSBoundParameters.ContainsKey('Pstack') -and $prev.pstack -and $Rules -ne 'basic') { $Pstack = [switch]$true; $kept += '-Pstack' }
+if (-not $PSBoundParameters.ContainsKey('NoPlugins') -and $prev.noPlugins) { $NoPlugins = [switch]$true; $kept += '-NoPlugins' }
+if ($Strict) { $AgyDefaults = $true }
 # Domain blocks: -Rules unity is dev + the unity block (kept for older .bat files and scripts).
-# Without -Add, a reinstall keeps the blocks installed before (the window passes -Add explicitly).
 # Meetings were built into every rule set before 1.5.0, and dev starts with them on.
 if (-not $PSBoundParameters.ContainsKey('Add')) {
-    $prevBlocks = @(); $prevVer = $null
-    $bj = Join-Path $HomeDir '.claude\harness-blocks.json'
-    if (Test-Path $bj) { try { $prevBlocks = @(([IO.File]::ReadAllText($bj) | ConvertFrom-Json).blocks) } catch { } }
-    $bm = Join-Path $HomeDir '.claude\CLAUDE.base.md'
-    if (Test-Path $bm) {
-        $first = [IO.File]::ReadAllText($bm) -split "`n" | Select-Object -First 1
-        if ($first -match 'ai-cli-harness v(\S+)') { $v = $null; if ([version]::TryParse($Matches[1], [ref]$v)) { $prevVer = $v } }
-        if ($first -match 'rules=unity') { $prevBlocks += 'unity' }
-    }
-    # autonomous replaces meetings with pstack's own pause and pickup playbooks.
+    # Switching to basic drops autonomous (developer-only) instead of stopping the reinstall.
+    if ($Rules -eq 'basic') { $prevBlocks = @($prevBlocks | Where-Object { $_ -ne 'autonomous' }) }
     $meetingOn = $prevBlocks -notcontains 'autonomous' -and $(if ($prevVer) { $prevVer -lt [version]'1.5.0' } else { -not (Test-Path $bm) -and $Rules -ne 'basic' })
     $Add = (@($prevBlocks) + @(if ($meetingOn) { 'meeting' })) -join ','
+    if ($prevBlocks) { $kept += "분야 $(@($prevBlocks | Select-Object -Unique) -join ',')" }
 }
+if ($kept) { Write-Host "이전 설치의 선택을 유지합니다: $($kept -join ', ') (끄려면 설치 창에서 해제하거나 README '고급: 명령줄 옵션' 참고)" }
 $blocks = @(@($Add -split '[,\s]+' | Where-Object { $_ }) + @(if ($Rules -eq 'unity') { 'unity' }) | ForEach-Object { $_.ToLower() } | Select-Object -Unique)
 # A non-developer cannot review work done first and reported after, so autonomous needs developer rules.
 if ($blocks -contains 'autonomous' -and $Rules -eq 'basic') {
@@ -53,12 +68,7 @@ if ($blocks -contains 'autonomous' -and $Rules -eq 'basic') {
 if ($blocks -contains 'autonomous') { $Pstack = [switch]$true }
 # Without pstack, autonomous rules point at playbooks that do not exist, so -NoPlugins needs a user-scope pstack already.
 if ($blocks -contains 'autonomous' -and $NoPlugins) {
-    $hasPstack = $false
-    $ip = Join-Path $HomeDir '.claude\plugins\installed_plugins.json'
-    if (Test-Path $ip) {
-        try { $hasPstack = [bool](@(([IO.File]::ReadAllText($ip) | ConvertFrom-Json).plugins.'pstack@cursor-plugins') | Where-Object { $_.scope -eq 'user' }) } catch { }
-    }
-    if (-not $hasPstack) {
+    if (-not (Test-UserPstack)) {
         Write-Host "`n[중단] 자율형(autonomous)은 pstack 플러그인이 필요합니다. -NoPlugins를 빼고 설치하거나, README `"pstack`"의 명령으로 pstack을 먼저 설치하세요." -ForegroundColor Yellow; exit 1
     }
 }
@@ -103,6 +113,13 @@ function Install-WithWinget($cmd, $id, $name) {
     if (Get-Command $cmd -ErrorAction SilentlyContinue) { return $true }
     Write-Host "  $name 자동 설치에 실패했습니다." -ForegroundColor Yellow
     return $false
+}
+# Pinned = the marketplace comes from the same repo (not a fork) and its checkout is at the reviewed commit.
+# `claude plugin marketplace list --json` has no ref, so the commit is read from the checkout itself.
+function Test-Pinned($cur, $pl) {
+    if ($cur.repo -ne $pl.repo -or -not $cur.installLocation -or -not (Test-Path $cur.installLocation)) { return $false }
+    $head = & git -C $cur.installLocation rev-parse HEAD 2>$null
+    return ($LASTEXITCODE -eq 0 -and "$head".Trim() -eq $pl.sha)
 }
 
 # 0. Prerequisites, explained in plain Korean
@@ -212,6 +229,10 @@ if ($Rules -eq 'basic') {
 }
 $blockText = ($blocks | ForEach-Object { [IO.File]::ReadAllText((Join-Path $h "blocks\$_.md"), $utf8) }) -join ''
 $ruleText = $ruleText -replace '(?m)^<!-- BLOCKS -->\r?\n', $blockText.Replace('$', '$$')
+# Autonomous takes the place of these two sections, so the rules never say both "wait for OK" and "proceed".
+if ($blocks -contains 'autonomous') {
+    $ruleText = $ruleText -replace '(?ms)^### (Plan approval before execution|Subagents and other agents)\r?\n.*?(?=^##)', ''
+}
 $blockStamp = if ($blocks) { " blocks=$($blocks -join ',')" } else { '' }
 # CLAUDE.md is rebuilt by sync-harness.ps1 (step 5) from CLAUDE.base.md + the user's CLAUDE.local.md, which install never overwrites.
 $existing = Join-Path $p.claudeDir 'CLAUDE.md'
@@ -244,12 +265,13 @@ if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($
         $reminder += "$nl$next. Check-in meeting (`"회의`") at a safe stopping point after context compaction, ~15 user requests or ~50 tool calls, or a direction change. Skip for short simple sessions."
     }
     if ($blocks -contains 'autonomous') {
-        $next = ([regex]::Matches($reminder, '(?m)^\d+\.')).Count + 1
-        $reminder += "$nl$next. Autonomous mode replaces item 2: reversible local work proceeds, then show the result; ask first only for item 3 and hook/permission/harness changes. A guard ``ask`` is a no: take another route."
+        # Item 2 (plan approval) is replaced, not contradicted by a later line.
+        $reminder = $reminder -replace '(?m)^2\. [^\r\n]*','2. Autonomous mode: reversible local work proceeds, then show the result. Ask first for item 3 and for hook, permission or harness changes. A guard denial is a no: record it as blocked, never route around it.'
     }
     [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-reminder.md'), $reminder + $nl, $utf8)
     # The guard turns on block rules (e.g. unity-file) only for the blocks listed here.
-    [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-blocks.json'), (ConvertTo-Json @{ blocks = @($blocks) } -Compress) + "`n", $utf8)
+    # pstack / noPlugins: remembered so a reinstall without those options keeps them.
+    [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-blocks.json'), (ConvertTo-Json @{ blocks = @($blocks); pstack = [bool]$Pstack; noPlugins = [bool]$NoPlugins } -Compress) + "`n", $utf8)
 }
 "  CLAUDE.base.md, harness-reminder.md, harness-blocks.json ($Rules$blockStamp $HarnessVersion)"
 foreach ($f in 'harness-reminder.js', 'sync-harness.ps1', 'guard-hook.js', 'guard-hook.test.js', 'check-codex-hooks.js') {
@@ -273,7 +295,7 @@ if ($has.agy)   { Merge agy-guard  $p.agyHooks   $guard agy }
 $strictRecord = Join-Path $p.claudeDir 'harness-strict.json'
 if ($Strict) { Merge strict-deny $p.claudeSettings $strictRecord }
 elseif (Test-Path $strictRecord) {
-    # Reinstall without -Strict turns it off: remove only the deny rules the harness recorded, then the record (kept in the backup).
+    # -Strict:$false turns it off: remove only the deny rules the harness recorded, then the record (kept in the backup).
     Merge remove-strict $p.claudeSettings $strictRecord
     if ($PSCmdlet.ShouldProcess($strictRecord, 'remove (strict off)')) { Remove-Item $strictRecord }
 }
@@ -299,8 +321,7 @@ elseif ($PSCmdlet.ShouldProcess($plugins.Keys -join ', ', 'install plugins')) {
             $pl = $plugins[$name]; $m = if ($pl.market) { $pl.market } else { $name }
             $cur = $known | Where-Object { $_.name -eq $m }
             if (-not $cur) { claude plugin marketplace add "$($pl.repo)#$($pl.sha)" }
-            # Pinned = same repo (not a fork) at the reviewed commit; a tag can be moved, so it no longer counts.
-            elseif ($cur.repo -ne $pl.repo -or $cur.ref -ne $pl.sha) { $unpinned += "Claude $name" }
+            elseif (-not (Test-Pinned $cur $pl)) { $unpinned += "Claude $name" }
             claude plugin install "$name@$m"
         }
     } else { Write-Warning '건너뜀: claude 명령이 없어 Claude 플러그인을 설치하지 못했습니다. 규칙은 설치됩니다. 나중에 Claude Code를 설치하고 설치하기.bat를 다시 실행하세요.' }
@@ -311,12 +332,20 @@ elseif ($PSCmdlet.ShouldProcess($plugins.Keys -join ', ', 'install plugins')) {
         $toml = Join-Path $HomeDir '.codex\config.toml'
         $cfg = if (Test-Path $toml) { [IO.File]::ReadAllText($toml) } else { '' }
         if ($cfg -notmatch '(?m)^\[marketplaces\.ponytail\]') { codex plugin marketplace add $pl.repo --ref $pl.sha }
-        elseif ($cfg -notmatch "(?m)^\[marketplaces\.ponytail\][^\[]*^ref = `"$([regex]::Escape($pl.sha))`"") { $unpinned += 'Codex ponytail' }
+        else {
+            # Same repo (not a fork) and the reviewed commit, both in the ponytail marketplace section.
+            $sec = [regex]::Match($cfg, '(?ms)^\[marketplaces\.ponytail\]\s*$(.*?)(?=^\[|\z)').Groups[1].Value
+            if ($sec -notmatch "(?m)^source = `"https://github\.com/$([regex]::Escape($pl.repo))(\.git)?`"" -or $sec -notmatch "(?m)^ref = `"$([regex]::Escape($pl.sha))`"") { $unpinned += 'Codex ponytail' }
+        }
         codex plugin add 'ponytail@ponytail'
         # caveman has no Codex marketplace; its own installer adds the Codex skills + SessionStart hook
         npx -y "github:$($plugins.caveman.repo)#$($plugins.caveman.sha)" -- --only codex
     }
     if ($has.agy) { & $(if (Get-Command agy -ErrorAction SilentlyContinue) { 'agy' } else { $agyExe }) plugin import claude }
+    # Autonomous on Claude needs pstack; a failed plugin step must not look like a finished install.
+    if ($blocks -contains 'autonomous' -and $has.claude) {
+        if (-not (Test-UserPstack)) { Write-Warning '자율형 규칙은 설치했지만 pstack 플러그인이 설치되지 않았습니다. Claude는 pstack 없이 자율형 규칙만 따릅니다. 인터넷 연결을 확인하고 설치하기.bat을 다시 실행하거나 README "pstack"의 명령으로 설치하세요.' }
+    }
     if ($unpinned) { Write-Host "  참고: 이미 설치된 플러그인($($unpinned -join ', '))은 버전 고정 없이 그대로 둡니다. 고정하는 방법은 README의 '플러그인 버전 고정'을 보세요." -ForegroundColor Yellow }
 }
 

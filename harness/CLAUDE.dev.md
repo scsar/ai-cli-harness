@@ -26,7 +26,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Use its skills and principles (e.g. `tdd`, `blast-radius`, `architect`, `interrogate`, `how`, `why`) for how to do the work. Claude Code: `/pstack:<name>`, Codex: `$pstack:<name>`.
 - How the work proceeds stays with this file: plan approval, questions, subagent limits, check-in meetings. Where pstack (e.g. `poteto-mode`, "never block on the human") says otherwise, this file wins.
 - The autonomous block ("Autonomous mode" below) is installed? It sets how the work proceeds instead; it wins over this section and over any "plan approval" wording in other blocks.
-- The user explicitly asks for an autonomous run ("run until done", "don't stop", `/loop`)? For that session only, follow the autonomous rules: proceed on reversible work and report, and treat a guard `ask` as a no. Safety rules still apply.
+- The user explicitly asks for an autonomous run ("run until done", "don't stop", `/loop`)? For that run only, proceed on reversible work and report at the end. Section 2 approvals still need an OK. A guard denial is a no: never retry the same action another way; record it as blocked.
 
 ## 2. General rules
 

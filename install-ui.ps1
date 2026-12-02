@@ -10,20 +10,16 @@ param()
 
 # Window choices -> install.ps1 arguments. Kept separate so tests can dot-source this file without a window.
 # A hashtable, not an array: an array splatted into a script in-process binds '-Rules' as a value, not a name.
+# Every choice is passed, off ones too: install.ps1 keeps any option it is not given from the previous install.
 function Get-InstallArgs([string]$Rules, [string[]]$Blocks, [bool]$Strict, [bool]$NoPlugins = $false, [bool]$Pstack = $false) {
-    $a = @{ Rules = $Rules }
     # autonomous is for developer rules only (install.ps1 refuses it with basic).
     $b = @($Blocks | Where-Object { $_ -and -not ($_ -eq 'autonomous' -and $Rules -eq 'basic') })
-    if ($b.Count) { $a.Add = $b -join ',' }
-    if ($Strict) { $a.Strict = $true }
-    if ($NoPlugins) { $a.NoPlugins = $true }
-    # pstack: developer rules only; autonomous brings it in install.ps1, so no flag then.
-    if ($Pstack -and $Rules -ne 'basic' -and $b -notcontains 'autonomous') { $a.Pstack = $true }
-    $a
+    # pstack: developer rules only.
+    @{ Rules = $Rules; Add = $b -join ','; Strict = $Strict; NoPlugins = $NoPlugins; Pstack = $Pstack -and $Rules -ne 'basic' }
 }
-# The current install, so a reinstall starts from it (reinstall replaces blocks and strict mode).
+# The current install, so a reinstall starts from it.
 function Get-PreviousChoice([string]$HomeDir) {
-    $c = @{ Rules = 'basic'; Blocks = @(); Strict = $false }
+    $c = @{ Rules = 'basic'; Blocks = @(); Strict = $false; Pstack = $false; NoPlugins = $false }
     $base = Join-Path $HomeDir '.claude\CLAUDE.base.md'
     if (Test-Path $base) {
         $stamp = [IO.File]::ReadAllText($base) -split "`n" | Select-Object -First 1
@@ -33,14 +29,19 @@ function Get-PreviousChoice([string]$HomeDir) {
         $old = $stamp -match 'ai-cli-harness v(\S+)' -and [version]::TryParse($Matches[1], [ref]$v) -and $v -lt [version]'1.5.0'
     }
     $bj = Join-Path $HomeDir '.claude\harness-blocks.json'
-    if (Test-Path $bj) { try { $c.Blocks = @(([IO.File]::ReadAllText($bj) | ConvertFrom-Json).blocks) } catch { } }
+    if (Test-Path $bj) { try { $j = [IO.File]::ReadAllText($bj) | ConvertFrom-Json; $c.Blocks = @($j.blocks); $c.Pstack = [bool]$j.pstack; $c.NoPlugins = [bool]$j.noPlugins } catch { } }
     # Meetings were built into every rule set before 1.5.0; keep them on for those installs.
     if ($old -and $c.Blocks -notcontains 'meeting') { $c.Blocks = @($c.Blocks) + 'meeting' }
     $c.Fresh = -not (Test-Path $base)
     $c.Strict = Test-Path (Join-Path $HomeDir '.claude\harness-strict.json')
     $c
 }
-function Format-InstallArgs($a) { ($a.Keys | Sort-Object | ForEach-Object { if ($a[$_] -is [bool]) { "-$_" } else { "-$_ $($a[$_])" } }) -join ' ' }
+function Format-InstallArgs($a) {
+    ($a.Keys | Sort-Object | ForEach-Object {
+        $v = $a[$_]
+        if ($v -is [bool]) { if ($v) { "-$_" } else { "-${_}:`$false" } } elseif ($v -eq '') { "-$_ ''" } else { "-$_ $v" }
+    }) -join ' '
+}
 if ($MyInvocation.InvocationName -eq '.') { return }
 
 $pkg = $PSScriptRoot
@@ -98,8 +99,8 @@ try {
 
     Add-Label '3. 추가 보호' $true
     $strict = New-Object Windows.Forms.CheckBox -Property @{ Text = 'Strict 모드 (비밀 파일 읽기, 강제 push 등을 Claude 자체 규칙으로도 막음)'; AutoSize = $true; Checked = $prev.Strict }
-    $noPlugins = New-Object Windows.Forms.CheckBox -Property @{ Text = '플러그인 없이 설치 (caveman, ponytail을 GitHub에서 받지 않음. 회사 PC용)'; AutoSize = $true }
-    $pstackBox = New-Object Windows.Forms.CheckBox -Property @{ Text = 'pstack 플러그인 (작업 절차 스킬, 개발자 전용, 자율형은 항상 포함)'; AutoSize = $true }
+    $noPlugins = New-Object Windows.Forms.CheckBox -Property @{ Text = '플러그인 없이 설치 (caveman, ponytail을 GitHub에서 받지 않음. 회사 PC용)'; AutoSize = $true; Checked = $prev.NoPlugins }
+    $pstackBox = New-Object Windows.Forms.CheckBox -Property @{ Text = 'pstack 플러그인 (작업 절차 스킬, 개발자 전용, 자율형은 항상 포함)'; AutoSize = $true; Checked = $prev.Pstack }
     # Developer rules only; autonomous always includes it, so it is checked and locked then.
     $syncPstack = {
         $on = $autoBox -and $autoBox.Checked

@@ -1,11 +1,12 @@
 ### Autonomous mode (autonomous block)
-- This block replaces "Plan approval before execution" and "Subagents and other agents" above, and the matching reminder lines. Everything else stays, including section 2 approvals and the guard hook.
-- pstack comes with this block (Claude Code). Follow its routing: non-trivial work goes through `poteto-mode`. pstack missing (Codex, agy, `-NoPlugins`)? Say so once, then work by the rules below.
+- This block is installed in place of "Plan approval before execution" and "Subagents and other agents", and replaces reminder item 2. Everything else stays, including section 2 approvals and the guard hook.
+- pstack comes with this block (Claude Code). Follow its routing: non-trivial work goes through `poteto-mode`. pstack missing (Codex, agy, or a failed plugin install)? Say so once, then work by the rules below.
 - A fork you can settle by running something: prototype it instead of asking.
 - Reversible local work (code edits, file changes in the project, local commands): proceed, then show the result so the user can course-correct. State the goal and the smallest change first.
 - Ask first, and wait for an explicit OK, for anything hard to undo or leaving the machine: the actions in section 2, installs outside the project, and changes to hooks, permissions or harness files.
 - Tool calls that are auto-approved (e.g. MCP tools) follow the same split. Auto-approval only skips the tool prompt.
-- Autonomous run ("run until done", loops, scheduled jobs)? Keep going on reversible work. A guard `ask` is a no: take another route or record it as blocked; never wait on it.
+- The guard hook: in Claude's default mode its `ask` is a prompt to the user, and the user's answer decides. In auto modes, with `-Strict`, and in Codex and agy it is a denial. A denial is a no: never retry the same action another way (another tool, shell, path or wrapper). Record it as blocked and continue with other reversible work.
+- Autonomous run ("run until done", loops, scheduled jobs)? Keep going on reversible work. Check-in meetings (if installed) do not wait during the run: write the summary to the task status file and keep going; hold the questions for the end.
 - Subagents, how many and when: follow pstack (`poteto-mode` Subagents). Without pstack (Codex, agy): only when it saves main context or clearly saves time.
 - Ask first: another CLI or agent program the user did not name (Codex, agy, Orca workers), and long or paid runs beyond the task.
 - Put the constraints in the request: encoding, `_claude/` rule, files the project forbids editing, the approvals in section 2.

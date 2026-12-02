@@ -44,12 +44,17 @@ Check (-not (Test-Path "$h2\.claude\harness-strict.json") -and -not ((& $perm $h
 $out = powershell -NoProfile -ExecutionPolicy Bypass -File "$h2\.claude\sync-harness.ps1" -HomeDir $h2 2>&1 | Out-String
 Check ($out -match 'note: .*danger-full-access') 'C: sync notes Codex danger-full-access'
 
-# D. Reinstall without -Strict turns strict off: only the harness rules go, the user's stay, the record goes
+# D. A reinstall without -Strict (the .bat files) keeps it; -Strict:$false turns it off: only the harness rules go,
+# the user's stay, the record goes
 $h3 = New-Home '{"permissions":{"deny":["Bash(rm *)"]}}'
 & $ps 'install.ps1' $h3 @('-Rules', 'dev', '-Yes', '-NoPlugins', '-Strict') | Out-Null
-& $ps 'install.ps1' $h3 @('-Rules', 'dev', '-Yes', '-NoPlugins') | Out-Null
+$before = @((& $perm $h3).deny).Count
+$keep = & $ps 'install.ps1' $h3 @('-Rules', 'dev', '-Yes', '-NoPlugins')
+Check ($before -gt 1 -and @((& $perm $h3).deny).Count -eq $before -and (Test-Path "$h3\.claude\harness-strict.json") -and $keep -match '-Strict') 'D: reinstall without -Strict keeps strict and says so'
+# -Strict:$false binds only in PowerShell itself (powershell -File passes it as text), as in the README.
+& (Join-Path $Pkg 'install.ps1') -HomeDir $h3 -Rules dev -Yes -NoPlugins -Strict:$false *> $null
 $p = & $perm $h3
-Check (@($p.deny).Count -eq 1 -and $p.deny -contains 'Bash(rm *)') 'D: reinstall without -Strict removes only the strict rules'
+Check (@($p.deny).Count -eq 1 -and $p.deny -contains 'Bash(rm *)') 'D: -Strict:$false removes only the strict rules'
 Check (-not (Test-Path "$h3\.claude\harness-strict.json")) 'D: strict record removed (guard back to ask)'
 
 # E. Sync backs up a hand-edited AGENTS.md before replacing it; an intact copy is replaced without a backup

@@ -57,12 +57,18 @@ $m = Install @('-Rules', 'basic', '-Add', 'meeting')
 Check ((& $body $m.home) -match '### Check-in meetings' -and (& $read "$($m.home)\.claude\harness-reminder.md") -match 'Check-in meeting') 'E: meeting block adds rules and reminder line'
 Check ((& $body $p.home) -notmatch 'Check-in meeting' -and (& $read "$($p.home)\.claude\harness-reminder.md") -notmatch 'Check-in meeting') 'E: no meeting without the block'
 
-# K. autonomous block: developer rules only; replaces approval + subagent rules and adds a reminder line; no automatic meeting
+# K. autonomous block: developer rules only; installed in place of the approval + subagent sections and reminder item 2; no automatic meeting
 $k = Install @('-Rules', 'dev', '-Add', 'autonomous') 'user'
-Check ($k.exit -eq 0 -and (& $body $k.home) -match '### Autonomous mode' -and (& $body $k.home) -match '### Plan approval before execution') 'K: dev + autonomous keeps the collaborative rules and adds the override'
-Check ((& $read "$($k.home)\.claude\harness-reminder.md") -match '(?m)^\d+\. Autonomous mode replaces item 2') 'K: autonomous reminder line'
-$null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $k.home -Rules dev -Yes -NoPlugins 2>&1
-Check ((@(& $blocksOf $k.home) -join ',') -eq 'autonomous') 'K: reinstall keeps autonomous and adds no meeting'
+$kbody = & $body $k.home
+Check ($k.exit -eq 0 -and $kbody -match '### Autonomous mode' -and $kbody -notmatch '### Plan approval before execution|### Subagents and other agents' -and $kbody -match '### Scope' -and $kbody -match '### Processes and installs') 'K: autonomous replaces the approval and subagent sections, the rest stays'
+$krem = & $read "$($k.home)\.claude\harness-reminder.md"
+Check ($krem -match '(?m)^2\. Autonomous mode' -and $krem -notmatch 'Plan approval' -and ([regex]::Matches($krem, '(?m)^\d+\.')).Count -eq 8) 'K: reminder item 2 replaced, no extra line'
+Check ($kbody -notmatch 'take another route' -and $kbody -match 'never retry the same action another way') 'K: a guard denial is never routed around'
+$null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $k.home -Yes 2>&1
+$kj = (& $read "$($k.home)\.claude\harness-blocks.json") | ConvertFrom-Json
+Check ((@($kj.blocks) -join ',') -eq 'autonomous' -and $kj.pstack -and $kj.noPlugins -and (& $read "$($k.home)\.claude\CLAUDE.base.md") -match 'rules=dev ') 'K: reinstall with no options keeps rules, blocks, pstack and no-plugins'
+$null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $k.home -Rules basic -Yes 2>&1
+Check ($LASTEXITCODE -eq 0 -and @(& $blocksOf $k.home) -notcontains 'autonomous') 'K: switching to basic drops autonomous instead of stopping'
 $kb = Install @('-Rules', 'basic', '-Add', 'autonomous')
 Check ($kb.exit -ne 0 -and -not (Test-Path "$($kb.home)\.claude\CLAUDE.base.md")) 'K: basic + autonomous stops, nothing written'
 Check ((& $body $d.home) -notmatch '### Autonomous mode') 'K: plain dev has no autonomous rules'
@@ -72,8 +78,17 @@ $kl = Install @('-Rules', 'dev', '-Add', 'autonomous') 'local'
 Check ($kl.exit -ne 0 -and -not (Test-Path "$($kl.home)\.claude\CLAUDE.base.md")) 'K: a project-only (local) pstack does not count'
 $kp = Install @('-Rules', 'basic', '-Pstack')
 Check ($kp.exit -ne 0 -and -not (Test-Path "$($kp.home)\.claude\CLAUDE.base.md")) 'K: basic + -Pstack stops, nothing written'
-$src = & $read (Join-Path $Pkg 'install.ps1')
-Check ($src -notmatch '\$pl\.tag\)' -and $src -match '\$cur\.repo -ne \$pl\.repo') 'K: pin check needs the same repo and the sha (no tag, no fork)'
+# Pin check: Test-Pinned from install.ps1 against a temp git checkout (same repo + commit only; no tag, no fork)
+$fn = [Management.Automation.Language.Parser]::ParseFile((Join-Path $Pkg 'install.ps1'), [ref]$null, [ref]$null).FindAll({ $args[0] -is [Management.Automation.Language.FunctionDefinitionAst] -and $args[0].Name -eq 'Test-Pinned' }, $true)
+. ([scriptblock]::Create($fn[0].Extent.Text))
+$g = Join-Path $env:TEMP "harness-blocks-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))"; $script:homes += $g
+git init -q $g; git -C $g -c user.name=t -c user.email=t@t commit -q --allow-empty -m x
+$sha = (git -C $g rev-parse HEAD).Trim()
+$pl = @{ repo = 'o/r'; sha = $sha }
+Check (Test-Pinned ([pscustomobject]@{ repo = 'o/r'; installLocation = $g }) $pl) 'K: same repo at the reviewed commit is pinned'
+Check (-not (Test-Pinned ([pscustomobject]@{ repo = 'fork/r'; installLocation = $g }) $pl)) 'K: a fork is not pinned'
+Check (-not (Test-Pinned ([pscustomobject]@{ repo = 'o/r'; installLocation = $g }) @{ repo = 'o/r'; sha = '0' * 40 })) 'K: another commit is not pinned'
+Check (-not (Test-Pinned ([pscustomobject]@{ repo = 'o/r' }) $pl)) 'K: no checkout path is not pinned'
 
 # L. fewest-docs rule: in the rules and in reminder line 7 (no new numbered line)
 Check ((& $body $d.home) -match '### Comments and docs' -and (& $read "$($d.home)\.claude\harness-reminder.md") -match '(?m)^7\. .*Fewest docs') 'L: dev has the comments-and-docs rule and reminder'

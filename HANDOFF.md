@@ -9,15 +9,19 @@
   - 개발자용 선택 옵션: `install.ps1 -Pstack`, 설치 창의 pstack 체크박스.
   - `autonomous`를 고르면 항상 함께 설치됩니다. `-NoPlugins`와 함께면, pstack이 이미 user 범위로 설치되어 있지 않은 한 아무것도 바꾸지 않고 설치를 멈춥니다(테스트는 가짜 `installed_plugins.json`으로 확인).
 - caveman, ponytail은 그대로 기본 설치입니다.
-- 플러그인 고정 확인: 같은 저장소(포크 아님)이고 sha가 같아야 고정으로 봅니다. 태그는 인정하지 않습니다.
+- 플러그인 고정 확인: 같은 저장소(포크 아님)이고 커밋이 같아야 고정으로 봅니다. 태그는 인정하지 않습니다. Claude는 `marketplace list --json`에 ref가 없어 `installLocation`에서 `git rev-parse HEAD`로 봅니다(`Test-Pinned`, 임시 git 저장소로 테스트). Codex는 `config.toml`의 source와 ref를 함께 봅니다.
+- 재설치: 지정하지 않은 선택(규칙, 분야, `-Strict`, `-Pstack`, `-NoPlugins`)은 지난번 그대로 유지하고 첫 줄에 알립니다. 기록은 `harness-blocks.json`(`pstack`, `noPlugins`)과 `harness-strict.json`. 설치 창은 끈 항목도 명시적으로 넘깁니다(`-Strict:$false`, `-Add ''`). 자율형 PC를 basic으로 재설치하면 자율형만 뺍니다.
+- 자율형 규칙: 설치할 때 "Plan approval before execution"·"Subagents and other agents" 절을 빼고, 리마인더 2번 줄을 자율형 줄로 바꿉니다(덧붙이지 않음). 가드가 막으면 우회하지 않고 '막힘'으로 기록. 자율 실행 중 회의는 기다리지 않음. pstack 설치 실패는 설치 끝에 경고.
 - 주석·문서 최소화 규칙(dev·basic·meeting·리마인더 7번 줄): 남길 것은 검증할 수 있는 산출물(테스트, 스크립트, 이미지) > 작업당 md 하나(현재 상태로 다시 씀) > 주석. 보고서는 요청할 때만 파일로. 메모·주석은 코드와 대조한 뒤 따름. 회의록 파일은 만들지 않음.
 - Unity 분야: 에디터가 연결되지 않아 씬·프리팹을 못 고치면 코드로 우회하지 않고 에디터 단계를 사용자에게 넘깁니다.
 - 바뀐 파일: `install.ps1`, `install-ui.ps1`, `harness/CLAUDE.dev.md`(pstack 절), `harness/blocks/autonomous.md`(새 파일), `harness/blocks/unity.md`, `harness/blocks/meeting.md`, `harness/CLAUDE.basic.md`, `harness/harness-reminder.*.md`, `tests/blocks.test.ps1`(K·L절), `tests/install-ui.test.ps1`(I·J절), README 두 벌, `CHANGELOG.md`(1.9.0 미출시).
 
 ## 검증
 
-- 확인함: PowerShell 테스트 7개 모두 `all checks OK`, `guard-hook: 247 cases OK`, `install.ps1 -Rules dev -Add autonomous -WhatIf`에 `pstack v0.15.50` 표시.
-- 확인 안 함: 새 문서 규칙이 실제 에이전트 행동을 바꾸는지, 실제 플러그인 설치 경로(테스트는 모두 `-NoPlugins`), `agy plugin import claude`가 pstack을 가져오는지, `claude plugin marketplace list --json`에 `ref`가 안 나와 기존 설치가 모두 "고정 안 됨"으로 안내될 가능성.
+- 1.9.0 출시 보류(2026-12-02): Codex·agy(Orca) 평가에서 DO NOT SHIP. 재설치 선택 유지, 고정 검사, 자율형 규칙 충돌을 고쳤고 같은 체크리스트로 다시 평가받는 중.
+- 확인함: PowerShell 테스트 7개 모두 `all checks OK`, `guard-hook: 251 cases OK`.
+- 확인 안 함: 새 문서 규칙이 실제 에이전트 행동을 바꾸는지, 실제 플러그인 설치 경로(테스트는 모두 `-NoPlugins`), `agy plugin import claude`가 pstack을 가져오는지, 고정해서 추가한 마켓플레이스의 실제 커밋 확인(이 PC는 모두 고정 없이 추가된 상태).
+- 남은 지적(1.9.0 전부터, 이번 범위 밖): 부분 설치 실패 후 되돌리기 목록 없음, 점검이 꺼진 훅을 정상으로 볼 수 있음, 제거가 손으로 고친 AGENTS.md나 같은 이름의 남의 훅을 잘못 다룰 수 있음, 플러그인 단계가 바꾸는 Codex `config.toml`은 백업 대상이 아님.
 - 근거 자료: 벤치마크(kisti-vrgame 과제 2개)와 2차 파일럿(과제 2개) 결과. 표본이 작아 확정 근거는 아닙니다.
 
 ## 끝난 것 (main)
