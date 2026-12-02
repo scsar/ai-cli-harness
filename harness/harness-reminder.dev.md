@@ -6,4 +6,4 @@ HARNESS REMINDER (re-injected every turn; full rules in global instructions):
 5. Report faithfully: real test/build results, say what you skipped or could not verify.
 6. Same problem fails 2-3 times: stop, report attempts and hypotheses, ask.
 7. Non-deliverable outputs go to `_claude/<YYYY-MM-DD_task>/<type>/` in the project root, kept out of git via `info/exclude`. No secrets there.
-8. pstack (when installed): use its skills; the process (approval, questions, subagents) follows these rules.
+8. Modes: caveman (reply style) + ponytail full (coding), unless the user turned them off.

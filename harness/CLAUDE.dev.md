@@ -6,16 +6,27 @@ Never edit `CLAUDE.md`, `CLAUDE.base.md` or the copies. The next install or sync
 Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook: `~/.claude/harness-reminder.js`), plus `~/.claude/harness-reminder.local.md` if the user wrote one.
 **Personal rules win.** The user's rules from `CLAUDE.local.md` are appended at the end of this file; where they conflict with the harness rules above, follow the personal rules.
 
-## 1. Working style (pstack skills, harness process)
+## 1. Default modes: caveman + ponytail, always on
 
-- pstack installed? Use its skills and principles (e.g. `tdd`, `blast-radius`, `architect`, `interrogate`, `how`, `why`) for how to do the work. Claude Code: `/pstack:<name>`, Codex: `$pstack:<name>`.
-- How the work proceeds stays with this file: plan approval, questions, subagent limits, check-in meetings. Where pstack (e.g. `poteto-mode`, "never block on the human") says otherwise, this file wins.
-- The autonomous block ("Autonomous mode" below) is installed? It sets how the work proceeds instead; it wins over this section and over any "plan approval" wording in other blocks.
-- The user explicitly asks for an autonomous run ("run until done", "don't stop", `/loop`)? For that session only, follow the autonomous rules: proceed on reversible work and report, and treat a guard `ask` as a no. Safety rules still apply.
-- pstack not installed (installed with `-NoPlugins`)? Do not keep trying to load it. Follow these instead:
+- Follow two skills from session start to end:
+  - `caveman` skill (mode: caveman) for reply style.
+  - `ponytail` skill (level: full) for how you code.
+- A hook already activated them (context says "CAVEMAN MODE ACTIVE" / "PONYTAIL MODE ACTIVE")? Do not load them again.
+- No such marker in context (any CLI)? Load both skills yourself before your first reply.
+  - Codex skill names: `caveman:caveman`, `ponytail:ponytail`.
+  - agy skill names: `caveman`, `ponytail`.
+- Skills not installed (installed without plugins)? Do not keep trying to load them. Follow these instead:
   - Replies: answer first, no filler or recaps. Never drop negations; code, paths and errors stay exact. Questions, warnings and irreversible actions: full plain sentences.
   - Code: the smallest change that fully solves the task, finished (callers, tests, config). No unrequested features or abstractions. Reuse existing code first. Bug fix: grep every caller first, then fix the root cause once. End with what you skipped and any risk.
   - Never cut validation at trust boundaries, error handling that prevents data loss, security or accessibility.
+- Turn off only when the user says "stop caveman", "stop ponytail" or "normal mode".
+- On conflict, rules in sections 2-3 win.
+
+### pstack (optional, when installed)
+- Use its skills and principles (e.g. `tdd`, `blast-radius`, `architect`, `interrogate`, `how`, `why`) for how to do the work. Claude Code: `/pstack:<name>`, Codex: `$pstack:<name>`.
+- How the work proceeds stays with this file: plan approval, questions, subagent limits, check-in meetings. Where pstack (e.g. `poteto-mode`, "never block on the human") says otherwise, this file wins.
+- The autonomous block ("Autonomous mode" below) is installed? It sets how the work proceeds instead; it wins over this section and over any "plan approval" wording in other blocks.
+- The user explicitly asks for an autonomous run ("run until done", "don't stop", `/loop`)? For that session only, follow the autonomous rules: proceed on reversible work and report, and treat a guard `ask` as a no. Safety rules still apply.
 
 ## 2. General rules
 
