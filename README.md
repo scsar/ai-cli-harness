@@ -2,8 +2,10 @@
 
 한국어 | [English](README.en.md)
 
-**한국어 Windows 사용자를 위한 AI 코딩 도구 안전 설치 패키지입니다.**
-Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**을 한 번에 설치하고, 꼭 지켜야 하는 규칙은 AI가 명령을 **실행하기 전에 실제로 막아 줍니다.** 설치는 `.bat` 파일을 더블클릭하는 것으로 끝납니다.
+**AI가 무엇을 하든, 사고는 실행 전에 막습니다.** 한국어 Windows 사용자를 위한 AI 코딩 도구 안전장치 겸 설치 패키지입니다.
+Claude Code, Codex, Antigravity CLI(agy) 세 도구에 같은 안전 규칙을 한 번에 설치하고, 꼭 지켜야 하는 규칙은 AI가 명령을 **실행하기 전에 실제로 막아 줍니다.** 설치는 `.bat` 파일을 더블클릭하는 것으로 끝납니다.
+
+일하는 방식(계획, 서브에이전트, 리뷰)은 [pstack](https://github.com/cursor/plugins/tree/main/pstack)에 맡기고, 이 하네스는 안전을 맡습니다. 개발자용으로 설치하면 pstack을 함께 설치합니다. pstack 없이도 하네스는 그대로 동작합니다.
 
 ### 이런 사고를 막아 줍니다
 
@@ -29,7 +31,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 
 - **글로 된 규칙은 짧게, 꼭 지켜야 하는 것은 hook으로.** AI는 글로 된 규칙을 "거의 항상" 따르지만, 한글 깨짐처럼 한 번만 어겨도 손해가 큰 것은 실행 단계에서 막습니다.
 - **설정은 더하기만 합니다.** 기존 설정은 지우지 않고, 바꾸기 전에는 원본을 백업해 둡니다. 여러 번 실행해도 안전하며, `-WhatIf`로 바뀔 내용을 미리 볼 수 있습니다.
-- 답은 짧게(caveman), 코드는 필요한 만큼만(ponytail) 쓰도록 두 플러그인을 함께 설치합니다.
+- **워크플로는 pstack, 안전은 하네스.** 개발자용에는 pstack 플러그인을 함께 설치합니다. 둘이 부딪히면 안전에 관한 규칙(승인, 외부 전송, 비밀, 인코딩)은 하네스를 따릅니다. 비개발자용은 플러그인 없이 계획 승인을 그대로 받습니다.
 
 ## 설치 전에 필요한 것
 
@@ -39,7 +41,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 
 설치되어 있는 도구만 설정하고, 없는 도구는 건너뜁니다.
 
-> 회사 PC라면 먼저 확인해 주세요. 외부 플러그인(caveman, ponytail)을 GitHub에서 받아 설치해도 되는지 회사 정책을 확인하시고, 받지 않으려면 `-NoPlugins` 옵션으로 설치하시면 됩니다(아래 "고급: 명령줄 옵션" 참고).
+> 회사 PC라면 먼저 확인해 주세요. 외부 플러그인(개발자용의 pstack)을 GitHub에서 받아 설치해도 되는지 회사 정책을 확인하시고, 받지 않으려면 `-NoPlugins` 옵션으로 설치하시면 됩니다(아래 "고급: 명령줄 옵션" 참고).
 
 ## 규칙 종류와 분야 고르기
 
@@ -57,7 +59,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
    | `meeting` | 긴 작업 (개발자용을 고르면 자동으로 체크) | 대화가 길어지거나 방향이 바뀔 때 멈추고 목표, 한 일, 남은 결정을 짧게 정리해 묻습니다("회의"). 1.5.0 전에는 모든 규칙에 들어 있었습니다 | 없음 |
 
 3. **Strict 모드**: Claude 자체 차단 규칙을 한 겹 더 겁니다(아래 "엄격 모드" 참고).
-4. **플러그인 없이 설치**: caveman, ponytail을 GitHub에서 받지 않습니다. 외부 프로그램 설치가 막힌 회사 PC에서 고르시면 됩니다.
+4. **플러그인 없이 설치**: 개발자용의 pstack을 GitHub에서 받지 않습니다. 외부 프로그램 설치가 막힌 회사 PC에서 고르시면 됩니다.
 
 어떤 조합을 고르든 계획 승인, 백업, 안전 훅 같은 기본 안전 장치는 똑같이 적용됩니다. 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 창은 지난번에 고른 상태로 열리며, **체크를 푼 분야와 Strict 모드는 다시 설치할 때 꺼집니다.** 창 없이(`설치하기-개발자.bat`, `install.ps1`에 `-Add` 없이) 다시 설치하면 지난번 분야를 그대로 유지합니다. 처음 설치하는 개발자용과 1.5.0 이전에서 올라오는 경우에는 `meeting`이 함께 켜집니다.
 
@@ -85,7 +87,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 - 덮어쓰기 전에 지금 상태를 `사용자 폴더\.claude\backups\harness-restore-<날짜시간>\`에 따로 보관하며, 기존 백업은 지우지 않습니다.
 - 설치한 뒤에 그 파일들을 직접 고쳤거나 다른 프로그램이 바꿨다면, 그 변경도 함께 되돌려집니다. (위 보관 폴더에는 남아 있습니다.)
 - 설치하면서 새로 생긴 하네스 파일(훅, 엄격 모드 설정 등)은 지우지 않고 위 보관 폴더로 옮깁니다. 설치가 실제로 만든 파일만 옮기고, 설치 뒤에 다른 프로그램이나 사용자가 만든 파일은 건드리지 않습니다. 고른 백업에 원래 있던 설정(다른 훅 포함)은 그대로 되살아납니다. (1.6.0 이전에 만든 백업은 이 목록을 믿을 수 없어서 새로 생긴 파일도 그대로 남겨 둡니다.)
-- 플러그인(caveman, ponytail)은 그대로 둡니다.
+- 플러그인(pstack, 이전 버전의 caveman, ponytail)은 그대로 둡니다.
 - Codex를 쓰신다면 되돌린 뒤 `codex`를 한 번 실행해 훅을 다시 승인해 주세요.
 
 ### 하네스를 지우고 싶을 때
@@ -95,7 +97,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 - 빼는 것: 알림 훅과 안전 훅(다른 훅은 그대로 둡니다), `사용자 폴더\.claude`에 있는 하네스 파일, 하네스가 만든 `CLAUDE.md`·`AGENTS.md`·`GEMINI.md`.
 - `CLAUDE.local.md`(내 규칙)가 있으면 `CLAUDE.md`·`AGENTS.md`·`GEMINI.md`에 내 규칙만 남깁니다. 없으면 이 파일들을 백업 폴더로 옮깁니다. 하네스가 만들지 않은 `CLAUDE.md`는 건드리지 않습니다.
 - 지우는 대신 `사용자 폴더\.claude\backups\harness-uninstall-<날짜시간>\`로 옮기며, 바꾸기 전의 설정 파일도 이곳에 보관합니다.
-- 플러그인(caveman, ponytail)과 agy 기본값은 그대로 둡니다. 플러그인까지 지우는 명령은 마지막 화면에서 안내합니다.
+- 플러그인(pstack, 이전 버전의 caveman, ponytail)과 agy 기본값은 그대로 둡니다. 플러그인까지 지우는 명령은 마지막 화면에서 안내합니다.
 
 ## 규칙을 고치고 싶을 때
 
@@ -143,13 +145,14 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
 
 ## 참고
 
-- **플러그인 버전 고정:** caveman, ponytail은 검토를 마친 릴리스의 커밋(해시)으로 고정해 설치합니다. 태그는 나중에 다른 커밋으로 옮겨질 수 있지만, 커밋 해시는 바뀌지 않기 때문입니다. 설치되는 버전은 설치 전 안내 화면에 나오며, 플러그인 저장소에 새 코드가 올라와도 자동으로 따라가지 않습니다.
+- **플러그인 버전 고정:** pstack은 검토를 마친 커밋(해시, `michael-denyer/pstack-claude` @ `98155c2`)으로 고정해 설치합니다. 태그는 나중에 다른 커밋으로 옮겨질 수 있지만, 커밋 해시는 바뀌지 않기 때문입니다. 설치되는 버전은 설치 전 안내 화면에 나오며, 플러그인 저장소에 새 코드가 올라와도 자동으로 따라가지 않습니다.
   - 이 하네스의 이전 버전으로 이미 설치하셨다면, 기존 플러그인은 고정하지 않은 채 그대로 두고 설치 중에 `참고:` 줄로 알려드립니다. 고정하고 싶다면 아래 명령을 실행한 뒤 설치를 다시 해 주세요(플러그인 설정값은 다시 정해야 할 수도 있습니다).
     ```powershell
-    claude plugin marketplace remove caveman; claude plugin marketplace remove ponytail   # Claude
-    codex plugin marketplace remove ponytail                                              # Codex
+    claude plugin marketplace remove pstack-claude   # Claude
+    codex plugin marketplace remove pstack-claude    # Codex
     ```
-- ponytail은 매 턴의 사용량을 내 PC의 파일(`~/.config/ponytail/band/`)에 기록합니다. 원치 않으시면 Claude Code에서 `/plugin configure ponytail@ponytail` → `ledger`를 끄면 됩니다.
+- 1.9.0 이전에 설치한 caveman, ponytail은 자동으로 지우지 않습니다. 남아 있으면 그 훅이 새 규칙과 겹치니, `제거하기.bat` 마지막 화면의 명령으로 지워 주세요.
+- Codex에서 pstack의 자동 라우팅은 `codex`를 한 번 실행해 `/hooks`에서 승인해야 켜집니다.
 - agy는 실행한 폴더 밖의 파일을 읽을 때 따로 물어봅니다. 작업할 폴더 안에서 실행하시는 것이 편합니다.
 - Orca 같은 도구가 설정 파일을 다시 쓰면 알림 훅이 빠질 수 있습니다. 이럴 때는 `설치하기.bat`을 다시 실행하면 빠진 것만 다시 넣습니다.
 
@@ -163,7 +166,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # Y/N 질�
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy가 덜 묻도록 기본값 설정
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # 규칙 종류: basic(기본) | dev | unity(= dev -Add unity)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, web, data, unity, meeting (쉼표로 여러 개)
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail을 받지 않고 설치 중 새 버전 확인도 하지 않음 (Node.js 등 필수 프로그램이 없으면 winget 설치는 따로 물어봄)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # pstack을 받지 않고 설치 중 새 버전 확인도 하지 않음 (Node.js 등 필수 프로그램이 없으면 winget 설치는 따로 물어봄)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # 엄격 모드: Claude 자체 차단 규칙 추가 (아래 "엄격 모드")
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리기: 바뀔 내용만 보기 (-Yes: 질문 없이 가장 최근 백업으로)
 ```

@@ -3,8 +3,9 @@
 [한국어](README.md) | English
 
 **One-click safety setup for AI coding CLIs on Windows** (Claude Code, Codex, Antigravity CLI / agy).
-It installs one shared set of working rules into all three tools, and enforces the rules that must never break
-*before* a command runs. It is built for Korean Windows users, so most of the text you will see is in Korean.
+Whatever the AI does, accidents are stopped *before* a command runs. It installs one shared set of safety rules
+into all three tools and enforces the ones that must never break. Workflow (planning, subagents, review) is left to
+[pstack](https://github.com/cursor/plugins/tree/main/pstack), installed with the developer rules; the harness works without it. It is built for Korean Windows users, so most of the text you will see is in Korean.
 
 ## What it prevents
 
@@ -54,13 +55,14 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # preview, 
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # no Y/N question
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # basic (default) | dev | unity (= dev -Add unity)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # blocks: office, web, data, unity, meeting
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip caveman + ponytail and the update check (winget may still offer Node.js if missing)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip pstack and the update check (winget may still offer Node.js if missing)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks less (sandboxed commands)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add Claude's own deny rules (see below)
 ```
 
-The caveman (short answers) and ponytail (minimal code) plugins are pinned to the commit of a reviewed release
-(caveman v5.0.0, ponytail v5.3.3) rather than to the tag, because a tag can be moved later.
+pstack (developer rules only) is pinned to a reviewed commit (`michael-denyer/pstack-claude` @ `98155c2`), because
+a tag can be moved later. On a conflict, the harness wins on safety (approvals, external sends, secrets, encoding)
+and pstack wins on how the work is done. caveman and ponytail from versions before 1.9.0 are not removed for you.
 
 ## The guard hook
 
