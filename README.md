@@ -172,7 +172,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data 
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail을 받지 않고 설치 중 새 버전 확인도 하지 않음 (Node.js 등 필수 프로그램이 없으면 winget 설치는 따로 물어봄)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # pstack 플러그인(작업 절차 스킬, cursor/plugins)도 설치. 개발자용만, Claude만. autonomous를 고르면 자동 포함
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # 엄격 모드: Claude 자체 차단 규칙 추가 (아래 "엄격 모드")
-.\install.ps1 -Strict:$false -Pstack:$false -Add ''                  # 지난번 선택 끄기 (PowerShell 창에서 직접. 옵션을 안 주면 지난번 선택 유지)
+.\install.ps1 -Rules dev -Add '' -Strict:$false -Pstack:$false -NoPlugins:$false   # 지난번 선택을 모두 끄고 다시 고르기 (PowerShell 창에서 직접 실행. powershell -File로는 :$false가 안 됨. 옵션을 안 주면 지난번 선택 유지)
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리기: 바뀔 내용만 보기 (-Yes: 질문 없이 가장 최근 백업으로)
 ```
 

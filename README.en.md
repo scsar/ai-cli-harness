@@ -60,7 +60,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip cave
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # also the pstack plugin (cursor/plugins), developer rules and Claude only; autonomous includes it
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks less (sandboxed commands)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add Claude's own deny rules (see below)
-.\install.ps1 -Strict:$false -Pstack:$false -Add ''                  # turn previous choices off (in PowerShell itself)
+.\install.ps1 -Rules dev -Add '' -Strict:$false -Pstack:$false -NoPlugins:$false   # turn every previous choice off (in PowerShell itself; powershell -File cannot pass :$false; options not given are kept)
 ```
 
 The caveman (short answers) and ponytail (minimal code) plugins are pinned to the commit of a reviewed release

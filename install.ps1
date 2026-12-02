@@ -26,13 +26,18 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $pkg = $PSScriptRoot
-# pstack installed for every project (user scope), as Claude records it.
+. (Join-Path $pkg 'install-ui.ps1')  # Get-PreviousChoice only (dot-sourcing opens no window)
+$realHome = ((Resolve-Path $HomeDir).Path -eq (Resolve-Path $HOME).Path)
+# Claude really in use here: plugins folder, or the claude command for the real home (the harness itself creates .claude).
+$claudeUsed = (Test-Path (Join-Path $HomeDir '.claude\plugins')) -or ($realHome -and [bool](Get-Command claude -ErrorAction SilentlyContinue))
+# pstack installed for every project (user scope) and still on disk, as Claude records it.
 function Test-UserPstack {
     $ip = Join-Path $HomeDir '.claude\plugins\installed_plugins.json'
-    try { return [bool](@(([IO.File]::ReadAllText($ip) | ConvertFrom-Json).plugins.'pstack@cursor-plugins') | Where-Object { $_.scope -eq 'user' }) } catch { return $false }
+    try { return [bool](@(([IO.File]::ReadAllText($ip) | ConvertFrom-Json).plugins.'pstack@cursor-plugins') | Where-Object { $_.scope -eq 'user' -and $_.installPath -and (Test-Path $_.installPath) }) } catch { return $false }
 }
 # A reinstall keeps every choice it is not given: rules, blocks, -Strict, -Pstack, -NoPlugins (the .bat files pass few
-# options, the window passes all of them). Turn one off explicitly, e.g. -Strict:$false or -Add ''.
+# options, the window passes all of them). Turn one off explicitly in PowerShell itself, e.g. -Strict:$false or -Add ''
+# (`powershell -File` cannot pass -Strict:$false).
 $prev = $null; $prevBlocks = @(); $prevVer = $null; $prevRules = $null
 $bj = Join-Path $HomeDir '.claude\harness-blocks.json'
 if (Test-Path $bj) { try { $prev = [IO.File]::ReadAllText($bj) | ConvertFrom-Json; $prevBlocks = @($prev.blocks) } catch { } }
@@ -47,7 +52,7 @@ $kept = @()
 if (-not $PSBoundParameters.ContainsKey('Rules') -and $prevRules) { $Rules = $prevRules; $kept += "규칙 $Rules" }
 if (-not $PSBoundParameters.ContainsKey('Strict') -and (Test-Path (Join-Path $HomeDir '.claude\harness-strict.json'))) { $Strict = [switch]$true; $kept += '-Strict' }
 if (-not $PSBoundParameters.ContainsKey('Pstack') -and $prev.pstack -and $Rules -ne 'basic') { $Pstack = [switch]$true; $kept += '-Pstack' }
-if (-not $PSBoundParameters.ContainsKey('NoPlugins') -and $prev.noPlugins) { $NoPlugins = [switch]$true; $kept += '-NoPlugins' }
+if (-not $PSBoundParameters.ContainsKey('NoPlugins') -and (Get-PreviousChoice $HomeDir).NoPlugins) { $NoPlugins = [switch]$true; $kept += '-NoPlugins' }
 if ($Strict) { $AgyDefaults = $true }
 # Domain blocks: -Rules unity is dev + the unity block (kept for older .bat files and scripts).
 # Meetings were built into every rule set before 1.5.0, and dev starts with them on.
@@ -66,8 +71,8 @@ if ($blocks -contains 'autonomous' -and $Rules -eq 'basic') {
 }
 # Autonomous rules route work through pstack, so it comes with them.
 if ($blocks -contains 'autonomous') { $Pstack = [switch]$true }
-# Without pstack, autonomous rules point at playbooks that do not exist, so -NoPlugins needs a user-scope pstack already.
-if ($blocks -contains 'autonomous' -and $NoPlugins) {
+# Claude users of autonomous need pstack; with -NoPlugins it must be there already. Codex/agy-only PCs work without it.
+if ($blocks -contains 'autonomous' -and $NoPlugins -and $claudeUsed) {
     if (-not (Test-UserPstack)) {
         Write-Host "`n[중단] 자율형(autonomous)은 pstack 플러그인이 필요합니다. -NoPlugins를 빼고 설치하거나, README `"pstack`"의 명령으로 pstack을 먼저 설치하세요." -ForegroundColor Yellow; exit 1
     }
@@ -82,7 +87,6 @@ foreach ($b in $blocks) {
 }
 $HarnessVersion = 'v' + [IO.File]::ReadAllText((Join-Path $pkg 'VERSION')).Trim()  # written into the CLAUDE.md stamp
 $dry = [bool]$WhatIfPreference
-$realHome = ((Resolve-Path $HomeDir).Path -eq (Resolve-Path $HOME).Path)
 $merge = Join-Path $pkg 'tools\merge-config.js'
 # Plugins are pinned to the commit of a reviewed release (tags can be moved; a commit cannot).
 # Update tag + sha together, only after reading that release.
@@ -114,12 +118,26 @@ function Install-WithWinget($cmd, $id, $name) {
     Write-Host "  $name 자동 설치에 실패했습니다." -ForegroundColor Yellow
     return $false
 }
-# Pinned = the marketplace comes from the same repo (not a fork) and its checkout is at the reviewed commit.
-# `claude plugin marketplace list --json` has no ref, so the commit is read from the checkout itself.
+# Pinned = the marketplace was added from the same repo (not a fork) declared at the reviewed commit (not a branch or tag).
+# The declared ref comes from `claude plugin marketplace list --json`, else from known_marketplaces.json. Unknown = not pinned
+# (only a note is printed, the install goes on).
 function Test-Pinned($cur, $pl) {
-    if ($cur.repo -ne $pl.repo -or -not $cur.installLocation -or -not (Test-Path $cur.installLocation)) { return $false }
-    $head = & git -C $cur.installLocation rev-parse HEAD 2>$null
-    return ($LASTEXITCODE -eq 0 -and "$head".Trim() -eq $pl.sha)
+    if ($cur.repo -ne $pl.repo) { return $false }
+    $ref = $cur.ref
+    if (-not $ref) {
+        try { $ref = (([IO.File]::ReadAllText((Join-Path $HomeDir '.claude\plugins\known_marketplaces.json')) | ConvertFrom-Json).($cur.name)).source.ref } catch { }
+    }
+    return [bool]$ref -and $ref -eq $pl.sha
+}
+# Codex: the ponytail marketplace table (any indentation, either quote) from the same repo at the reviewed commit.
+# Returns $null when there is no such table (then it is added), else $true / $false.
+function Test-CodexPinned([string]$cfg, $pl) {
+    $q = '["'']'
+    $m = [regex]::Match($cfg, '(?ms)^[ \t]*\[marketplaces\.ponytail\][ \t]*\r?$(.*?)(?=^[ \t]*\[|\z)')
+    if (-not $m.Success) { return $null }
+    $sec = $m.Groups[1].Value
+    return ($sec -match "(?m)^[ \t]*source[ \t]*=[ \t]*${q}https://github\.com/$([regex]::Escape($pl.repo))(\.git)?${q}" -and
+        $sec -match "(?m)^[ \t]*ref[ \t]*=[ \t]*${q}$([regex]::Escape($pl.sha))${q}")
 }
 
 # 0. Prerequisites, explained in plain Korean
@@ -262,7 +280,7 @@ if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($
     $reminder = $reminder.TrimEnd()
     if ($blocks -contains 'meeting') {
         $next = ([regex]::Matches($reminder, '(?m)^\d+\.')).Count + 1
-        $reminder += "$nl$next. Check-in meeting (`"회의`") at a safe stopping point after context compaction, ~15 user requests or ~50 tool calls, or a direction change. Skip for short simple sessions."
+        $reminder += "$nl$next. Check-in meeting (`"회의`") at a safe stopping point after context compaction, ~15 user requests or ~50 tool calls, or a direction change. Skip for short simple sessions.$(if ($blocks -contains 'autonomous') { ' During an autonomous run, write it to the status file and keep going.' })"
     }
     if ($blocks -contains 'autonomous') {
         # Item 2 (plan approval) is replaced, not contradicted by a later line.
@@ -331,19 +349,16 @@ elseif ($PSCmdlet.ShouldProcess($plugins.Keys -join ', ', 'install plugins')) {
         $pl = $plugins.ponytail
         $toml = Join-Path $HomeDir '.codex\config.toml'
         $cfg = if (Test-Path $toml) { [IO.File]::ReadAllText($toml) } else { '' }
-        if ($cfg -notmatch '(?m)^\[marketplaces\.ponytail\]') { codex plugin marketplace add $pl.repo --ref $pl.sha }
-        else {
-            # Same repo (not a fork) and the reviewed commit, both in the ponytail marketplace section.
-            $sec = [regex]::Match($cfg, '(?ms)^\[marketplaces\.ponytail\]\s*$(.*?)(?=^\[|\z)').Groups[1].Value
-            if ($sec -notmatch "(?m)^source = `"https://github\.com/$([regex]::Escape($pl.repo))(\.git)?`"" -or $sec -notmatch "(?m)^ref = `"$([regex]::Escape($pl.sha))`"") { $unpinned += 'Codex ponytail' }
-        }
+        $pinned = Test-CodexPinned $cfg $pl
+        if ($null -eq $pinned) { codex plugin marketplace add $pl.repo --ref $pl.sha }
+        elseif (-not $pinned) { $unpinned += 'Codex ponytail' }
         codex plugin add 'ponytail@ponytail'
         # caveman has no Codex marketplace; its own installer adds the Codex skills + SessionStart hook
         npx -y "github:$($plugins.caveman.repo)#$($plugins.caveman.sha)" -- --only codex
     }
     if ($has.agy) { & $(if (Get-Command agy -ErrorAction SilentlyContinue) { 'agy' } else { $agyExe }) plugin import claude }
     # Autonomous on Claude needs pstack; a failed plugin step must not look like a finished install.
-    if ($blocks -contains 'autonomous' -and $has.claude) {
+    if ($blocks -contains 'autonomous' -and (Get-Command claude -ErrorAction SilentlyContinue)) {
         if (-not (Test-UserPstack)) { Write-Warning '자율형 규칙은 설치했지만 pstack 플러그인이 설치되지 않았습니다. Claude는 pstack 없이 자율형 규칙만 따릅니다. 인터넷 연결을 확인하고 설치하기.bat을 다시 실행하거나 README "pstack"의 명령으로 설치하세요.' }
     }
     if ($unpinned) { Write-Host "  참고: 이미 설치된 플러그인($($unpinned -join ', '))은 버전 고정 없이 그대로 둡니다. 고정하는 방법은 README의 '플러그인 버전 고정'을 보세요." -ForegroundColor Yellow }
