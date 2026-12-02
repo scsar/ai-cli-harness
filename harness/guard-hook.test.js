@@ -58,6 +58,11 @@ hostCases.push(
   [ap(patch('*** Add File: Assets/A.cs', '+// see Main.unity')), 'allow'],
   [ap(`apply_patch <<'EOF'\n${patch('*** Add File: x.prefab', '+x')}\nEOF`, 'Bash'), 'deny'],
   [(decide({ tool_name: 'Write', tool_input: { file_path: 'a.md', content: patch('*** Add File: x.prefab') } }) || ['allow'])[0], 'allow'],
+  // Patch text nested in an object or an argv array is still a patch.
+  [(decide({ tool_name: 'apply_patch', tool_input: { input: { patch: patch('*** Update File: Assets/Main.unity') } } }, 'codex') || ['allow'])[0], 'deny'],
+  [(decide({ tool_name: 'shell', tool_input: { command: ['apply_patch', patch('*** Add File: Assets/A.prefab', '+x')] } }, 'codex') || ['allow'])[0], 'deny'],
+  [(decide({ tool_name: 'apply_patch', tool_input: { input: { patch: patch('*** Delete File: C:/Users/me/.claude/guard-hook.js') } } }, 'codex') || ['allow'])[0], 'deny'],
+  [(decide({ tool_name: 'apply_patch', tool_input: { input: { note: '*** Update File: Assets/Main.unity' } } }, 'codex') || ['allow'])[0], 'allow'],
 );
 // Secret-file reads: ask in Claude, deny in Codex/agy. Every target and every exception.
 const rd = (p) => d('Read', { file_path: p });
