@@ -38,10 +38,15 @@ if (-not $PSBoundParameters.ContainsKey('Add')) {
         if ($first -match 'ai-cli-harness v(\S+)') { $v = $null; if ([version]::TryParse($Matches[1], [ref]$v)) { $prevVer = $v } }
         if ($first -match 'rules=unity') { $prevBlocks += 'unity' }
     }
-    $meetingOn = if ($prevVer) { $prevVer -lt [version]'1.5.0' } else { -not (Test-Path $bm) -and $Rules -ne 'basic' }
+    # autonomous replaces meetings with pstack's own pause and pickup playbooks.
+    $meetingOn = $prevBlocks -notcontains 'autonomous' -and $(if ($prevVer) { $prevVer -lt [version]'1.5.0' } else { -not (Test-Path $bm) -and $Rules -ne 'basic' })
     $Add = (@($prevBlocks) + @(if ($meetingOn) { 'meeting' })) -join ','
 }
 $blocks = @(@($Add -split '[,\s]+' | Where-Object { $_ }) + @(if ($Rules -eq 'unity') { 'unity' }) | ForEach-Object { $_.ToLower() } | Select-Object -Unique)
+# A non-developer cannot review work done first and reported after, so autonomous needs developer rules.
+if ($blocks -contains 'autonomous' -and $Rules -eq 'basic') {
+    Write-Host "`n[중단] 자율형(autonomous)은 개발자용 규칙(-Rules dev 또는 unity)에서만 쓸 수 있습니다." -ForegroundColor Yellow; exit 1
+}
 foreach ($b in $blocks) {
     if (-not (Test-Path (Join-Path $pkg "harness\blocks\$b.md"))) {
         Write-Host "`n[중단] 없는 분야입니다: $b (있는 분야: $((Get-ChildItem (Join-Path $pkg 'harness\blocks') -Filter *.md).BaseName -join ', '))" -ForegroundColor Yellow; exit 1
@@ -217,6 +222,10 @@ if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($
     if ($blocks -contains 'meeting') {
         $next = ([regex]::Matches($reminder, '(?m)^\d+\.')).Count + 1
         $reminder += "$nl$next. Check-in meeting (`"회의`") at a safe stopping point after context compaction, ~15 user requests or ~50 tool calls, or a direction change. Skip for short simple sessions."
+    }
+    if ($blocks -contains 'autonomous') {
+        $next = ([regex]::Matches($reminder, '(?m)^\d+\.')).Count + 1
+        $reminder += "$nl$next. Autonomous mode replaces item 2: reversible local work proceeds, then show the result; ask first only for item 3 and hook/permission/harness changes. A guard ``ask`` is a no: take another route."
     }
     [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-reminder.md'), $reminder + $nl, $utf8)
     # The guard turns on block rules (e.g. unity-file) only for the blocks listed here.

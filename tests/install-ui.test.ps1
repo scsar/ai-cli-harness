@@ -50,6 +50,8 @@ Check (-not $err -and $c.Rules -eq 'dev') 'G: odd version stamp does not throw'
 [IO.File]::WriteAllText("$h\.claude\harness-blocks.json", '{"blocks":["meeting"]}', $utf8)
 Check (((Get-PreviousChoice $h).Blocks -join ',') -eq 'meeting') 'G: meeting not added twice'
 Check ((Format-InstallArgs (Get-InstallArgs 'basic' @() $false $true)) -eq '-NoPlugins -Rules basic') 'H: no-plugins checkbox'
+Check ((Format-InstallArgs (Get-InstallArgs 'basic' @('autonomous', 'web') $false)) -eq '-Add web -Rules basic') 'I: basic drops autonomous'
+Check ((Format-InstallArgs (Get-InstallArgs 'dev' @('autonomous') $false)) -eq '-Add autonomous -Rules dev') 'I: dev keeps autonomous'
 Remove-Item -Recurse -Force $h
 
 if ($fail) { "$fail check(s) failed"; exit 1 } else { 'all checks OK' }

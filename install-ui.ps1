@@ -12,7 +12,8 @@ param()
 # A hashtable, not an array: an array splatted into a script in-process binds '-Rules' as a value, not a name.
 function Get-InstallArgs([string]$Rules, [string[]]$Blocks, [bool]$Strict, [bool]$NoPlugins = $false) {
     $a = @{ Rules = $Rules }
-    $b = @($Blocks | Where-Object { $_ })
+    # autonomous is for developer rules only (install.ps1 refuses it with basic).
+    $b = @($Blocks | Where-Object { $_ -and -not ($_ -eq 'autonomous' -and $Rules -eq 'basic') })
     if ($b.Count) { $a.Add = $b -join ',' }
     if ($Strict) { $a.Strict = $true }
     if ($NoPlugins) { $a.NoPlugins = $true }
@@ -48,6 +49,7 @@ $desc = @{
     data   = '데이터 분석, 머신러닝'
     unity  = 'Unity 개발 (Unity 파일은 직접 고치지 않음)'
     meeting = '긴 작업 중간에 점검 회의 (개발자 기본)'
+    autonomous = '자율형: 되돌릴 수 있는 일은 먼저 하고 결과를 보고 (개발자 전용, 끄면 협력형)'
 }
 try {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -83,6 +85,14 @@ try {
     $script:meetingTouched = -not $prev.Fresh
     if ($meetingBox) { $meetingBox.Add_Click({ $script:meetingTouched = $true }) }
     $rDev.Add_CheckedChanged({ if ($rDev.Checked -and $meetingBox -and -not $script:meetingTouched) { $meetingBox.Checked = $true } })
+    # Autonomous: developer rules only; turning it on drops the automatic meeting (pstack pauses on its own).
+    $autoBox = $boxes | Where-Object { $_.Tag -eq 'autonomous' }
+    if ($autoBox) {
+        $syncAuto = { $autoBox.Enabled = $rDev.Checked; if (-not $rDev.Checked) { $autoBox.Checked = $false } }
+        & $syncAuto
+        $rDev.Add_CheckedChanged($syncAuto)
+        $autoBox.Add_Click({ if ($autoBox.Checked -and $meetingBox -and -not $script:meetingTouched) { $meetingBox.Checked = $false } })
+    }
 
     Add-Label '3. 추가 보호' $true
     $strict = New-Object Windows.Forms.CheckBox -Property @{ Text = 'Strict 모드 (비밀 파일 읽기, 강제 push 등을 Claude 자체 규칙으로도 막음)'; AutoSize = $true; Checked = $prev.Strict }
