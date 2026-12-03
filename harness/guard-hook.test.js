@@ -572,5 +572,55 @@ const tuneCases = [
 ];
 tuneCases.forEach(([got, want], i) => assert.strictEqual(got, want, `tune case ${i}`));
 for (const name of ['a.txt', 'b.txt']) assert.strictEqual(fs.readFileSync(path.join(tuneProject, 'target', name), 'utf8'), 'original');
+// Overwrite tuning, round 2: recursive copies, several sources, robocopy/xcopy, flags that never overwrite.
+for (const file of ['src/sub/c.txt', 'target/sub/c.txt', 'tree/sub/c.txt']) {
+  fs.mkdirSync(path.dirname(path.join(tuneProject, file)), { recursive: true });
+  fs.writeFileSync(path.join(tuneProject, file), 'original');
+}
+const tunePs = (command) => tuneRule({ tool_name: 'PowerShell', tool_input: { command } });
+const overwriteCases = [
+  // 1. A recursive copy into a folder that already holds a folder of the same name merges into it.
+  [tuneSh('cp -r src/sub target/'), 'bulk-overwrite'],
+  [tuneSh('cp -r src/sub empty/'), null],
+  [tuneSh('cp -r src/s* target/'), 'bulk-overwrite'],
+  [tuneSh('cp -r src/s* empty/'), null],
+  [tuneSh('cp -rn src/sub target/'), null],
+  [tunePs('Copy-Item -Recurse ./src/sub ./target'), 'bulk-overwrite'],
+  [tunePs('Copy-Item ./src/sub -Destination ./target -Recurse'), 'bulk-overwrite'],
+  [tunePs('Copy-Item -Recurse ./src/sub ./empty'), null],
+  // 2. Several sources: cp -t and a PowerShell comma list, in any parameter order.
+  [tuneSh('cp -t target src/a.txt src/b.txt'), 'bulk-overwrite'],
+  [tuneSh('cp --target-directory=target src/a.txt src/b.txt'), 'bulk-overwrite'],
+  [tuneSh('cp -t empty src/a.txt src/b.txt'), null],
+  [tuneSh('cp -rt target src/sub'), 'bulk-overwrite'],
+  [tunePs('Copy-Item -Path ./src/a.txt,./src/b.txt ./target'), 'bulk-overwrite'],
+  [tunePs('Copy-Item -Destination ./target -Path ./src/a.txt, ./src/b.txt'), 'bulk-overwrite'],
+  [tunePs('Copy-Item -Path ./src/a.txt,./src/b.txt ./empty'), null],
+  [tunePs('Move-Item -Path ./src/a.txt,./src/b.txt -Destination ./kept -Force'), 'bulk-overwrite'],
+  [tunePs('Move-Item -Path ./src/a.txt,./src/b.txt -Destination ./kept'), null],
+  // 3. robocopy and xcopy overwrite by default; list-only and skip-every-existing-file do not.
+  [tunePs('robocopy src target'), 'bulk-overwrite'],
+  [tunePs('robocopy src target a.txt b.txt'), 'bulk-overwrite'],
+  [tunePs('robocopy src target /XO'), 'bulk-overwrite'],
+  [tunePs('robocopy tree target /E'), 'bulk-overwrite'],
+  [tuneSh('robocopy tree target //MIR'), 'bulk-overwrite'],
+  [tunePs('robocopy src empty'), null],
+  [tunePs('robocopy tree target'), null],
+  [tunePs('robocopy src target /L'), null],
+  [tunePs('robocopy src target /XC /XN /XO'), null],
+  [tunePs('xcopy src target /Y'), 'bulk-overwrite'],
+  [tunePs('xcopy src\\*.txt target\\'), 'bulk-overwrite'],
+  [tunePs('xcopy tree target /E /I'), 'bulk-overwrite'],
+  [tunePs('xcopy src empty /Y'), null],
+  [tunePs('xcopy tree target /I'), null],
+  [tunePs('xcopy src target /L'), null],
+  // 4. Flags that never overwrite pass; a later flag that does overwrite still asks.
+  [tuneSh('cp --update=none src/a.txt src/b.txt target/'), null],
+  [tuneSh('cp --update=all src/a.txt src/b.txt target/'), 'bulk-overwrite'],
+  [tuneSh('mv -i src/*.txt kept/'), null],
+  [tuneSh('mv -i -f src/*.txt kept/'), 'bulk-overwrite'],
+];
+const overwriteFailures = overwriteCases.map(([got, want], i) => (got === want ? '' : `overwrite case ${i}: got ${got}, want ${want}`)).filter(Boolean);
+assert.deepStrictEqual(overwriteFailures, []);
 fs.rmSync(tune, { recursive: true, force: true });
-console.log(`guard-hook: ${cases.length + hostCases.length + logChecks + blockCases.length + tuneCases.length} cases OK`);
+console.log(`guard-hook: ${cases.length + hostCases.length + logChecks + blockCases.length + tuneCases.length + overwriteCases.length} cases OK`);
