@@ -20,11 +20,17 @@ param(
     [switch]$Yes,
     [switch]$AgyDefaults,
     [switch]$NoPlugins,
-    [switch]$Strict
+    [switch]$Strict,
+    [switch]$KeepExistingRules,
+    [switch]$SkipPrerequisiteInstall,
+    [switch]$InstallMissingNode,
+    [switch]$InstallMissingClaude,
+    [string]$Plugins = 'caveman,ponytail'
 )
 if ($Strict) { $AgyDefaults = $true }
 $ErrorActionPreference = 'Stop'
 $pkg = $PSScriptRoot
+. (Join-Path $pkg 'tools\install-checks.ps1')
 # Domain blocks: -Rules unity is dev + the unity block (kept for older .bat files and scripts).
 # Without -Add, a reinstall keeps the blocks installed before (the window passes -Add explicitly).
 # Meetings were built into every rule set before 1.5.0, and dev starts with them on.
@@ -53,9 +59,15 @@ $realHome = ((Resolve-Path $HomeDir).Path -eq (Resolve-Path $HOME).Path)
 $merge = Join-Path $pkg 'tools\merge-config.js'
 # Plugins are pinned to the commit of a reviewed release (tags can be moved; a commit cannot).
 # Update tag + sha together, only after reading that release.
-$plugins = [ordered]@{
+$pluginSources = [ordered]@{
     caveman  = @{ repo = 'JuliusBrussee/caveman'; tag = 'v5.0.0'; sha = '4df9715b97f1e7bfb2d5ca8a25a3a4526a8f977e' }
     ponytail = @{ repo = 'DietrichGebert/ponytail'; tag = 'v5.3.3'; sha = '7801d061243d7b753bad0e0b3c057cd250b11755' }
+}
+$explicitPlugins = $PSBoundParameters.ContainsKey('Plugins')
+$selectedPlugins = @(if (-not $NoPlugins) { $Plugins -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ } | Select-Object -Unique })
+$NoPlugins = -not $selectedPlugins.Count
+foreach ($name in $selectedPlugins) {
+    if (-not $pluginSources.Contains($name)) { throw "없는 플러그인입니다: $name" }
 }
 
 function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
@@ -68,7 +80,9 @@ function Merge { param([Parameter(ValueFromRemainingArguments)]$a)
 # Make sure command $cmd exists; if not, offer to install winget package $id. Returns $true when $cmd is usable.
 function Install-WithWinget($cmd, $id, $name) {
     if (Get-Command $cmd -ErrorAction SilentlyContinue) { return $true }
-    if ($dry) { Write-Host "  [미리보기] $name 이(가) 없어 winget으로 설치할 예정입니다."; return $false }
+    $optedIn = ($cmd -eq 'node' -and $InstallMissingNode) -or ($cmd -eq 'claude' -and $InstallMissingClaude)
+    if ($SkipPrerequisiteInstall -and -not $optedIn) { return $false }
+    if ($dry) { Write-Host "  [미리보기] $name 이(가) 없어 winget으로 설치할 예정입니다."; return $optedIn }
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Write-Host "  $name 이(가) 없고, 자동 설치 도구(winget)도 찾지 못했습니다." -ForegroundColor Yellow; return $false }
     if (-not $Yes -and (Read-Host "$name 이(가) 필요합니다. 지금 설치할까요? (Y/N)") -notmatch '^[yY]') { return $false }
     Write-Host "$name 을(를) 설치합니다. 관리자 권한을 묻는 창이 뜨면 '예'를 누르세요." -ForegroundColor Cyan
@@ -82,6 +96,7 @@ function Install-WithWinget($cmd, $id, $name) {
 
 # 0. Prerequisites, explained in plain Korean
 if (-not (Install-WithWinget node 'OpenJS.NodeJS.LTS' 'Node.js')) {
+    if ($dry -and $SkipPrerequisiteInstall) { Stop-Install 'Node.js가 필요합니다. 설치 옵션에서 필수 프로그램 설치를 선택하거나 Node.js를 먼저 설치하세요.' }
     if ($dry) { Write-Host '  나머지 미리보기는 Node.js 설치 후 다시 실행하세요.'; exit 0 }
     Stop-Install @'
 Node.js를 직접 설치해 주세요.
@@ -92,15 +107,11 @@ Node.js를 직접 설치해 주세요.
 }
 
 $agyExe = Join-Path $env:LOCALAPPDATA 'agy\bin\agy.exe'
-$has = [ordered]@{
-    claude = [bool](Get-Command claude -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $HomeDir '.claude'))
-    codex  = [bool](Get-Command codex  -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $HomeDir '.codex'))
-    agy    = [bool](Get-Command agy    -ErrorAction SilentlyContinue) -or (Test-Path $agyExe)
-}
+$has = Get-HarnessClients $HomeDir
 # Any one of the three CLIs is enough (the rule source lives in ~/.claude either way). With none, offer Claude Code.
 if (-not ($has.claude -or $has.codex -or $has.agy)) {
     if (Install-WithWinget claude 'Anthropic.ClaudeCode' 'Claude Code') { $has.claude = $true }
-    elseif (-not $dry) {
+    elseif (-not $dry -or $SkipPrerequisiteInstall) {
         Stop-Install @'
 AI 프로그램(Claude Code, Codex, Antigravity CLI)을 찾지 못했습니다. 하나 이상 직접 설치해 주세요.
   1. Claude Code: https://claude.com/claude-code 에 접속해 Windows 설치 방법을 따라 합니다.
@@ -122,17 +133,18 @@ Write-Host @'
   - 매번 대화할 때 핵심 규칙을 다시 알려주는 장치(알림 훅)를 등록합니다.
   - 한글 파일을 깨뜨리는 명령, 위험한 git 명령을 실행 전에 막는 장치(안전 훅)를 등록합니다.
 '@
-if ($NoPlugins) { Write-Host '  - 플러그인은 설치하지 않습니다 (-NoPlugins).' }
+if (-not $selectedPlugins.Count) { Write-Host '  - 플러그인은 설치하지 않습니다.' }
 else {
-    Write-Host '  - caveman(짧은 답변), ponytail(코드는 필요한 만큼만) 플러그인을 인터넷(GitHub)에서 받아 설치합니다. 버전은 고정되어 있습니다.'
-    foreach ($k in $plugins.Keys) { Write-Host "      $k $($plugins[$k].tag)  https://github.com/$($plugins[$k].repo)" }
-    Write-Host '    받지 않으려면 -NoPlugins 옵션으로 실행하세요.'
+    Write-Host '  - 선택한 플러그인을 인터넷(GitHub)에서 받아 설치합니다. 버전은 고정되어 있습니다.'
+    foreach ($k in $selectedPlugins) { Write-Host "      $k $($pluginSources[$k].tag)  https://github.com/$($pluginSources[$k].repo)" }
+    if ($has.agy -and $explicitPlugins) { Write-Host '    Antigravity CLI에는 규칙과 훅만 적용합니다. 플러그인 일괄 가져오기는 사용하지 않습니다.' }
 }
 if ($Strict) {
     Write-Host '  - 엄격 모드(-Strict): Claude 자체 차단 규칙을 추가합니다. 비밀 파일(.env, .env.example 포함, 키) 읽기, Unity 파일 쓰기,'
     Write-Host '    force push / reset --hard / --no-verify 는 승인해도 실행되지 않습니다. agy는 샌드박스 기본값을 켭니다.'
 }
 Write-Host '  - 바꾸기 전 원본은 모두 사용자 폴더\.claude\backups 에 보관합니다.'
+if ($dry -and -not (Get-Command node -ErrorAction SilentlyContinue)) { exit 0 }
 if (-not $Yes -and -not $dry) {
     $answer = Read-Host '설치할까요? (Y/N)'
     if ($answer -notmatch '^[yY]') { Stop-Install '설치를 취소했습니다. 아무것도 바뀌지 않았습니다.' }
@@ -200,8 +212,9 @@ if ((Test-Path $existing) -and -not (Test-Path $localRules)) {
             Write-Host '    N: 내 규칙은 백업에만 남고 AI에게 더 이상 적용되지 않습니다.'
         }
         # Enter keeps the user's rules: only an explicit N leaves them in the backup alone.
-        $move = (-not $Yes) -and (-not $dry) -and ((Read-Host '  내 규칙을 옮길까요? (Y/n, Enter = Y)') -notmatch '^[nN]')
+        $move = -not $dry -and ($KeepExistingRules -or (-not $Yes -and ((Read-Host '  내 규칙을 옮길까요? (Y/n, Enter = Y)') -notmatch '^[nN]')))
         if ($move) { Copy-Item $existing $localRules; "  옮김: $localRules" }
+        elseif ($dry -and $KeepExistingRules) { "  기존 CLAUDE.md 내용을 $localRules 에 복사합니다." }
         else { Write-Warning "옮기지 않았습니다. 내 규칙은 AI에게 더 이상 적용되지 않고 백업에만 있습니다: $backup\.claude\CLAUDE.md (다시 쓰려면 그 내용을 $localRules 로 옮긴 뒤 점검하기.bat 실행)" }
     }
 }
@@ -253,36 +266,41 @@ if ($AgyDefaults) {
 }
 
 # 4. Plugins (use the CLIs, so only against the real home)
-Step '4/5 플러그인 설치: caveman, ponytail'
-if ($NoPlugins) { '  건너뜀: -NoPlugins' }
+Step '4/5 플러그인 설치'
+if (-not $selectedPlugins.Count) { '  선택한 플러그인 없음' }
 elseif (-not $realHome) { Write-Warning '건너뜀: 플러그인은 실제 사용자 폴더에만 설치됩니다.' }
-elseif ($PSCmdlet.ShouldProcess('caveman, ponytail', 'install plugins')) {
+elseif ($PSCmdlet.ShouldProcess(($selectedPlugins -join ', '), 'install plugins')) {
     # A marketplace already added from an unpinned source cannot be re-added pinned (both CLIs refuse); keep it and say so.
     $unpinned = @()
     # The Claude desktop app alone has no `claude` command; plugins installed by the CLI also reach the app's Code tab
     if (-not $has.claude) { '  건너뜀: Claude 없음 (Claude 플러그인)' }
     elseif (Install-WithWinget claude 'Anthropic.ClaudeCode' 'Claude Code(플러그인 설치용)') {
         try { $known = @((claude plugin marketplace list --json) -join "`n" | ConvertFrom-Json) } catch { $known = @() }
-        foreach ($name in $plugins.Keys) {
-            $pl = $plugins[$name]; $cur = $known | Where-Object { $_.name -eq $name }
+        foreach ($name in $selectedPlugins) {
+            $pl = $pluginSources[$name]; $cur = $known | Where-Object { $_.name -eq $name }
             if (-not $cur) { claude plugin marketplace add "$($pl.repo)#$($pl.sha)" }
             elseif ($cur.ref -notin @($pl.sha, $pl.tag)) { $unpinned += "Claude $name" }  # tag = pinned by an older harness
             claude plugin install "$name@$name"
+            if ($LASTEXITCODE -ne 0) { Write-Warning "Claude 플러그인 설치 실패: $name" }
         }
     } else { Write-Warning '건너뜀: claude 명령이 없어 Claude 플러그인을 설치하지 못했습니다. 규칙은 설치됩니다. 나중에 Claude Code를 설치하고 설치하기.bat를 다시 실행하세요.' }
     if ($has.codex -and -not (Get-Command codex -ErrorAction SilentlyContinue)) {
         Write-Warning '건너뜀: codex 명령이 없어 Codex 플러그인을 설치하지 못했습니다. 규칙은 설치됩니다.'
-    } elseif ($has.codex) {
-        $pl = $plugins.ponytail
+    } elseif ($has.codex -and $selectedPlugins -contains 'ponytail') {
+        $pl = $pluginSources.ponytail
         $toml = Join-Path $HomeDir '.codex\config.toml'
         $cfg = if (Test-Path $toml) { [IO.File]::ReadAllText($toml) } else { '' }
         if ($cfg -notmatch '(?m)^\[marketplaces\.ponytail\]') { codex plugin marketplace add $pl.repo --ref $pl.sha }
         elseif ($cfg -notmatch "(?m)^\[marketplaces\.ponytail\][^\[]*^ref = `"($([regex]::Escape($pl.sha))|$([regex]::Escape($pl.tag)))`"") { $unpinned += 'Codex ponytail' }
         codex plugin add 'ponytail@ponytail'
-        # caveman has no Codex marketplace; its own installer adds the Codex skills + SessionStart hook
-        npx -y "github:$($plugins.caveman.repo)#$($plugins.caveman.sha)" -- --only codex
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'Codex 플러그인 설치 실패: ponytail' }
     }
-    if ($has.agy) { & $(if (Get-Command agy -ErrorAction SilentlyContinue) { 'agy' } else { $agyExe }) plugin import claude }
+    if ($has.codex -and $selectedPlugins -contains 'caveman' -and (Get-Command codex -ErrorAction SilentlyContinue)) {
+        # caveman has no Codex marketplace; its own installer adds the Codex skills + SessionStart hook
+        npx -y "github:$($pluginSources.caveman.repo)#$($pluginSources.caveman.sha)" -- --only codex
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'Codex 플러그인 설치 실패: caveman' }
+    }
+    if ($has.agy -and -not $explicitPlugins) { & $(if (Get-Command agy -ErrorAction SilentlyContinue) { 'agy' } else { $agyExe }) plugin import claude }
     if ($unpinned) { Write-Host "  참고: 이미 설치된 플러그인($($unpinned -join ', '))은 버전 고정 없이 그대로 둡니다. 고정하는 방법은 README의 '플러그인 버전 고정'을 보세요." -ForegroundColor Yellow }
 }
 

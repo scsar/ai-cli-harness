@@ -10,7 +10,8 @@
 [CmdletBinding(SupportsShouldProcess)]
 param(
     [string]$HomeDir = $HOME,
-    [switch]$Yes
+    [switch]$Yes,
+    [ValidatePattern('^harness-install-\d{8}-\d{6}(?:-\d+)?$')][string]$BackupName
 )
 $ErrorActionPreference = 'Stop'
 $dry = [bool]$WhatIfPreference
@@ -47,7 +48,10 @@ for ($i = 0; $i -lt $sets.Count; $i++) {
     "  [$($i + 1)] $($sets[$i].Name)  (파일 $(@(Get-RelFiles $sets[$i].FullName).Count)개, 설치 때 새로 생긴 파일 $(@(Get-Created $sets[$i].FullName).Count)개)"
 }
 $pick = 1
-if (-not $Yes -and -not $dry) {
+if ($BackupName) {
+    $pick = [Array]::IndexOf(@($sets.Name), $BackupName) + 1
+    if ($pick -eq 0) { Stop-Restore "선택한 설치 백업이 없습니다: $BackupName" }
+} elseif (-not $Yes -and -not $dry) {
     $answer = Read-Host "몇 번으로 되돌릴까요? (Enter = 1, 가장 최근)"
     if ($answer) {
         if ($answer -notmatch '^\d+$' -or [int]$answer -lt 1 -or [int]$answer -gt $sets.Count) { Stop-Restore "잘못된 번호입니다: $answer" }

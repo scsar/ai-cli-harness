@@ -20,6 +20,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\install-ui.test.ps1   
 The PowerShell tests install into throwaway folders under `%TEMP%` and never touch your real home.
 Try installer changes the same way: `install.ps1 -HomeDir <empty folder> -Yes -NoPlugins`, or `-WhatIf`.
 
+Build and exercise the Windows app from Windows PowerShell 5.1:
+
+```powershell
+.\app\build.ps1 -OutputDir <output-dir>
+.\tests\windows-app.test.ps1 -AppExe <output-dir>\AI-CLI-Harness.exe
+```
+
 ## Rules for changes
 
 - **Encoding:** `.ps1` files that contain Korean text must be UTF-8 **with BOM** (PowerShell 5.1 misreads them
@@ -30,7 +37,7 @@ Try installer changes the same way: `install.ps1 -HomeDir <empty folder> -Yes -N
   bypasses: the guard prevents accidents, it is not a sandbox.
 - **Installer:** add, never remove. Back up a file before changing it, keep `-WhatIf` side-effect free, and keep the
   backup list (`$targets` in `install.ps1`, `restore.ps1`) in sync with every file the install touches.
-- **Plugins:** they are pinned to the commit of a release in `install.ps1` (`$plugins`: `tag` and `sha`). Change
+- **Plugins:** they are pinned to the commit of a release in `install.ps1` (`$pluginSources`: `tag` and `sha`). Change
   both together, only after reading that release's changes.
 - **Rules (`harness/CLAUDE.*.md`, `harness-reminder.*.md`):** keep the reminder in line with the full rules.
   Never write Codex hook trust hashes by hand; users approve hooks in interactive `codex`.
