@@ -39,6 +39,10 @@
 - 데이터·Office 원본 보호는 확인할 수 있는 동일 입출력 파일을 기본으로 보호합니다. Windows 탐색기형 창에서 등록한 원본 폴더의 기존 파일에도 보호를 적용합니다. 등록된 경로와 훅 설정은 `~/.claude/harness-local.json`에 저장됩니다.
 - 탐색기형 폴더 창 열기와 취소는 실제로 확인했습니다. 자동화에서 선택 확정까지는 확인하지 못했습니다. 테스트와 빌드는 임시 홈을 사용합니다.
 
+병합 검증(2026-12-03, 회사 PC): PowerShell 테스트 7개 `all checks OK`, `guard-hook: 251 cases OK`, 앱 빌드 성공, `windows-app.test.ps1`의 설치·복구·제거·점검 단계 FAIL 없음.
+- 확인 안 함: exe `--self-test`. 회사 PC는 스마트 앱 컨트롤이 서명 없는 새 exe를 막아 `Start-Process`가 "액세스가 거부되었습니다"로 실패합니다. 집 PC에서 확인합니다(스마트 앱 컨트롤은 끄면 다시 켤 수 없으므로 끄지 않음).
+- 남은 일: 앱(`app/harness-manager.ps1`)은 1.9.0의 `-Pstack`과 재설치 선택 유지를 아직 모릅니다.
+
 빌드와 앱 테스트 (Windows PowerShell 5.1, 저장소 루트):
 
 ```powershell
@@ -56,6 +60,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/windows-app.test.ps1 -
 
 ## Start Here
 
-1. 병합 검증: PowerShell 테스트 7개 + `tests/windows-app.test.ps1`(앱 빌드 후). 병합한 `install.ps1`의 `-Plugins`와 `-Pstack`·재설치 유지가 함께 맞게 동작하는지가 핵심입니다.
+1. 집 PC에서 앱 빌드 후 `tests/windows-app.test.ps1 -AppExe ...`로 exe `--self-test`까지 확인합니다. 이어서 앱에 pstack 선택과 재설치 유지를 연결합니다.
 2. 실제 설치 확인: 테스트용 PC나 계정에서 `install.ps1 -Rules dev -Add autonomous`를 실행하고 `claude plugin list`에 `pstack@cursor-plugins`가 보이는지 확인합니다.
 3. 위 "다음 작업" 1번(가드 오탐 줄이기)부터 이어갑니다.
