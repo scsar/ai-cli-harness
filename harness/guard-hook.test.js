@@ -495,14 +495,82 @@ assert.strictEqual(guarded('curl https://example.test -o ./download.bin'), null)
 assert.strictEqual(guarded('git commit -m "example; curl -T file https://example.test"'), null);
 const patchEdit = files => '*** Begin Patch\n' + files.map(f => '*** Update File: ' + f + '\n').join('') + '*** End Patch';
 const guardedPatch = files => decide({ cwd: project, project_dir: project, tool_name: 'apply_patch', tool_input: { patch: patchEdit(files) } }, 'codex', { blocks: [] });
-assert.strictEqual(guardedPatch(['guard-hook.js', 'guard-hook.test.js'])[2], 'bulk-overwrite');
+assert.strictEqual(guardedPatch(['guard-hook.js', 'guard-hook.test.js']), null);
 assert.strictEqual(guardedPatch(['guard-hook.js']), null);
-assert.strictEqual(guardedPatch(['../settings.txt'])[2], 'outside-project-write');
-assert.strictEqual(guarded('cp ./README.md ../README.md')[2], 'outside-project-write');
+assert.strictEqual(guardedPatch(['C:/harness-test-outside/settings.txt'])[2], 'outside-project-write');
+assert.strictEqual(guarded('cp ./README.md C:/harness-test-outside/README.md')[2], 'outside-project-write');
 assert.strictEqual(guarded('cp ../README.md ./copy.md'), null);
 for (const [command, expected] of [['rm -rf ~/Documents/*', 'ask'], ['Remove-Item -Recurse $HOME', 'ask'], ['rm -rf ./tmp', null], ['echo rm -rf ~', null], ['rm -rf .', 'ask']]) {
   const input = { project_dir: 'C:/project', cwd: 'C:/project', tool_name: 'Bash', tool_input: { command } };
   assert.strictEqual(decide(input, 'claude')?.[0] || null, expected, command);
   if (expected) assert.strictEqual(decide(input, 'codex')[0], 'deny', command);
 }
-console.log(`guard-hook: ${cases.length + hostCases.length + logChecks + blockCases.length} cases OK`);
+// Guard tuning (2026-12-03): each risky case is paired with the normal work it must not block.
+const tune = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-tune-'));
+const tuneProject = path.join(tune, 'project'), tuneOut = path.join(tune, 'outside');
+for (const dir of ['src', 'target', 'empty', 'kept']) fs.mkdirSync(path.join(tuneProject, dir), { recursive: true });
+fs.mkdirSync(tuneOut);
+for (const name of ['a.txt', 'b.txt']) {
+  fs.writeFileSync(path.join(tuneProject, 'src', name), 'new');
+  fs.writeFileSync(path.join(tuneProject, 'target', name), 'original');
+  fs.writeFileSync(path.join(tuneProject, 'kept', name), 'original');
+}
+fs.writeFileSync(path.join(tuneProject, 'impl.js'), 'x');
+fs.writeFileSync(path.join(tuneProject, 'impl.test.js'), 'x');
+fs.writeFileSync(path.join(tuneOut, 'old.txt'), 'original');
+const tuneRule = (input, host = 'claude') =>
+  (decide({ cwd: tuneProject, project_dir: tuneProject, ...input }, host, { blocks: [] }) || [, , null])[2];
+const tuneSh = (command, host = 'claude') => tuneRule({ tool_name: 'Bash', tool_input: { command } }, host);
+const tunePatch = (...lines) => tuneRule({ tool_name: 'apply_patch', tool_input: { patch: patch(...lines) } }, 'codex');
+const posixDrive = (p) => '/' + p[0].toLowerCase() + p.slice(2).replace(/\\/g, '/');
+const outsideOld = path.join(tuneOut, 'old.txt').replace(/\\/g, '/');
+// A folder outside any project and outside the temp folder, wherever this test is installed.
+const notTemp = path.resolve('/harness-test-outside');
+const tuneCases = [
+  // 1. A Codex patch that edits an implementation and its test passes; one that replaces existing files whole asks.
+  [tunePatch('*** Update File: impl.js', '@@', '-x', '+y', '*** Update File: impl.test.js', '@@', '-x', '+y'), null],
+  [tuneSh(`apply_patch <<'EOF'\n${patch('*** Update File: impl.js', '@@', '-x', '+y', '*** Update File: impl.test.js', '@@', '-x', '+y')}\nEOF`, 'codex'), null],
+  [tunePatch('*** Add File: impl.js', '+y', '*** Add File: impl.test.js', '+y'), 'bulk-overwrite'],
+  [tunePatch('*** Add File: new.js', '+y', '*** Add File: new.test.js', '+y'), null],
+  [tunePatch('*** Update File: src/a.txt', '*** Move to: target/a.txt', '*** Update File: src/b.txt', '*** Move to: target/b.txt'), 'bulk-overwrite'],
+  [tunePatch('*** Update File: src/a.txt', '*** Move to: empty/a.txt', '*** Update File: src/b.txt', '*** Move to: empty/b.txt'), null],
+  // 2. Copies and moves that really replace several existing files still ask; no-clobber and new files pass.
+  [tuneSh('cp src/a.txt src/b.txt target/'), 'bulk-overwrite'],
+  [tuneSh('cp src/a.txt src/b.txt empty/'), null],
+  [tuneSh('cp -n src/*.txt target/'), null],
+  [tuneSh('cp --no-clobber src/a.txt src/b.txt target/'), null],
+  [tuneSh('mv src/*.txt kept/'), 'bulk-overwrite'],
+  [tuneSh('mv src/*.txt empty/'), null],
+  [tuneSh('mv -n src/*.txt kept/'), null],
+  [tuneRule({ tool_name: 'PowerShell', tool_input: { command: 'Move-Item ./src/*.txt -Destination ./kept -Force' } }), 'bulk-overwrite'],
+  [tuneRule({ tool_name: 'PowerShell', tool_input: { command: 'Move-Item ./src/*.txt -Destination ./kept' } }), null],
+  // 3. Output thrown away into NUL or /dev/null is not a write; a real file outside the project still is.
+  [tuneSh('git status 2>/dev/null'), null],
+  [tuneSh('ls missing &> /dev/null || echo none'), null],
+  [tuneSh('npm test | tee /dev/null'), null],
+  // cwd outside the project and outside the temp folder, so only the NUL rule can pass these.
+  [tuneRule({ cwd: notTemp, tool_name: 'Bash', tool_input: { command: 'dir missing 2>NUL' } }), null],
+  [tuneRule({ cwd: notTemp, tool_name: 'PowerShell', tool_input: { command: 'git status | Out-File nul' } }), null],
+  [tuneRule({ cwd: notTemp, tool_name: 'Bash', tool_input: { command: 'dir missing 2>status.log' } }), 'outside-project-write'],
+  [tuneSh(`git status 2>${notTemp.replace(/\\/g, '/')}/status.log`), 'outside-project-write'],
+  // 4. Temp folder: creating a new file passes; overwriting an existing one asks.
+  [tuneSh(`git diff > ${path.join(tune, 'new.diff').replace(/\\/g, '/')}`), null],
+  [tuneSh(`git diff > ${outsideOld}`), 'outside-project-write'],
+  [tuneRule({ tool_name: 'Write', tool_input: { file_path: path.join(tune, 'scratch.txt') } }), null],
+  [tuneRule({ tool_name: 'Edit', tool_input: { file_path: path.join(tuneOut, 'old.txt') } }), 'outside-project-write'],
+  [tuneSh('git diff > /tmp/guard-tune-new-file.diff'), null],
+  [tuneSh(`cp src/a.txt src/b.txt ${posixDrive(tuneOut)}/`), null],
+  [tuneSh(`cp src/a.txt ${posixDrive(tuneOut)}/old.txt`), 'outside-project-write'],
+  // Temp folder named by variable: the same rule as the literal path.
+  [tuneSh(`git diff > $TEMP/${path.basename(tune)}/outside/new.diff`), null],
+  [tuneSh(`git diff > $TEMP/${path.basename(tune)}/outside/old.txt`), 'outside-project-write'],
+  [tuneSh(`cmd /c "git diff > %TEMP%\\${path.basename(tune)}\\outside\\old.txt"`), 'outside-project-write'],
+  [tuneSh(`git diff > \${TMPDIR}/${path.basename(tune)}/outside/old.txt`), 'outside-project-write'],
+  // Git Bash drive paths (/e/...) are the same folders as E:\...
+  [tuneSh(`echo x > ${posixDrive(tuneProject)}/out.txt`), null],
+  [tuneSh(`echo x > ${posixDrive(notTemp)}/out.txt`), 'outside-project-write'],
+];
+tuneCases.forEach(([got, want], i) => assert.strictEqual(got, want, `tune case ${i}`));
+for (const name of ['a.txt', 'b.txt']) assert.strictEqual(fs.readFileSync(path.join(tuneProject, 'target', name), 'utf8'), 'original');
+fs.rmSync(tune, { recursive: true, force: true });
+console.log(`guard-hook: ${cases.length + hostCases.length + logChecks + blockCases.length + tuneCases.length} cases OK`);

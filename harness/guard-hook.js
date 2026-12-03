@@ -32,8 +32,10 @@ const GIT_RISKY = [
 const PATCH_PATH = /^\*\*\* ((?:Add|Update|Delete) File|Move to): *(.+?)\s*$/gm;
 // The exact apply_patch input shape is unverified, so every string at any depth is scanned (nested objects, argv arrays).
 const strings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : []);
-const patchPaths = (ti, operation) => strings(ti).filter((s) => s.includes('*** Begin Patch'))
-  .flatMap((s) => [...s.matchAll(PATCH_PATH)].filter((m) => !operation || m[1] === operation).map((m) => m[2]));
+const patchPaths = (ti, operations) => strings(ti).filter((s) => s.includes('*** Begin Patch'))
+  .flatMap((s) => [...s.matchAll(PATCH_PATH)].filter((m) => !operations || operations.includes(m[1])).map((m) => m[2]));
+// Update File applies hunks to the current text; Add File and Move to replace whatever file is already there.
+const PATCH_REPLACES = ['Add File', 'Move to'];
 
 // Secret files: reading one needs approval. Matched on the file name only.
 const SECRET_FILE = /^(\.env(\..+)?|.+\.(pem|key)|id_(rsa|ed25519).*|credentials.*\.json|\.npmrc|\.pypirc)$/i;
@@ -211,10 +213,14 @@ function guardPaths(input) {
   const path = /^[a-z]:[\\/]/i.test(rawCwd) ? localPath.win32 : localPath;
   const cwd = path.resolve(rawCwd);
   const resolve = value => {
-    const expanded = value.replace(/^(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=[\\/]|$)/i, () => require('os').homedir());
-    if (!expanded || /[*?]|^\$|^%|^\\\\|^\/\//.test(expanded) || /^\w+:\/\//.test(expanded)) return '';
+    let expanded = value.replace(/^(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=[\\/]|$)/i, () => require('os').homedir())
+      .replace(/^(?:\$env:(?:TEMP|TMP)|\$\{?(?:TEMP|TMP|TMPDIR)\}?|%(?:TEMP|TMP)%)(?=[\\/]|$)/i, () => require('os').tmpdir());
+    if (!expanded || NULL_DEVICE.test(expanded) || /[*?]|^\$|^%|^\\\\|^\/\//.test(expanded) || /^\w+:\/\//.test(expanded)) return '';
+    // Git Bash paths: /tmp is the user's temp folder, /e/x is E:\x.
+    if (path === localPath.win32) expanded = expanded.replace(/^\/tmp(?=\/|$)/i, () => require('os').tmpdir()).replace(/^\/([a-z])(?=\/)/i, '$1:');
     return path.resolve(cwd, expanded);
   };
+  const temps = [require('os').tmpdir(), process.env.TEMP, process.env.TMP].filter(Boolean).map(t => path.resolve(t));
   let root = input.project_dir || process.env.CLAUDE_PROJECT_DIR;
   if (root && !path.isAbsolute(root)) root = '';
   if (!root && reportedCwd) {
@@ -223,8 +229,10 @@ function guardPaths(input) {
       if (path.dirname(folder) === folder) break;
     }
   }
-  return { path, resolve, root };
+  return { path, resolve, root, temps };
 }
+// Output sent here is thrown away, not written to a file.
+const NULL_DEVICE = /^(?:\/dev\/(?:null|stdout|stderr|tty)|nul:?|con:?)$/i;
 
 const shellArgs = source => [...source.matchAll(/(?:[^ \t"']+|"[^"]*"|'[^']*')+/g)]
   .map(match => match[0].replace(/["']/g, ''));
@@ -269,15 +277,21 @@ const stat = file => {
   try { return fs.statSync(file, { throwIfNoEntry: false }); } catch { return undefined; }
 };
 
-function copyWrites(command, paths, sameFile) {
+// Files a copy or move writes; those that replace an existing file's content also go into `replaced`.
+function copyWrites(command, paths, sameFile, replaced) {
   const destinations = [];
-  for (const [, , body] of commands(command, 'cp|Copy-Item|copy')) {
-    const args = shellArgs(body).filter(arg => !/^--?[^:]+$/.test(arg));
+  for (const [, tool, body] of commands(command, 'cp|Copy-Item|copy|mv|Move-Item')) {
+    const all = shellArgs(body);
+    // cp/mv -n never replace; Move-Item fails on an existing file unless -Force.
+    const keeps = /^(?:cp|mv)$/i.test(tool) ? all.some(arg => /^(?:-[a-zA-Z]*n[a-zA-Z]*|--no-clobber)$/.test(arg))
+      : /^Move-Item$/i.test(tool) && !all.some(arg => /^-Force(?::\$true)?$/i.test(arg));
+    const add = file => { destinations.push(file); if (!keeps && replaced) replaced.add(file); };
+    const args = all.filter(arg => !/^--?[^:]+$/.test(arg));
     const values = args.map(arg => arg.replace(/^-(?:Path|LiteralPath|Destination):/i, ''));
     if (values.length < 2) continue;
     const dest = paths.resolve(values.pop());
     if (!dest) continue;
-    destinations.push(dest);
+    add(dest);
     if (!stat(dest)?.isDirectory()) {
       if (values.length === 1 && sameFile && isSameFile(paths, paths.resolve(values[0]), dest)) sameFile.add(dest);
       continue;
@@ -287,7 +301,7 @@ function copyWrites(command, paths, sameFile) {
         const source = paths.resolve(value);
         if (source) {
           const file = paths.path.join(dest, paths.path.basename(source));
-          destinations.push(file);
+          add(file);
           if (sameFile && isSameFile(paths, source, file)) sameFile.add(file);
         }
         continue;
@@ -300,7 +314,7 @@ function copyWrites(command, paths, sameFile) {
       let entries;
       try { entries = fs.readdirSync(parent, { withFileTypes: true }); } catch { continue; }
       for (const entry of entries) {
-        if (entry.isFile() && matcher.test(entry.name)) destinations.push(paths.path.join(dest, entry.name));
+        if (entry.isFile() && matcher.test(entry.name)) add(paths.path.join(dest, entry.name));
       }
     }
   }
@@ -458,15 +472,12 @@ function decide(input, host = 'claude', opts = {}) {
     const output = new Set();
     const sameFile = new Set();
     const replacements = new Set(host === 'codex'
-      ? patchPaths(input.tool_input || {}, 'Update File').map(paths.resolve).filter(Boolean) : []);
+      ? patchPaths(input.tool_input || {}, PATCH_REPLACES).map(paths.resolve).filter(Boolean) : []);
     if (n.cmd) scan(n.cmd, command => {
       for (const file of shellWrites(command, paths).map(paths.resolve).filter(Boolean)) writes.add(file);
       if (protectData || protectOffice) for (const file of outputFiles(command, paths, sameFile)) output.add(file);
-      for (const file of copyWrites(command, paths, protectData || protectOffice ? sameFile : null)) {
-        writes.add(file);
-        replacements.add(file);
-      }
-      if (host === 'codex') for (const file of patchPaths(command, 'Update File').map(paths.resolve).filter(Boolean)) replacements.add(file);
+      for (const file of copyWrites(command, paths, protectData || protectOffice ? sameFile : null, replacements)) writes.add(file);
+      if (host === 'codex') for (const file of patchPaths(command, PATCH_REPLACES).map(paths.resolve).filter(Boolean)) replacements.add(file);
       return false;
     }, c => c);
     const folders = (Array.isArray(opts.protectedFolders) ? opts.protectedFolders : [])
@@ -482,10 +493,9 @@ function decide(input, host = 'claude', opts = {}) {
       if (existing.length >= 2) return [ask, maskSecrets(`Harness: confirm overwriting ${existing.length} existing files. Targets: ${existing.slice(0, 4).join(', ')}.${self}`), 'bulk-overwrite'];
     }
     if (on('outside-project-write') && paths.root) {
-      const outside = [...writes].find(file => {
-        const relative = paths.path.relative(paths.root, file);
-        return paths.path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + paths.path.sep);
-      });
+      // A new file in the temp folder replaces nothing; an existing one there may be another tool's state.
+      const outside = [...writes].find(file => !pathInside(paths.path, paths.root, file)
+        && !(paths.temps.some(temp => pathInside(paths.path, temp, file)) && !stat(file)?.isFile()));
       if (outside) return [ask, maskSecrets(`Harness: confirm writing outside the project. Target: ${outside}.${self}`), 'outside-project-write'];
     }
   }
