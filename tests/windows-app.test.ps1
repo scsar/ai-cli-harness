@@ -67,6 +67,8 @@ try {
         Check ($planned.Contains('github.com/JuliusBrussee/caveman') -eq ($names -match 'caveman')) "preview selects caveman for [$names]"
         Check ($planned.Contains('github.com/DietrichGebert/ponytail') -eq ($names -match 'ponytail')) "preview selects ponytail for [$names]"
     }
+    $selection.Plugins = ''; $selection.Rules = 'dev'; $selection.Pstack = $true
+    Check ((Run Install $selection).Contains('github.com/cursor/plugins')) 'preview selects pstack for developer rules'
     Run Install $install | Out-Null
     Check ([IO.File]::ReadAllText($personal) -eq $original -and [IO.File]::ReadAllText($ruleFile).Contains($original)) 'install keeps existing rules'
     $blocks = [IO.File]::ReadAllText((Join-Path $claude 'harness-blocks.json')) | ConvertFrom-Json

@@ -119,7 +119,7 @@ $profile = New-Object Windows.Forms.ComboBox -Property @{
 $profile.Items.AddRange(@('일반 사용자 · 계획 확인과 원본 보호', '개발자 · Git, 인코딩, 테스트 규칙 추가'))
 $profile.SelectedIndex = [int]($previous.Rules -eq 'dev')
 $install.Controls.Add($profile)
-$domains = [ordered]@{ office = '엑셀·워드·한글'; web = '웹·데이터베이스'; data = '데이터 분석'; unity = 'Unity'; meeting = '긴 작업 중간 점검' }
+$domains = [ordered]@{ office = '엑셀·워드·한글'; web = '웹·데이터베이스'; data = '데이터 분석'; unity = 'Unity'; meeting = '긴 작업 중간 점검'; autonomous = '자율형 · 개발자 전용' }
 $blockBoxes = [ordered]@{}
 $domainRow = New-Row $install
 foreach ($domain in $domains.Keys) { $blockBoxes[$domain] = Add-Box $domainRow $domains[$domain] ($previous.Blocks -contains $domain) }
@@ -132,8 +132,21 @@ $keep = Add-Box $install '기존 CLAUDE.md의 개인 규칙을 계속 적용' $t
 Add-Heading $install '선택 플러그인'
 Add-Label $install '선택한 플러그인은 Claude Code와 Codex에 다운로드합니다. Antigravity CLI(agy)에는 공통 규칙과 안전 훅만 적용합니다.'
 $pluginRow = New-Row $install
-$caveman = Add-Box $pluginRow 'caveman · 짧은 답변'
-$ponytail = Add-Box $pluginRow 'ponytail · 필요한 만큼만 코드 변경'
+$caveman = Add-Box $pluginRow 'caveman · 짧은 답변' (-not $previous.NoPlugins)
+$ponytail = Add-Box $pluginRow 'ponytail · 필요한 만큼만 코드 변경' (-not $previous.NoPlugins)
+$pstack = Add-Box $pluginRow 'pstack · 작업 절차 스킬 (개발자, 자율형은 항상)' $previous.Pstack
+# Autonomous and pstack are developer-only; autonomous always brings pstack and drops the automatic meeting.
+$syncDev = {
+    $dev = $profile.SelectedIndex -eq 1
+    $auto = $blockBoxes.autonomous
+    $auto.Enabled = $dev; if (-not $dev) { $auto.Checked = $false }
+    if ($auto.Checked) { $pstack.Checked = $true }
+    $pstack.Enabled = $dev -and -not $auto.Checked; if (-not $dev) { $pstack.Checked = $false }
+}
+& $syncDev
+$profile.Add_SelectedIndexChanged($syncDev)
+$blockBoxes.autonomous.Add_CheckedChanged($syncDev)
+$blockBoxes.autonomous.Add_Click({ if ($blockBoxes.autonomous.Checked -and -not $script:meetingTouched) { $blockBoxes.meeting.Checked = $false } })
 
 $check = New-Page '점검'
 Add-Label $check '개인 규칙을 각 CLI에 반영하고, 훅 등록 상태와 경고를 확인합니다.'
@@ -338,7 +351,7 @@ $timer.Add_Tick({
 })
 $tabs.Add_SelectedIndexChanged({ Clear-Preview; $installPreview.Visible = $tabs.SelectedIndex -eq 0 })
 $profile.Add_SelectedIndexChanged({ Clear-Preview })
-foreach ($box in @($blockBoxes.Values) + @($strict, $keep, $caveman, $ponytail)) {
+foreach ($box in @($blockBoxes.Values) + @($strict, $keep, $caveman, $ponytail, $pstack)) {
     $box.Add_CheckedChanged({ Clear-Preview; Refresh-PlannedRules })
 }
 $nodeSetup.Add_CheckedChanged({ Clear-Preview; Refresh-Prerequisites })
@@ -354,11 +367,11 @@ $apply.Add_Click({
 })
 $installPreview.Add_Click({
     $selected = @(if ($caveman.Checked) { 'caveman' }; if ($ponytail.Checked) { 'ponytail' })
-    $argsForInstall = @{
-        Rules = @('basic', 'dev')[$profile.SelectedIndex]
-        Add = ($blockBoxes.Keys | Where-Object { $blockBoxes[$_].Checked }) -join ','
-        Yes = $true; Strict = $strict.Checked; KeepExistingRules = $keep.Checked
-        Plugins = $selected -join ','; NoPlugins = -not $selected.Count; SkipPrerequisiteInstall = $true
+    $rules = @('basic', 'dev')[$profile.SelectedIndex]
+    $withPstack = $pstack.Checked -and $rules -ne 'basic'
+    $argsForInstall = Get-InstallArgs $rules @($blockBoxes.Keys | Where-Object { $blockBoxes[$_].Checked }) $strict.Checked (-not ($selected.Count -or $withPstack)) $withPstack
+    $argsForInstall += @{
+        Yes = $true; KeepExistingRules = $keep.Checked; Plugins = $selected -join ','; SkipPrerequisiteInstall = $true
         InstallMissingNode = $nodeSetup.Visible -and $nodeSetup.Checked
         InstallMissingClaude = $claudeSetup.Visible -and $claudeSetup.Checked
     }
