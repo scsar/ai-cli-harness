@@ -22,6 +22,12 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Turn off only when the user says "stop caveman", "stop ponytail" or "normal mode".
 - On conflict, rules in sections 2-3 win.
 
+### pstack (optional: `-Pstack`; always with the autonomous block)
+- Use its skills and principles (e.g. `tdd`, `blast-radius`, `architect`, `interrogate`, `how`, `why`) for how to do the work. Claude Code: `/pstack:<name>`, Codex: `$pstack:<name>`.
+- How the work proceeds stays with this file: plan approval, questions, subagent limits, check-in meetings. Where pstack (e.g. `poteto-mode`, "never block on the human") says otherwise, this file wins.
+- The autonomous block ("Autonomous mode" below) is installed? It sets how the work proceeds instead; it wins over this section and over any "plan approval" wording in other blocks.
+- The user explicitly asks for an autonomous run ("run until done", "don't stop", `/loop`)? For that run only, proceed on reversible work and report at the end. Section 2 approvals still need an OK. A guard denial is a no: never retry the same action another way; record it as blocked.
+
 ## 2. General rules
 
 - Always reply to the user in Korean. Code, commands, paths and error messages stay verbatim.
@@ -96,10 +102,17 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Run migrations and data deletion only against local or dev environments.
 - Never touch production (DB, servers, cloud resources) without explicit approval for that specific action.
 
+### Comments and docs
+- Code changes fast; comments and notes stay and go stale. Keep as little of them as works.
+- What to keep, in this order: a checkable artifact (test, repro script, screenshot, diagram image) first, one living `.md` second, a code comment last. An artifact breaks or looks wrong when the code moves on; text does not.
+- Comments: only a reason the line cannot show (a constraint, a workaround, why not the obvious way). No comments that restate code, narrate a change or log history. Fix or delete comments your change made wrong.
+- `.md` files: update an existing one before making a new one. One status file per task (`_claude/<task>/README.md`), rewritten to the current state, not appended. Reports, plans and summaries go in the reply; write them to a file only when the user asks.
+- Notes, memory, handoffs and comments are claims from when they were written. Check them against the code before acting on them.
+
 ### Work outputs: `_claude/`
 - Put every output that is not part of the deliverable code in `_claude/` at the project root (git root, else the working directory). All CLIs (Claude, Codex, agy) use this same folder.
 - Group by task, then by type: `_claude/<YYYY-MM-DD_task>/<type>/`. Reuse the task folder when you continue that work.
-- Types: `reports/` (notes, plans, reviews), `scripts/`, `images/`, `data/`, `logs/`, `tmp/` (safe to delete). Create one only when you first write to it.
+- Types: `reports/` (documents the user asked for), `scripts/`, `images/`, `data/`, `logs/`, `tmp/` (safe to delete). Create one only when you first write to it.
 - File names: `YYYY-MM-DD_short-topic.ext`.
 - Keep `_claude/` out of git: on first use, add it to the file that `git rev-parse --git-path info/exclude` prints. Do not edit the project's `.gitignore` for this.
 - Never store secrets or personal data there; redact logs. Test fixtures the deliverable needs stay with the tests.

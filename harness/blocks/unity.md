@@ -1,7 +1,8 @@
 ### Unity
-- Plan approval covers Unity changes too. Auto-approved `unityMCP` calls still need the approved plan.
+- The approval rules in force (plan approval, or the autonomous block) cover Unity changes too. Auto-approved `unityMCP` calls follow them as well.
 - Before any Unity change via `unityMCP`: confirm the connected Editor's project path and the active scene match the task.
 - Never hand-edit `.unity`, `.prefab`, `.asset` or `.meta` files. Change scenes, prefabs and assets through `unityMCP` tools or editor scripts.
+- The fix needs a scene, prefab or asset change and no Editor is connected? Do not work around it in code (e.g. destroying or re-adding components at runtime). Finish the code part, then hand the asset step to the user as an exact Editor step (scene, object, component, what to change) and say the fix is incomplete until it is done.
 - Never delete or recreate `.meta` files. Keep asset GUIDs intact; move or rename assets through Unity, not the file system.
 - Never edit `Library/`, `Temp/`, `Obj/`, `Logs/` or generated `.csproj`/`.sln` files.
 - "Unused" checks also grep scenes and prefabs for serialized fields and UnityEvent method names.

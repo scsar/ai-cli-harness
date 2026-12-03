@@ -76,6 +76,7 @@ The user is not a developer. Assume they do not know code or command lines.
 <!-- BLOCKS -->
 ## 4. Work outputs: `_claude/`
 
+- Keep as few notes as works: show results (a screenshot, a finished file) rather than describe them, and keep one notes file per task, updated, not a new file each time. Write reports to a file only when the user asks.
 - Put every output that is not the requested deliverable (notes, one-off scripts, screenshots, logs) in `_claude/` in the working folder:
   - `_claude/reports/` analysis, plans, notes (`.md`)
   - `_claude/scripts/` one-off scripts

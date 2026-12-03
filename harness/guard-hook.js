@@ -30,11 +30,10 @@ const GIT_RISKY = [
 
 // Target paths of a Codex apply_patch body ("*** Add File: x", "*** Move to: y", ...).
 const PATCH_PATH = /^\*\*\* ((?:Add|Update|Delete) File|Move to): *(.+?)\s*$/gm;
-// shortcut: scans top-level string fields only, because the exact apply_patch input shape is unverified; recheck with --probe after Codex updates.
-const patchPaths = (ti, operation) => {
-  const text = typeof ti === 'string' ? ti : Object.values(ti).filter((v) => typeof v === 'string').join('\n');
-  return text.includes('*** Begin Patch') ? [...text.matchAll(PATCH_PATH)].filter(m => !operation || m[1] === operation).map(m => m[2]) : [];
-};
+// The exact apply_patch input shape is unverified, so every string at any depth is scanned (nested objects, argv arrays).
+const strings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : []);
+const patchPaths = (ti, operation) => strings(ti).filter((s) => s.includes('*** Begin Patch'))
+  .flatMap((s) => [...s.matchAll(PATCH_PATH)].filter((m) => !operation || m[1] === operation).map((m) => m[2]));
 
 // Secret files: reading one needs approval. Matched on the file name only.
 const SECRET_FILE = /^(\.env(\..+)?|.+\.(pem|key)|id_(rsa|ed25519).*|credentials.*\.json|\.npmrc|\.pypirc)$/i;
@@ -44,9 +43,10 @@ const isSecret = (p) => {
   return SECRET_FILE.test(name) && !SECRET_OK.test(name);
 };
 // Quoted text with spaces (e.g. a prompt passed to another CLI) is prose, not a path: drop it before scanning.
-// shortcut: so a quoted secret path containing spaces is missed; fine for typical .env/key paths.
 // Pair quotes left to right (a pattern that requires a space inside would pair one string's closing quote with the next one's opening quote).
 const dropProse = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => (/\s/.test(m) ? '""' : m));
+// For secret reads: keep quoted text but glue its spaces, so "my dir/.env" stays one argument and a reader inside quoted prose is no command.
+const glueQuoted = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => m.replace(/\s/g, '\0'));
 const READER = /(?:^|[\s;&|(])(cat|type|Get-Content|gc|more|less|head|tail|sort|grep|egrep|fgrep|rg|findstr|Select-String|sls|awk|sed)(?:\.exe)?\s+([^;&|]*)/gi;
 const SEARCH = /^(grep|egrep|fgrep|rg|findstr|awk|sed)$/i;
 // Search tools: the pattern (first plain argument, or the value of -e/-g/-Pattern ...) is not a file.
@@ -442,7 +442,7 @@ function decide(input, host = 'claude', opts = {}) {
     if (on('deploy') && scan(n.cmd, (c) => DEPLOY.test(c)))
       return [ask, `Harness: production deploy or package publish needs explicit user approval for this specific command.${self}`, 'deploy'];
   }
-  if (on('secret-read') && ((n.cmd && scan(n.cmd, readsSecret)) || (n.readPaths || []).some(isSecret)))
+  if (on('secret-read') && ((n.cmd && scan(n.cmd, readsSecret, glueQuoted)) || (n.readPaths || []).some(isSecret)))
     return [ask, `Harness: reading a secret file (.env, private key, credentials) needs explicit user approval for this specific file.${self}`, 'secret-read'];
   if (on('external-upload') && n.cmd) {
     let details;
