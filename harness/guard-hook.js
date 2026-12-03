@@ -277,31 +277,96 @@ const stat = file => {
   try { return fs.statSync(file, { throwIfNoEntry: false }); } catch { return undefined; }
 };
 
-// Files a copy or move writes; those that replace an existing file's content also go into `replaced`.
-function copyWrites(command, paths, sameFile, replaced) {
+const listDir = dir => { try { return dir ? fs.readdirSync(dir, { withFileTypes: true }) : []; } catch { return []; } };
+
+// One copy or move as { sources (may hold wildcards), dest, keeps (never replaces a file), recursive (a folder source
+// merges into a same-named folder in dest), trees (folders whose subfolders all merge into dest) }. null: writes nothing.
+function copyArgs(tool, body, paths) {
+  if (/^(?:robocopy|xcopy)$/i.test(tool)) {
+    const all = shellArgs(body), opts = [], values = [];
+    // Git Bash needs //E for /E; robocopy /XF and /XD take a list of names.
+    for (let i = 0, list = false; i < all.length; i++) {
+      if (/^\/\/?-?[a-z]+(?::.*)?$/i.test(all[i])) { opts.push(all[i].replace(/^\/\//, '/').toUpperCase()); list = /^\/X[FD]$/.test(opts.at(-1)); }
+      else if (!list) values.push(all[i]);
+    }
+    const has = (...names) => names.some(name => opts.some(opt => opt === name || opt.startsWith(name + ':')));
+    if (has('/L')) return null; // list only
+    const [src, dest, ...files] = values;
+    if (!src) return null;
+    const base = src.replace(/[\\/]+$/, '');
+    if (/^robocopy$/i.test(tool)) {
+      // Default robocopy replaces every changed file; only /XC /XN /XO together skip all existing ones.
+      return { sources: (files.length ? files : ['*']).map(file => base + '/' + file), dest, recursive: false,
+        keeps: has('/XC') && has('/XN') && has('/XO'), trees: has('/S', '/E', '/MIR') ? [base] : [] };
+    }
+    // xcopy copies a folder's contents. Without /Y it prompts, but COPYCMD=/Y or piped input still overwrites: count it.
+    const folder = stat(paths.resolve(src))?.isDirectory();
+    return { sources: [folder ? base + '/*' : src], dest: dest || '.', recursive: false, keeps: false,
+      trees: has('/S', '/E') ? [folder ? base : paths.path.dirname(src)] : [] };
+  }
+  if (/^(?:Copy-Item|Move-Item)$/i.test(tool)) {
+    // shortcut: a quoted file name containing a comma is split too; rare.
+    const all = shellArgs(body.replace(/\s*,\s*/g, ',')), used = new Set();
+    const named = re => {
+      const i = all.findIndex(arg => re.test(arg));
+      if (i < 0) return undefined;
+      const value = all[i].split(/:(.*)/s)[1];
+      used.add(i).add(value === undefined ? i + 1 : i);
+      return value ?? all[i + 1];
+    };
+    const path = named(/^-(?:Path|LiteralPath)(?::|$)/i), dest = named(/^-Destination(?::|$)/i);
+    const positional = all.filter((arg, i) => !used.has(i) && !arg.startsWith('-'));
+    const switchOn = name => all.some(arg => new RegExp(`^-${name}(?::\\$true)?$`, 'i').test(arg));
+    return { sources: String(path ?? positional.shift() ?? '').split(',').filter(Boolean), dest: dest ?? positional.shift(),
+      // Move-Item fails on an existing file unless -Force.
+      keeps: /^Move-Item$/i.test(tool) && !switchOn('Force'), recursive: /^Copy-Item$/i.test(tool) && switchOn('Recurse'), trees: [] };
+  }
+  const all = shellArgs(body), sources = [], flags = [];
+  let dest;
+  for (let i = 0; i < all.length; i++) {
+    const arg = all[i];
+    const target = /^(?:cp|mv)$/i.test(tool) && (arg.match(/^--target-directory(?:=(.*))?$/) || arg.match(/^-([a-zA-Z]*?)t(.*)$/));
+    if (target) {
+      if (target.length > 2) flags.push(...target[1]); // -rt dir: the flags before t still count
+      dest = target.at(-1) || all[++i];
+    }
+    else if (arg === '--no-clobber' || /^--update=none(?:-fail)?$/.test(arg)) flags.push('n');
+    else if (arg === '--interactive') flags.push('i');
+    else if (arg === '--force') flags.push('f');
+    else if (arg === '--recursive' || arg === '--archive') flags.push('r');
+    else if (/^-[a-zA-Z]/.test(arg)) flags.push(...arg.slice(1));
+    else if (!arg.startsWith('-')) sources.push(arg);
+  }
+  // cp -n/-i never replace (no prompt answer = no); for mv the last of -i, -n, -f wins.
+  const last = flags.filter(flag => 'inf'.includes(flag)).pop();
+  const keeps = /^cp$/i.test(tool) ? flags.some(flag => flag === 'i' || flag === 'n') : /^mv$/i.test(tool) && (last === 'i' || last === 'n');
+  return { sources, dest: dest ?? sources.pop(), keeps, recursive: /^cp$/i.test(tool) && flags.some(flag => 'rRa'.includes(flag)), trees: [] };
+}
+
+// Files a copy or move writes; those that replace an existing file's content also go into `replaced`,
+// existing folders it copies into (and so may overwrite files inside) into `merged`. Folders are not walked: too slow for a hook.
+function copyWrites(command, paths, sameFile, replaced, merged) {
   const destinations = [];
-  for (const [, tool, body] of commands(command, 'cp|Copy-Item|copy|mv|Move-Item')) {
-    const all = shellArgs(body);
-    // cp/mv -n never replace; Move-Item fails on an existing file unless -Force.
-    const keeps = /^(?:cp|mv)$/i.test(tool) ? all.some(arg => /^(?:-[a-zA-Z]*n[a-zA-Z]*|--no-clobber)$/.test(arg))
-      : /^Move-Item$/i.test(tool) && !all.some(arg => /^-Force(?::\$true)?$/i.test(arg));
+  for (const [, tool, body] of commands(command, 'cp|Copy-Item|copy|mv|Move-Item|robocopy|xcopy')) {
+    const copy = copyArgs(tool, body, paths);
+    if (!copy?.dest || !copy.sources.length) continue;
+    const { sources, keeps, recursive } = copy;
     const add = file => { destinations.push(file); if (!keeps && replaced) replaced.add(file); };
-    const args = all.filter(arg => !/^--?[^:]+$/.test(arg));
-    const values = args.map(arg => arg.replace(/^-(?:Path|LiteralPath|Destination):/i, ''));
-    if (values.length < 2) continue;
-    const dest = paths.resolve(values.pop());
+    const merge = folder => { if (!keeps && merged && stat(folder)?.isDirectory()) merged.add(folder); };
+    const dest = paths.resolve(copy.dest);
     if (!dest) continue;
     add(dest);
     if (!stat(dest)?.isDirectory()) {
-      if (values.length === 1 && sameFile && isSameFile(paths, paths.resolve(values[0]), dest)) sameFile.add(dest);
+      if (sources.length === 1 && sameFile && isSameFile(paths, paths.resolve(sources[0]), dest)) sameFile.add(dest);
       continue;
     }
-    for (const value of values) {
+    for (const value of sources) {
       if (!/[*?]/.test(value)) {
         const source = paths.resolve(value);
         if (source) {
           const file = paths.path.join(dest, paths.path.basename(source));
           add(file);
+          if (recursive && stat(source)?.isDirectory()) merge(file);
           if (sameFile && isSameFile(paths, source, file)) sameFile.add(file);
         }
         continue;
@@ -311,11 +376,14 @@ function copyWrites(command, paths, sameFile, replaced) {
       if (!parent || !stat(parent)?.isDirectory()) continue;
       const matcher = new RegExp('^' + pattern.split(/([*?])/).map(part => part === '*' ? '.*' : part === '?' ? '.' :
         part.replace(/[\\^$+.()|[\]{}]/g, '\\$&')).join('') + '$', 'i');
-      let entries;
-      try { entries = fs.readdirSync(parent, { withFileTypes: true }); } catch { continue; }
-      for (const entry of entries) {
-        if (entry.isFile() && matcher.test(entry.name)) add(paths.path.join(dest, entry.name));
+      for (const entry of listDir(parent)) {
+        if (!matcher.test(entry.name)) continue;
+        if (entry.isFile()) add(paths.path.join(dest, entry.name));
+        else if (recursive && entry.isDirectory()) merge(paths.path.join(dest, entry.name));
       }
+    }
+    for (const tree of copy.trees) {
+      for (const entry of listDir(paths.resolve(tree))) if (entry.isDirectory()) merge(paths.path.join(dest, entry.name));
     }
   }
   return destinations;
@@ -471,12 +539,13 @@ function decide(input, host = 'claude', opts = {}) {
     const writes = new Set(structured);
     const output = new Set();
     const sameFile = new Set();
+    const merged = new Set();
     const replacements = new Set(host === 'codex'
       ? patchPaths(input.tool_input || {}, PATCH_REPLACES).map(paths.resolve).filter(Boolean) : []);
     if (n.cmd) scan(n.cmd, command => {
       for (const file of shellWrites(command, paths).map(paths.resolve).filter(Boolean)) writes.add(file);
       if (protectData || protectOffice) for (const file of outputFiles(command, paths, sameFile)) output.add(file);
-      for (const file of copyWrites(command, paths, protectData || protectOffice ? sameFile : null, replacements)) writes.add(file);
+      for (const file of copyWrites(command, paths, protectData || protectOffice ? sameFile : null, replacements, merged)) writes.add(file);
       if (host === 'codex') for (const file of patchPaths(command, PATCH_REPLACES).map(paths.resolve).filter(Boolean)) replacements.add(file);
       return false;
     }, c => c);
@@ -491,6 +560,7 @@ function decide(input, host = 'claude', opts = {}) {
     if (on('bulk-overwrite')) {
       const existing = [...replacements].filter(file => stat(file)?.isFile());
       if (existing.length >= 2) return [ask, maskSecrets(`Harness: confirm overwriting ${existing.length} existing files. Targets: ${existing.slice(0, 4).join(', ')}.${self}`), 'bulk-overwrite'];
+      if (merged.size) return [ask, maskSecrets(`Harness: confirm copying into existing folders; files with the same names inside are overwritten. Targets: ${[...merged].slice(0, 4).join(', ')}.${self}`), 'bulk-overwrite'];
     }
     if (on('outside-project-write') && paths.root) {
       // A new file in the temp folder replaces nothing; an existing one there may be another tool's state.
