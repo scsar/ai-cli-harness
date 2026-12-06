@@ -10,22 +10,31 @@
 param(
     [string]$HomeDir = $HOME,
     [string]$Off = '',
-    [string]$On = ''
+    [string]$On = '',
+    [string]$ProtectedFolders,
+    [switch]$List
 )
 $ErrorActionPreference = 'Stop'
 $file = Join-Path $HomeDir '.claude\harness-local.json'
 $utf8 = New-Object System.Text.UTF8Encoding $false
 # Rule names as the guard and guard-log.jsonl use them, with what each one protects against.
 $rules = [ordered]@{
-    'ps-write'       = 'PowerShell로 텍스트 파일 쓰기 (한글 깨짐)'
-    'sed-inplace'    = 'sed -i (줄바꿈 CRLF가 바뀜)'
-    'git-risky'      = 'git push --force, reset --hard 등 (되돌리기 어려움)'
-    'secret-read'    = '.env, 키 파일 읽기 (비밀번호 노출)'
-    'harness-self'   = '하네스 자신의 설정 파일 고치기 (AI가 안전장치를 끔)'
-    'office-binary'  = '편집 도구로 엑셀·워드·한글·PDF 쓰기 (office 분야)'
-    'unity-file'     = 'Unity 씬·프리팹 직접 고치기 (unity 분야)'
-    'db-destructive' = 'DB 초기화, DROP TABLE (web 분야)'
-    'deploy'         = '운영 배포, 패키지 배포 (web 분야)'
+    'ps-write'              = @('파일·폴더 보호', 'PowerShell 텍스트 쓰기', '공통 · 한글 소스나 문서가 깨질 수 있는 Out-File 등 차단')
+    'sed-inplace'           = @('파일·폴더 보호', '원본 줄바꿈 보호', '공통 · sed -i로 CRLF 파일을 직접 바꿀 때 차단')
+    'root-delete'           = @('파일·폴더 보호', '중요 폴더 전체 삭제', '공통 · 홈·문서·프로젝트 루트 정리 전 확인')
+    'bulk-overwrite'        = @('파일·폴더 보호', '일괄 덮어쓰기', '공통 · 여러 기존 파일을 덮어쓰는 복사·이동 전 확인')
+    'outside-project-write' = @('파일·폴더 보호', '프로젝트 밖 쓰기', '공통 · 다른 저장소나 홈 설정 파일에 쓰기 전 확인')
+    'office-binary'         = @('파일·폴더 보호', 'Office 파일 직접 편집', 'office · 텍스트 편집 도구로 엑셀·워드·한글·PDF 수정 차단', 'office')
+    'office-overwrite'      = @('파일·폴더 보호', 'Office 원본 덮어쓰기', 'office · 기존 엑셀·워드·PDF 파일에 변환 결과를 저장하기 전 확인', 'office')
+    'data-overwrite'        = @('파일·폴더 보호', '데이터 원본 덮어쓰기', 'data · 기존 CSV·TSV·Parquet에 정제 결과를 저장하기 전 확인', 'data')
+    'secret-read'           = @('정보 보호', '비밀 파일 읽기', '공통 · .env나 개인 키를 열기 전 확인')
+    'external-upload'       = @('정보 보호', '로컬 파일 외부 전송', '공통 · 문서·데이터·로그 업로드 전 파일과 수신 호스트 확인')
+    'git-risky'             = @('개발·운영', '위험한 Git 명령', '공통 · 강제 push나 reset --hard 실행 전 확인')
+    'unity-file'            = @('개발·운영', 'Unity 에셋 직접 수정', 'unity · 씬·프리팹·메타 파일 직접 편집 차단', 'unity')
+    'unity-scene-change'    = @('개발·운영', 'Unity 씬 작업 확인', 'unity · 씬 전환·닫기·저장·오브젝트 이동·자동 복구 전 확인', 'unity')
+    'db-destructive'        = @('개발·운영', 'DB 초기화', 'web · 테이블 제거와 DB 초기화 전 확인', 'web')
+    'deploy'                = @('개발·운영', '운영·패키지 배포', 'web · 운영 환경이나 패키지 레지스트리에 게시 전 확인', 'web')
+    'harness-self'          = @('하네스 보호', '하네스 설정 보호', '공통 · 훅 설정이나 안전장치 변경 전 확인')
 }
 
 function Stop-Settings($msg) { Write-Host "`n[중단] $msg" -ForegroundColor Yellow; exit 1 }
@@ -42,7 +51,16 @@ function Save {
 }
 
 # Non-interactive: -Off / -On
-if ($Off -or $On) {
+if ($Off -or $On -or $PSBoundParameters.ContainsKey('ProtectedFolders')) {
+    if ($PSBoundParameters.ContainsKey('ProtectedFolders')) {
+        $folders = foreach ($line in ($ProtectedFolders -split '\r?\n')) {
+            $folder = $line.Trim()
+            if (-not $folder) { continue }
+            if ($folder -notmatch '^[A-Za-z]:[\\/]' -or $folder -match '[*?<>|"]') { Stop-Settings "이 PC의 폴더를 선택하세요: $folder" }
+            try { [IO.Path]::GetFullPath($folder) } catch { Stop-Settings "폴더 경로가 올바르지 않습니다: $folder" }
+        }
+        $cfg.protectedFolders = @($folders | Select-Object -Unique)
+    }
     foreach ($n in @($Off -split '[,\s]+') + @($On -split '[,\s]+') | Where-Object { $_ }) {
         if (-not $rules.Contains($n)) { Stop-Settings "없는 규칙 이름입니다: $n (있는 이름: $($rules.Keys -join ', '))" }
     }
@@ -64,13 +82,20 @@ if (Test-Path $log) {
 }
 
 $names = @($rules.Keys)
+if ($List) {
+    foreach ($n in $names) {
+        $group, $title, $description, $domain = $rules[$n]
+        [pscustomobject]@{ Name = $n; Group = $group; Title = $title; Description = $description; Domain = $domain; Enabled = -not $offSet.Contains($n); Recent = [int]$counts[$n]; ProtectedFolders = @($cfg.protectedFolders) }
+    }
+    return
+}
 while ($true) {
     Write-Host "`n== 안전장치 설정 (번호를 입력하면 켜짐/꺼짐이 바뀝니다. Enter = 저장하고 끝)" -ForegroundColor Cyan
     for ($i = 0; $i -lt $names.Count; $i++) {
         $n = $names[$i]
         $state = if ($offSet.Contains($n)) { '꺼짐' } else { '켜짐' }
         $recent = if ($counts[$n]) { "  (최근 7일 $($counts[$n])번 막음)" } else { '' }
-        "  [$($i + 1)] $state  $n - $($rules[$n])$recent"
+        "  [$($i + 1)] $state  $n - $($rules[$n][1])$recent"
     }
     $answer = Read-Host '번호'
     if (-not $answer) { break }

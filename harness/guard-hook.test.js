@@ -346,6 +346,47 @@ fs.writeFileSync(path.join(tmp, 'harness-local.json'), '{"allow":["^sed -i .* f\
 assert.deepStrictEqual(run(sedCmd), {}, 'local allow: matching command allowed, bad pattern skipped');
 fs.writeFileSync(path.join(tmp, 'harness-local.json'), '{broken');
 assert.strictEqual(run(sedCmd).hookSpecificOutput.permissionDecision, 'deny', 'unreadable local file: ignored');
+const bulkSource = path.join(tmp, 'source'), bulkTarget = path.join(tmp, 'target');
+fs.mkdirSync(bulkSource);
+fs.mkdirSync(bulkTarget);
+for (const name of ['first.txt', 'second.txt']) {
+  fs.writeFileSync(path.join(bulkSource, name), 'source');
+  fs.writeFileSync(path.join(bulkTarget, name), 'original');
+}
+const bulkInput = { cwd: tmp, tool_name: 'PowerShell', tool_input: { command: 'Copy-Item ./source/*.txt -Destination ./target' } };
+assert.strictEqual(decide(bulkInput, 'claude')[2], 'bulk-overwrite');
+assert.strictEqual(decide(bulkInput, 'claude', { off: ['bulk-overwrite'] }), null);
+assert.strictEqual(fs.readFileSync(path.join(bulkTarget, 'first.txt'), 'utf8'), 'original');
+for (const [name, domain, rule, commands] of [
+  ['source.csv', 'data', 'data-overwrite', ["python -c \"import pandas as pd; pd.read_csv('./source.csv').to_csv('./source.csv')\"", 'Import-Csv ./source.csv | Export-Csv -LiteralPath ./source.csv', 'cp ./source.csv ./source.csv', 'Export-Csv -LiteralPath ./source.csv', "duckdb -c \"COPY (SELECT * FROM t) TO './source.csv'\""]],
+  ['source.tsv', 'data', 'data-overwrite', ["python -c \"frame.to_csv('./source.tsv', sep='\\t')\""]],
+  ['source.parquet', 'data', 'data-overwrite', ["python -c \"frame.to_parquet('./source.parquet')\""]],
+  ['source.xlsx', 'office', 'office-overwrite', ["python -c \"book.save('./source.xlsx')\"", 'Export-Excel -Path ./source.xlsx']],
+  ['source.docx', 'office', 'office-overwrite', ['pandoc draft.md -o ./source.docx']],
+  ['source.pdf', 'office', 'office-overwrite', ['pandoc draft.md --output=./source.pdf']],
+]) {
+  const file = path.join(tmp, name);
+  fs.writeFileSync(file, 'fixture');
+  for (const command of commands) {
+    const input = { cwd: tmp, tool_name: 'Bash', tool_input: { command } };
+    const same = /read_csv|^Import-Csv|^cp /.test(command);
+    assert.strictEqual(decide(input, 'claude', { blocks: [domain] })?.[2], same ? rule : undefined, command);
+    assert.strictEqual(decide(input, 'claude', { blocks: [domain], protectedFolders: [tmp] })[2], rule, command);
+    assert.strictEqual(decide(input, 'claude', { blocks: [domain], protectedFolders: [bulkTarget] })?.[2], same ? rule : undefined, command);
+    assert.strictEqual(decide(input, 'claude', { blocks: [] }), null, command);
+    const copy = { ...input, tool_input: { command: command.replaceAll('./' + name, './new-' + name) } };
+    assert.strictEqual(decide(copy, 'claude', { blocks: [domain] }), null, command);
+  }
+  assert.strictEqual(fs.readFileSync(file, 'utf8'), 'fixture');
+}
+const sourcePath = path.join(tmp, 'source.csv').replace(/\\/g, '/');
+const differentSpelling = { cwd: tmp, tool_name: 'Bash', tool_input: { command: `python -c "pd.read_csv('./source.csv').to_csv('${sourcePath}')"` } };
+assert.strictEqual(decide(differentSpelling, 'claude', { blocks: ['data'], protectedFolders: [bulkTarget] })?.[2], 'data-overwrite');
+const separateStages = { cwd: tmp, tool_name: 'Bash', tool_input: { command: 'Import-Csv ./source.csv; Export-Csv -Path ./source.csv' } };
+assert.strictEqual(decide(separateStages, 'claude', { blocks: ['data'] }), null);
+for (const command of ['Export-Csv -Path ./source.csv -Append', 'Export-Csv -Path ./source.csv -NoClobber', "python -c \"frame.to_csv('./source.csv', mode='x')\""]) {
+  assert.strictEqual(decide({ cwd: tmp, tool_name: 'Bash', tool_input: { command } }, 'claude', { blocks: ['data'] }), null, command);
+}
 fs.rmSync(tmp, { recursive: true, force: true });
 // off skips only the named rule: the next matching rule still applies.
 const both = { tool_name: 'Bash', tool_input: { command: "git push --force x && sed -i 's/a/b/' f.cs" } };
@@ -359,6 +400,10 @@ for (const [c, want] of [
   ['powershell -NoProfile -File "C:/pkg/guard-settings.ps1" -Off harness-self', 'ask'],
   ['.\\guard-settings.ps1 -Off sed-inplace', 'ask'],
   ['cmd /c 안전장치-설정하기.bat', 'ask'],
+  ['Start-Process -FilePath "C:/My Downloads/AI-CLI-Harness.exe"', 'ask'],
+  ['./AI-CLI-Harness.exe', 'ask'],
+  ['powershell -File ./app/harness-manager.ps1 -Job', 'ask'],
+  ['Get-Item ./AI-CLI-Harness.exe', 'allow'],
   ['cat guard-settings.ps1', 'allow'],
   ['git add guard-settings.ps1 안전장치-설정하기.bat', 'allow'],
 ]) assert.strictEqual((decide({ tool_name: 'Bash', tool_input: { command: c } }, 'claude', { blocks: [] }) || ['allow'])[0], want, `guard switch: ${c}`);
@@ -426,4 +471,165 @@ assert.ok(/^\s+ps-write\s+deny\s+3\s+\(claude 2, codex 1\)$/.test(s[1]), s[1]);
 assert.ok(/secret-read\s+ask\s+1/.test(s[2]) && !s.join('\n').includes('git-risky'), 'old entries dropped');
 assert.deepStrictEqual(summarize([ent(9, 'ps-write', 'deny', 'claude')], now), ['guard log (last 7 days): nothing blocked']);
 const logChecks = 27;
-console.log(`guard-hook: ${cases.length + hostCases.length + logChecks + blockCases.length} cases OK`);
+for (const [action, args, protectedCall] of [
+  ['load', { path: 'Other.unity' }, true], ['load', { additive: true }, false], ['close_scene', {}, true],
+  ['save', {}, true], ['set_active_scene', {}, true], ['move_to_scene', {}, true], ['validate', { auto_repair: 'true' }, true],
+  ['validate', {}, false], ['get_hierarchy', {}, false], ['scene_view_frame', {}, false],
+]) {
+  const input = { tool_name: 'mcp__unityMCP__manage_scene', tool_input: { action, ...args } };
+  assert.strictEqual(decide(input, 'claude', { blocks: ['unity'] })?.[2], protectedCall ? 'unity-scene-change' : undefined, action);
+  assert.strictEqual(decide(input, 'claude', { blocks: [] }), null, action);
+  const agy = { toolCall: { name: input.tool_name, args: input.tool_input } };
+  assert.strictEqual(decide(agy, 'agy', { blocks: ['unity'] })?.[0], protectedCall ? 'deny' : undefined, action);
+}
+const project = __dirname;
+const guarded = (command, host = 'claude') => decide({ cwd: project, project_dir: project, tool_name: 'Bash', tool_input: { command } }, host, { blocks: [] });
+const upload = guarded('curl -F "report=@./sales data.csv" https://upload.example.test/path?token=fake');
+assert.deepStrictEqual([upload[0], upload[2]], ['ask', 'external-upload']);
+assert.match(upload[1], /sales data\.csv.*upload\.example\.test/);
+assert.ok(!upload[1].includes('?token='));
+assert.strictEqual(guarded('curl --upload-file report.csv https://example.test', 'codex')[0], 'deny');
+assert.strictEqual(guarded('Invoke-WebRequest -InFile report.csv -Uri:https://example.test')[2], 'external-upload');
+assert.strictEqual(guarded('Invoke-WebRequest -Uri https://example.test -TimeoutSec 10'), null);
+assert.strictEqual(guarded('curl https://example.test -o ./download.bin'), null);
+assert.strictEqual(guarded('git commit -m "example; curl -T file https://example.test"'), null);
+const patchEdit = files => '*** Begin Patch\n' + files.map(f => '*** Update File: ' + f + '\n').join('') + '*** End Patch';
+const guardedPatch = files => decide({ cwd: project, project_dir: project, tool_name: 'apply_patch', tool_input: { patch: patchEdit(files) } }, 'codex', { blocks: [] });
+assert.strictEqual(guardedPatch(['guard-hook.js', 'guard-hook.test.js']), null);
+assert.strictEqual(guardedPatch(['guard-hook.js']), null);
+assert.strictEqual(guardedPatch(['C:/harness-test-outside/settings.txt'])[2], 'outside-project-write');
+assert.strictEqual(guarded('cp ./README.md C:/harness-test-outside/README.md')[2], 'outside-project-write');
+assert.strictEqual(guarded('cp ../README.md ./copy.md'), null);
+for (const [command, expected] of [['rm -rf ~/Documents/*', 'ask'], ['Remove-Item -Recurse $HOME', 'ask'], ['rm -rf ./tmp', null], ['echo rm -rf ~', null], ['rm -rf .', 'ask']]) {
+  const input = { project_dir: 'C:/project', cwd: 'C:/project', tool_name: 'Bash', tool_input: { command } };
+  assert.strictEqual(decide(input, 'claude')?.[0] || null, expected, command);
+  if (expected) assert.strictEqual(decide(input, 'codex')[0], 'deny', command);
+}
+// Guard tuning (2026-12-03): each risky case is paired with the normal work it must not block.
+const tune = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-tune-'));
+const tuneProject = path.join(tune, 'project'), tuneOut = path.join(tune, 'outside');
+for (const dir of ['src', 'target', 'empty', 'kept']) fs.mkdirSync(path.join(tuneProject, dir), { recursive: true });
+fs.mkdirSync(tuneOut);
+for (const name of ['a.txt', 'b.txt']) {
+  fs.writeFileSync(path.join(tuneProject, 'src', name), 'new');
+  fs.writeFileSync(path.join(tuneProject, 'target', name), 'original');
+  fs.writeFileSync(path.join(tuneProject, 'kept', name), 'original');
+}
+fs.writeFileSync(path.join(tuneProject, 'impl.js'), 'x');
+fs.writeFileSync(path.join(tuneProject, 'impl.test.js'), 'x');
+fs.writeFileSync(path.join(tuneOut, 'old.txt'), 'original');
+const tuneRule = (input, host = 'claude') =>
+  (decide({ cwd: tuneProject, project_dir: tuneProject, ...input }, host, { blocks: [] }) || [, , null])[2];
+const tuneSh = (command, host = 'claude') => tuneRule({ tool_name: 'Bash', tool_input: { command } }, host);
+const tunePatch = (...lines) => tuneRule({ tool_name: 'apply_patch', tool_input: { patch: patch(...lines) } }, 'codex');
+const posixDrive = (p) => '/' + p[0].toLowerCase() + p.slice(2).replace(/\\/g, '/');
+const outsideOld = path.join(tuneOut, 'old.txt').replace(/\\/g, '/');
+// A folder outside any project and outside the temp folder, wherever this test is installed.
+const notTemp = path.resolve('/harness-test-outside');
+fs.mkdirSync(path.join(os.tmpdir(), 'claude'), { recursive: true });
+const ownTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'claude', 'guard-tune-'));
+const ownOld = path.join(ownTemp, 'old.txt');
+fs.writeFileSync(ownOld, 'original');
+const tuneCases = [
+  // 1. A Codex patch that edits an implementation and its test passes; one that replaces existing files whole asks.
+  [tunePatch('*** Update File: impl.js', '@@', '-x', '+y', '*** Update File: impl.test.js', '@@', '-x', '+y'), null],
+  [tuneSh(`apply_patch <<'EOF'\n${patch('*** Update File: impl.js', '@@', '-x', '+y', '*** Update File: impl.test.js', '@@', '-x', '+y')}\nEOF`, 'codex'), null],
+  [tunePatch('*** Add File: impl.js', '+y', '*** Add File: impl.test.js', '+y'), 'bulk-overwrite'],
+  [tunePatch('*** Add File: new.js', '+y', '*** Add File: new.test.js', '+y'), null],
+  [tunePatch('*** Update File: src/a.txt', '*** Move to: target/a.txt', '*** Update File: src/b.txt', '*** Move to: target/b.txt'), 'bulk-overwrite'],
+  [tunePatch('*** Update File: src/a.txt', '*** Move to: empty/a.txt', '*** Update File: src/b.txt', '*** Move to: empty/b.txt'), null],
+  // 2. Copies and moves that really replace several existing files still ask; no-clobber and new files pass.
+  [tuneSh('cp src/a.txt src/b.txt target/'), 'bulk-overwrite'],
+  [tuneSh('cp src/a.txt src/b.txt empty/'), null],
+  [tuneSh('cp -n src/*.txt target/'), null],
+  [tuneSh('cp --no-clobber src/a.txt src/b.txt target/'), null],
+  [tuneSh('mv src/*.txt kept/'), 'bulk-overwrite'],
+  [tuneSh('mv src/*.txt empty/'), null],
+  [tuneSh('mv -n src/*.txt kept/'), null],
+  [tuneRule({ tool_name: 'PowerShell', tool_input: { command: 'Move-Item ./src/*.txt -Destination ./kept -Force' } }), 'bulk-overwrite'],
+  [tuneRule({ tool_name: 'PowerShell', tool_input: { command: 'Move-Item ./src/*.txt -Destination ./kept' } }), null],
+  // 3. Output thrown away into NUL or /dev/null is not a write; a real file outside the project still is.
+  [tuneSh('git status 2>/dev/null'), null],
+  [tuneSh('ls missing &> /dev/null || echo none'), null],
+  [tuneSh('npm test | tee /dev/null'), null],
+  // cwd outside the project and outside the temp folder, so only the NUL rule can pass these.
+  [tuneRule({ cwd: notTemp, tool_name: 'Bash', tool_input: { command: 'dir missing 2>NUL' } }), null],
+  [tuneRule({ cwd: notTemp, tool_name: 'PowerShell', tool_input: { command: 'git status | Out-File nul' } }), null],
+  [tuneRule({ cwd: notTemp, tool_name: 'Bash', tool_input: { command: 'dir missing 2>status.log' } }), 'outside-project-write'],
+  [tuneSh(`git status 2>${notTemp.replace(/\\/g, '/')}/status.log`), 'outside-project-write'],
+  // 4. Temp folder: creating a new file passes; overwriting an existing one asks.
+  [tuneSh(`git diff > ${path.join(tune, 'new.diff').replace(/\\/g, '/')}`), null],
+  [tuneSh(`git diff > ${outsideOld}`), 'outside-project-write'],
+  [tuneRule({ tool_name: 'Write', tool_input: { file_path: path.join(tune, 'scratch.txt') } }), null],
+  [tuneRule({ tool_name: 'Edit', tool_input: { file_path: path.join(tuneOut, 'old.txt') } }), 'outside-project-write'],
+  [tuneSh('git diff > /tmp/guard-tune-new-file.diff'), null],
+  [tuneSh(`cp src/a.txt src/b.txt ${posixDrive(tuneOut)}/`), null],
+  [tuneSh(`cp src/a.txt ${posixDrive(tuneOut)}/old.txt`), 'outside-project-write'],
+  // Temp folder named by variable: the same rule as the literal path.
+  [tuneSh(`git diff > $TEMP/${path.basename(tune)}/outside/new.diff`), null],
+  [tuneSh(`git diff > $TEMP/${path.basename(tune)}/outside/old.txt`), 'outside-project-write'],
+  [tuneSh(`cmd /c "git diff > %TEMP%\\${path.basename(tune)}\\outside\\old.txt"`), 'outside-project-write'],
+  [tuneSh(`git diff > \${TMPDIR}/${path.basename(tune)}/outside/old.txt`), 'outside-project-write'],
+  // Git Bash drive paths (/e/...) are the same folders as E:\...
+  [tuneSh(`echo x > ${posixDrive(tuneProject)}/out.txt`), null],
+  [tuneSh(`echo x > ${posixDrive(notTemp)}/out.txt`), 'outside-project-write'],
+  // 5. Claude's own folders: memory and the scratchpad (%TEMP%\claude) pass even for existing files; transcripts do not.
+  [tuneRule({ tool_name: 'Write', tool_input: { file_path: path.join(os.homedir(), '.claude', 'projects', 'C--x', 'memory', 'm.md') } }), null],
+  [tuneRule({ tool_name: 'Edit', tool_input: { file_path: ownOld } }), null],
+  [tuneRule({ tool_name: 'Write', tool_input: { file_path: path.join(os.homedir(), '.claude', 'projects', 'C--x', 's.jsonl') } }), 'outside-project-write'],
+];
+fs.rmSync(ownTemp, { recursive: true, force: true });
+tuneCases.forEach(([got, want], i) => assert.strictEqual(got, want, `tune case ${i}`));
+for (const name of ['a.txt', 'b.txt']) assert.strictEqual(fs.readFileSync(path.join(tuneProject, 'target', name), 'utf8'), 'original');
+// Overwrite tuning, round 2: recursive copies, several sources, robocopy/xcopy, flags that never overwrite.
+for (const file of ['src/sub/c.txt', 'target/sub/c.txt', 'tree/sub/c.txt']) {
+  fs.mkdirSync(path.dirname(path.join(tuneProject, file)), { recursive: true });
+  fs.writeFileSync(path.join(tuneProject, file), 'original');
+}
+const tunePs = (command) => tuneRule({ tool_name: 'PowerShell', tool_input: { command } });
+const overwriteCases = [
+  // 1. A recursive copy into a folder that already holds a folder of the same name merges into it.
+  [tuneSh('cp -r src/sub target/'), 'bulk-overwrite'],
+  [tuneSh('cp -r src/sub empty/'), null],
+  [tuneSh('cp -r src/s* target/'), 'bulk-overwrite'],
+  [tuneSh('cp -r src/s* empty/'), null],
+  [tuneSh('cp -rn src/sub target/'), null],
+  [tunePs('Copy-Item -Recurse ./src/sub ./target'), 'bulk-overwrite'],
+  [tunePs('Copy-Item ./src/sub -Destination ./target -Recurse'), 'bulk-overwrite'],
+  [tunePs('Copy-Item -Recurse ./src/sub ./empty'), null],
+  // 2. Several sources: cp -t and a PowerShell comma list, in any parameter order.
+  [tuneSh('cp -t target src/a.txt src/b.txt'), 'bulk-overwrite'],
+  [tuneSh('cp --target-directory=target src/a.txt src/b.txt'), 'bulk-overwrite'],
+  [tuneSh('cp -t empty src/a.txt src/b.txt'), null],
+  [tuneSh('cp -rt target src/sub'), 'bulk-overwrite'],
+  [tunePs('Copy-Item -Path ./src/a.txt,./src/b.txt ./target'), 'bulk-overwrite'],
+  [tunePs('Copy-Item -Destination ./target -Path ./src/a.txt, ./src/b.txt'), 'bulk-overwrite'],
+  [tunePs('Copy-Item -Path ./src/a.txt,./src/b.txt ./empty'), null],
+  [tunePs('Move-Item -Path ./src/a.txt,./src/b.txt -Destination ./kept -Force'), 'bulk-overwrite'],
+  [tunePs('Move-Item -Path ./src/a.txt,./src/b.txt -Destination ./kept'), null],
+  // 3. robocopy and xcopy overwrite by default; list-only and skip-every-existing-file do not.
+  [tunePs('robocopy src target'), 'bulk-overwrite'],
+  [tunePs('robocopy src target a.txt b.txt'), 'bulk-overwrite'],
+  [tunePs('robocopy src target /XO'), 'bulk-overwrite'],
+  [tunePs('robocopy tree target /E'), 'bulk-overwrite'],
+  [tuneSh('robocopy tree target //MIR'), 'bulk-overwrite'],
+  [tunePs('robocopy src empty'), null],
+  [tunePs('robocopy tree target'), null],
+  [tunePs('robocopy src target /L'), null],
+  [tunePs('robocopy src target /XC /XN /XO'), null],
+  [tunePs('xcopy src target /Y'), 'bulk-overwrite'],
+  [tunePs('xcopy src\\*.txt target\\'), 'bulk-overwrite'],
+  [tunePs('xcopy tree target /E /I'), 'bulk-overwrite'],
+  [tunePs('xcopy src empty /Y'), null],
+  [tunePs('xcopy tree target /I'), null],
+  [tunePs('xcopy src target /L'), null],
+  // 4. Flags that never overwrite pass; a later flag that does overwrite still asks.
+  [tuneSh('cp --update=none src/a.txt src/b.txt target/'), null],
+  [tuneSh('cp --update=all src/a.txt src/b.txt target/'), 'bulk-overwrite'],
+  [tuneSh('mv -i src/*.txt kept/'), null],
+  [tuneSh('mv -i -f src/*.txt kept/'), 'bulk-overwrite'],
+];
+const overwriteFailures = overwriteCases.map(([got, want], i) => (got === want ? '' : `overwrite case ${i}: got ${got}, want ${want}`)).filter(Boolean);
+assert.deepStrictEqual(overwriteFailures, []);
+fs.rmSync(tune, { recursive: true, force: true });
+console.log(`guard-hook: ${cases.length + hostCases.length + logChecks + blockCases.length + tuneCases.length + overwriteCases.length} cases OK`);

@@ -1,0 +1,133 @@
+﻿# Exercise the same worker the Windows app uses against a disposable home.
+param([string]$AppExe)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$manager = Join-Path $root 'app\harness-manager.ps1'
+$tmp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
+$fixture = Join-Path $tmp ('harness-app-test-' + [guid]::NewGuid().ToString('N'))
+$homeDir = Join-Path $fixture '한글 홈'
+$claude = Join-Path $homeDir '.claude'
+$original = "# My local rules"
+$ruleFile = Join-Path $claude 'CLAUDE.md'
+$personal = Join-Path $claude 'CLAUDE.local.md'
+$utf8 = [Text.UTF8Encoding]::new($false)
+
+function Check($passed, $label) {
+    if (-not $passed) { throw $label }
+    "OK $label"
+}
+
+function Run($action, $options, $expectCode = 0, [switch]$WithoutNode) {
+    $old = $env:AI_CLI_HARNESS_JOB
+    $env:AI_CLI_HARNESS_JOB = @{ Action = $action; HomeDir = $homeDir; Arguments = $options } | ConvertTo-Json -Compress
+    try {
+        $process = New-Object Diagnostics.ProcessStartInfo -Property @{
+            FileName = Join-Path $PSHOME 'powershell.exe'
+            Arguments = ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -Job' -f $manager)
+            RedirectStandardOutput = $true; RedirectStandardError = $true
+            UseShellExecute = $false; CreateNoWindow = $true
+            StandardOutputEncoding = [Text.Encoding]::UTF8; StandardErrorEncoding = [Text.Encoding]::UTF8
+        }
+        if ($WithoutNode) { $process.EnvironmentVariables['Path'] = $fixture }
+        $child = [Diagnostics.Process]::Start($process)
+        try {
+            $stdout = $child.StandardOutput.ReadToEndAsync()
+            $stderr = $child.StandardError.ReadToEndAsync()
+            $child.WaitForExit()
+            $output = $stdout.Result + $stderr.Result
+            if ($child.ExitCode -ne $expectCode) { throw "$action exit $($child.ExitCode), expected $expectCode. $output" }
+            $output
+        } finally { $child.Dispose() }
+    } finally { $env:AI_CLI_HARNESS_JOB = $old }
+}
+
+try {
+    [void][IO.Directory]::CreateDirectory($claude)
+    [IO.File]::WriteAllText($ruleFile, $original, $utf8)
+    $install = @{
+        Rules = 'dev'; Add = ''; Yes = $true; NoPlugins = $true
+        KeepExistingRules = $true; SkipPrerequisiteInstall = $true
+    }
+    $preview = $install.Clone()
+    $preview.WhatIf = $true
+    $output = Run Install $preview
+    Check ($output.Contains('CLAUDE.local.md') -and -not (Test-Path -LiteralPath $personal) -and
+        [IO.File]::ReadAllText($ruleFile) -eq $original) 'Korean preview describes migration and leaves files unchanged'
+    $missing = Run Install $preview 1 -WithoutNode
+    Check ($missing.Contains('Node.js가 필요합니다') -and -not $missing.Contains('winget으로 설치할 예정')) 'missing Node is required and install is opt-in'
+    $setup = $preview.Clone()
+    $setup.InstallMissingNode = $true
+    $missing = Run Install $setup -WithoutNode
+    Check ($missing.Contains('winget으로 설치할 예정') -and -not (Test-Path -LiteralPath $personal)) 'Node setup preview is read-only without Node installed'
+    $selection = $preview.Clone()
+    $selection.NoPlugins = $false
+    foreach ($names in @('', 'caveman', 'ponytail', 'caveman,ponytail')) {
+        $selection.Plugins = $names
+        $planned = Run Install $selection
+        Check ($planned.Contains('github.com/JuliusBrussee/caveman') -eq ($names -match 'caveman')) "preview selects caveman for [$names]"
+        Check ($planned.Contains('github.com/DietrichGebert/ponytail') -eq ($names -match 'ponytail')) "preview selects ponytail for [$names]"
+    }
+    $selection.Plugins = ''; $selection.Rules = 'dev'; $selection.Pstack = $true
+    Check ((Run Install $selection).Contains('github.com/cursor/plugins')) 'preview selects pstack for developer rules'
+    Run Install $install | Out-Null
+    Check ([IO.File]::ReadAllText($personal) -eq $original -and [IO.File]::ReadAllText($ruleFile).Contains($original)) 'install keeps existing rules'
+    $blocks = [IO.File]::ReadAllText((Join-Path $claude 'harness-blocks.json')) | ConvertFrom-Json
+    Check (@($blocks.blocks).Count -eq 0) 'explicit empty block selection is preserved'
+    $first = (Get-ChildItem -LiteralPath (Join-Path $claude 'backups') -Directory -Filter 'harness-install-*').Name
+    Run Install $install | Out-Null
+
+    $report = Run Check @{ NoUpdateCheck = $true }
+    Check ($report.Contains('guard-hook:')) 'diagnostics returns the hook self-check'
+    Run Guard @{ Off = 'sed-inplace' } | Out-Null
+    $items = @(& (Join-Path $root 'guard-settings.ps1') -HomeDir $homeDir -List)
+    Check (@($items | Where-Object { $_.Name -eq 'sed-inplace' -and -not $_.Enabled }).Count -eq 1) 'guard list reflects a saved toggle'
+    Run Guard @{ On = 'sed-inplace' } | Out-Null
+
+    $originals = Join-Path $homeDir '원본'
+    Run Guard @{ Off = 'unity-scene-change'; ProtectedFolders = $originals } | Out-Null
+    Run Guard @{ ProtectedFolders = 'relative-folder' } 1 | Out-Null
+    $unity = $install.Clone()
+    $unity.Rules = 'basic'
+    $unity.Add = 'unity,data'
+    Run Install $unity | Out-Null
+    $blocks = [IO.File]::ReadAllText((Join-Path $claude 'harness-blocks.json')) | ConvertFrom-Json
+    Check (($blocks.blocks -join ',') -eq 'unity,data' -and [IO.File]::ReadAllText($ruleFile) -match 'rules=basic') 'basic users can install Unity and Data together'
+    $saved = [IO.File]::ReadAllText((Join-Path $claude 'harness-local.json')) | ConvertFrom-Json
+    Check ($saved.protectedFolders -contains $originals -and $saved.off -contains 'unity-scene-change') 'folder and toggle choices survive reinstall and invalid input'
+    Check ([IO.File]::ReadAllText((Join-Path $claude 'settings.json')).Contains('mcp__unityMCP__manage_scene')) 'Claude routes Unity scene calls to the hook'
+
+    & (Join-Path $PSHOME 'powershell.exe') -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File $manager -HomeDir $homeDir -SelfTest
+    Check ($LASTEXITCODE -eq 0) 'WinForms shows installed domain hooks and displays the restore preview'
+
+    [void][IO.Directory]::CreateDirectory($originals)
+    $originalFixture = Join-Path $originals 'keep.csv'
+    [IO.File]::WriteAllText($originalFixture, 'original content')
+    Run Guard @{ ProtectedFolders = '' } | Out-Null
+    $saved = [IO.File]::ReadAllText((Join-Path $claude 'harness-local.json')) | ConvertFrom-Json
+    Check (@($saved.protectedFolders).Count -eq 0 -and $saved.off -contains 'unity-scene-change' -and
+        [IO.File]::ReadAllText($originalFixture) -eq 'original content') 'unregistering a folder changes registration only'
+
+    $output = Run Restore @{ BackupName = $first; Yes = $true; WhatIf = $true }
+    Check ($output.Contains($first) -and [IO.File]::ReadAllText($ruleFile).Contains('ai-cli-harness')) 'selected backup preview leaves current rules unchanged'
+    Run Restore @{ BackupName = $first; Yes = $true } | Out-Null
+    Check ([IO.File]::ReadAllText($ruleFile) -eq $original -and (Test-Path -LiteralPath $personal)) 'older backup restores original and keeps the personal file'
+
+    Run Install $install | Out-Null
+    Run Uninstall @{ Yes = $true; WhatIf = $true } | Out-Null
+    Check (Test-Path -LiteralPath (Join-Path $claude 'guard-hook.js')) 'uninstall preview leaves hook in place'
+    Run Uninstall @{ Yes = $true } | Out-Null
+    Check ((-not (Test-Path -LiteralPath (Join-Path $claude 'guard-hook.js'))) -and
+        [IO.File]::ReadAllText($personal) -eq $original) 'uninstall removes hook and keeps personal rules'
+    $errorReport = Run Check @{ NoUpdateCheck = $true } 1
+    Check ($errorReport.Contains('하네스를 먼저 설치하세요')) 'worker reports an actionable error after uninstall'
+
+    if ($AppExe) {
+        $process = Start-Process -FilePath (Resolve-Path -LiteralPath $AppExe).Path -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
+        Check ($process.ExitCode -eq 0) 'single EXE extracts its bundle and opens the Windows app'
+    }
+} finally {
+    $path = [IO.Path]::GetFullPath($fixture)
+    if ([IO.Path]::GetDirectoryName($path) -eq $tmp -and (Test-Path -LiteralPath $path)) {
+        Remove-Item -LiteralPath $path -Recurse -Force
+    }
+}

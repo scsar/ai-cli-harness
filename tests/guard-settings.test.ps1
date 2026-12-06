@@ -30,7 +30,7 @@ Check ($LASTEXITCODE -ne 0 -and [IO.File]::ReadAllText($file) -eq '{broken') 'br
 # Every rule name the script offers is one the guard knows.
 $names = [regex]::Matches([IO.File]::ReadAllText((Join-Path $Pkg 'guard-settings.ps1')), "(?m)^\s+'([a-z-]+)'\s+=") | ForEach-Object { $_.Groups[1].Value }
 $guard = [IO.File]::ReadAllText((Join-Path $Pkg 'harness\guard-hook.js'))
-Check ($names.Count -eq 9 -and -not ($names | Where-Object { $guard -notmatch "on\('$_'\)" })) 'rule names match the guard'
+Check ($names.Count -eq 16 -and -not ($names | Where-Object { $guard -notmatch "on\('$_'\)" })) 'rule names match the guard'
 
 if ($fail) { "temp home kept for inspection: $h"; "$fail check(s) failed"; exit 1 }
 Remove-Item -Recurse -Force $h

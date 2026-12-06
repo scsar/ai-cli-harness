@@ -29,10 +29,13 @@ const GIT_RISKY = [
 ];
 
 // Target paths of a Codex apply_patch body ("*** Add File: x", "*** Move to: y", ...).
-const PATCH_PATH = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): *(.+?)\s*$/gm;
+const PATCH_PATH = /^\*\*\* ((?:Add|Update|Delete) File|Move to): *(.+?)\s*$/gm;
 // The exact apply_patch input shape is unverified, so every string at any depth is scanned (nested objects, argv arrays).
 const strings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : []);
-const patchPaths = (ti) => strings(ti).filter((s) => s.includes('*** Begin Patch')).flatMap((s) => [...s.matchAll(PATCH_PATH)].map((m) => m[1]));
+const patchPaths = (ti, operations) => strings(ti).filter((s) => s.includes('*** Begin Patch'))
+  .flatMap((s) => [...s.matchAll(PATCH_PATH)].filter((m) => !operations || operations.includes(m[1])).map((m) => m[2]));
+// Update File applies hunks to the current text; Add File and Move to replace whatever file is already there.
+const PATCH_REPLACES = ['Add File', 'Move to'];
 
 // Secret files: reading one needs approval. Matched on the file name only.
 const SECRET_FILE = /^(\.env(\..+)?|.+\.(pem|key)|id_(rsa|ed25519).*|credentials.*\.json|\.npmrc|\.pypirc)$/i;
@@ -108,9 +111,11 @@ const HOME = String.raw`(?:^(?:~|\$\{?home\}?|\$\{?env:userprofile\}?|\$\{?userp
 const HOME_FILE = new RegExp(HOME + String.raw`(?:\.claude\/(?:guard-hook\.js|harness-reminder\.(?:js|md)|harness-(?:blocks|strict|local)\.json|claude(?:\.base)?\.md|sync-harness\.ps1|check-codex-hooks\.js)|\.codex\/agents\.md|\.gemini\/gemini\.md)$`, 'i');
 // The whole folder (rm -rf ~/.claude, mv ~/.codex ...) or a hook folder.
 const HOME_DIR = new RegExp(HOME + String.raw`(?:\.claude|\.codex|\.gemini|\.gemini\/config)\/?$`, 'i');
-// Running the user's guard switch (guard-settings.ps1 / 안전장치-설정하기.bat) is the user's call, never the agent's.
+// Starting the app or guard switch needs the same approval as editing the protected settings.
 // Only an invocation counts (start of a command, -File, &, cmd /c, start); reading or searching the file is fine.
-const RUNS_GUARD_SWITCH = /(?:^|[;&|(]|-File\s+|&\s*|\/c\s+|\bstart\s+)\s*["']?[^\s;&|"']*(?:guard-settings\.ps1|안전장치-설정하기\.bat)/im;
+const USER_SETTINGS_ENTRY = String.raw`(?:guard-settings\.ps1|안전장치-설정하기\.bat|harness-manager\.ps1|AI-CLI-Harness\.exe)`;
+const RUNS_GUARD_SWITCH = new RegExp(String.raw`(?:^|[;&|(]|-File\s+|&\s*|\/c\s+|\bstart\s+|\bStart-Process\s+(?:-FilePath\s+)?)\s*` +
+  String.raw`(?:"[^"\r\n]*${USER_SETTINGS_ENTRY}"|'[^'\r\n]*${USER_SETTINGS_ENTRY}'|[^\s;&|"']*${USER_SETTINGS_ENTRY}(?=\s|[;&|)]|$))`, 'im');
 const isHarnessFile = (p) => {
   const n = String(p).replace(/['"]/g, '').replace(/\\/g, '/');
   return HOOK_CONFIG.test(n) || HOME_FILE.test(n) || HOME_DIR.test(n);
@@ -175,6 +180,314 @@ const blockOn = (opts, name) => !Array.isArray(opts.blocks) ? name === 'unity' :
 
 // opts.strict: install -Strict (harness-strict.json next to this script) means no approval path at all.
 // opts.blocks: installed domain blocks; undefined = legacy install.
+// Match command positions so a path mentioned in a log or search stays harmless.
+function deletesRoot(command, input) {
+  const remove = /(?:^|[;&|(\n])\s*(?:rm|rd|rmdir|del|erase|ri|Remove-Item)(?:\.exe)?\s+([^;&|\n]+)/gi;
+  const path = require('path').win32;
+  const home = require('os').homedir();
+  const cwd = input.tool_input?.workdir || input.toolCall?.args?.Cwd || input.cwd || process.cwd();
+  const normalizePath = p => path.resolve(cwd, p).replace(/[\\]+$/, '').toLowerCase();
+  const roots = [home, path.join(home, 'Documents'), process.env.OneDrive && path.join(process.env.OneDrive, 'Documents'),
+    process.env.CLAUDE_PROJECT_DIR, input.project_dir].filter(Boolean).map(normalizePath);
+  for (const match of command.matchAll(remove)) {
+    for (let arg of words(match[1])) {
+      arg = arg.replace(/^-(?:LiteralPath|Path):/i, '');
+      if (/^-|^\/[sqfp]$/i.test(arg)) continue;
+      if (arg === '*') arg = '.';
+      arg = arg.replace(/^(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=[\\/]|$)/i, () => home)
+        .replace(/^\/([a-z])\//i, '$1:/').replace(/[\\/]\*$/, '');
+      if (!arg || /[*?]/.test(arg)) continue;
+      const target = normalizePath(arg);
+      if (roots.includes(target)) return true;
+      if (!target.startsWith('\\\\') && require('fs').existsSync(path.join(target, '.git'))) return true;
+    }
+  }
+  return false;
+}
+const fs = require('fs');
+const localPath = require('path');
+
+function guardPaths(input) {
+  const reportedCwd = input.tool_input?.workdir || input.toolCall?.args?.Cwd || input.cwd;
+  const rawCwd = reportedCwd || input.project_dir || process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  const path = /^[a-z]:[\\/]/i.test(rawCwd) ? localPath.win32 : localPath;
+  const cwd = path.resolve(rawCwd);
+  const resolve = value => {
+    let expanded = value.replace(/^(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=[\\/]|$)/i, () => require('os').homedir())
+      .replace(/^(?:\$env:(?:TEMP|TMP)|\$\{?(?:TEMP|TMP|TMPDIR)\}?|%(?:TEMP|TMP)%)(?=[\\/]|$)/i, () => require('os').tmpdir());
+    if (!expanded || NULL_DEVICE.test(expanded) || /[*?]|^\$|^%|^\\\\|^\/\//.test(expanded) || /^\w+:\/\//.test(expanded)) return '';
+    // Git Bash paths: /tmp is the user's temp folder, /e/x is E:\x.
+    if (path === localPath.win32) expanded = expanded.replace(/^\/tmp(?=\/|$)/i, () => require('os').tmpdir()).replace(/^\/([a-z])(?=\/)/i, '$1:');
+    return path.resolve(cwd, expanded);
+  };
+  const temps = [require('os').tmpdir(), process.env.TEMP, process.env.TMP].filter(Boolean).map(t => path.resolve(t));
+  // Claude's own work folders (memory, scratchpad) live outside every project by design.
+  const ownDirs = temps.map(t => path.join(t, 'claude'));
+  const projects = path.join(require('os').homedir(), '.claude', 'projects');
+  const ownFile = file => ownDirs.some(dir => pathInside(path, dir, file)) ||
+    (pathInside(path, projects, file) && path.relative(projects, file).split(/[\\/]/)[1] === 'memory');
+  let root = input.project_dir || process.env.CLAUDE_PROJECT_DIR;
+  if (root && !path.isAbsolute(root)) root = '';
+  if (!root && reportedCwd) {
+    for (let folder = cwd; ; folder = path.dirname(folder)) {
+      if (fs.existsSync(path.join(folder, '.git'))) { root = folder; break; }
+      if (path.dirname(folder) === folder) break;
+    }
+  }
+  return { path, resolve, root, temps, ownFile };
+}
+// Output sent here is thrown away, not written to a file.
+const NULL_DEVICE = /^(?:\/dev\/(?:null|stdout|stderr|tty)|nul:?|con:?)$/i;
+
+const shellArgs = source => [...source.matchAll(/(?:[^ \t"']+|"[^"]*"|'[^']*')+/g)]
+  .map(match => match[0].replace(/["']/g, ''));
+const commands = (command, names) => {
+  const invocation = new RegExp('^\\s*\\(?\\s*(' + names + ')(?:\\.exe)?\\s+([\\s\\S]+)$', 'i');
+  return [...command.matchAll(/(?:[^;&|\r\n"']|"[^"]*"|'[^']*')+/g)]
+    .map(segment => segment[0].match(invocation)).filter(Boolean);
+};
+
+function uploadDetails(command) {
+  const transfers = [];
+  for (const [, tool, body] of commands(command, 'curl|Invoke-WebRequest|Invoke-RestMethod|iwr|irm')) {
+    const args = shellArgs(body);
+    const files = [];
+    const urls = [];
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (/^https?:\/\//i.test(arg)) urls.push(arg);
+      if (/^-Uri:https?:\/\//i.test(arg)) urls.push(arg.slice(5));
+      const option = /^curl$/i.test(tool)
+        ? arg.match(/^(--upload-file|--form|--data(?:-ascii|-binary|-urlencode)?|--url)(?:=(.*))?$/i) || arg.match(/^(-T|-F|-d)(.*)$/)
+        : arg.match(/^(-InFile)(?::(.*))?$/i);
+      if (!option) continue;
+      const flag = option[1].toLowerCase(), value = option[2] || args[++i] || '';
+      if (flag === '--url') urls.push(value);
+      else if (flag === '-t' || flag === '--upload-file' || flag === '-infile') {
+        if (value && value !== '-' && value !== '.') files.push(value);
+      } else {
+        const file = (flag === '-f' || flag === '--form' ? value.match(/=(?:@|<)([^;]+)/) : value.match(/(?:^|=)@(.+)/))?.[1];
+        if (file && file !== '-') files.push(file);
+      }
+    }
+    if (files.length) {
+      const hosts = urls.map(value => { try { return new URL(value).host; } catch { return ''; } }).filter(Boolean);
+      transfers.push('Files: ' + files.join(', ') + '. Destination: ' + ([...new Set(hosts)].join(', ') || 'verify the URL in the command') + '.');
+    }
+  }
+  return transfers.join(' ');
+}
+
+const stat = file => {
+  try { return fs.statSync(file, { throwIfNoEntry: false }); } catch { return undefined; }
+};
+
+const listDir = dir => { try { return dir ? fs.readdirSync(dir, { withFileTypes: true }) : []; } catch { return []; } };
+
+// One copy or move as { sources (may hold wildcards), dest, keeps (never replaces a file), recursive (a folder source
+// merges into a same-named folder in dest), trees (folders whose subfolders all merge into dest) }. null: writes nothing.
+function copyArgs(tool, body, paths) {
+  if (/^(?:robocopy|xcopy)$/i.test(tool)) {
+    const all = shellArgs(body), opts = [], values = [];
+    // Git Bash needs //E for /E; robocopy /XF and /XD take a list of names.
+    for (let i = 0, list = false; i < all.length; i++) {
+      if (/^\/\/?-?[a-z]+(?::.*)?$/i.test(all[i])) { opts.push(all[i].replace(/^\/\//, '/').toUpperCase()); list = /^\/X[FD]$/.test(opts.at(-1)); }
+      else if (!list) values.push(all[i]);
+    }
+    const has = (...names) => names.some(name => opts.some(opt => opt === name || opt.startsWith(name + ':')));
+    if (has('/L')) return null; // list only
+    const [src, dest, ...files] = values;
+    if (!src) return null;
+    const base = src.replace(/[\\/]+$/, '');
+    if (/^robocopy$/i.test(tool)) {
+      // Default robocopy replaces every changed file; only /XC /XN /XO together skip all existing ones.
+      return { sources: (files.length ? files : ['*']).map(file => base + '/' + file), dest, recursive: false,
+        keeps: has('/XC') && has('/XN') && has('/XO'), trees: has('/S', '/E', '/MIR') ? [base] : [] };
+    }
+    // xcopy copies a folder's contents. Without /Y it prompts, but COPYCMD=/Y or piped input still overwrites: count it.
+    const folder = stat(paths.resolve(src))?.isDirectory();
+    return { sources: [folder ? base + '/*' : src], dest: dest || '.', recursive: false, keeps: false,
+      trees: has('/S', '/E') ? [folder ? base : paths.path.dirname(src)] : [] };
+  }
+  if (/^(?:Copy-Item|Move-Item)$/i.test(tool)) {
+    // shortcut: a quoted file name containing a comma is split too; rare.
+    const all = shellArgs(body.replace(/\s*,\s*/g, ',')), used = new Set();
+    const named = re => {
+      const i = all.findIndex(arg => re.test(arg));
+      if (i < 0) return undefined;
+      const value = all[i].split(/:(.*)/s)[1];
+      used.add(i).add(value === undefined ? i + 1 : i);
+      return value ?? all[i + 1];
+    };
+    const path = named(/^-(?:Path|LiteralPath)(?::|$)/i), dest = named(/^-Destination(?::|$)/i);
+    const positional = all.filter((arg, i) => !used.has(i) && !arg.startsWith('-'));
+    const switchOn = name => all.some(arg => new RegExp(`^-${name}(?::\\$true)?$`, 'i').test(arg));
+    return { sources: String(path ?? positional.shift() ?? '').split(',').filter(Boolean), dest: dest ?? positional.shift(),
+      // Move-Item fails on an existing file unless -Force.
+      keeps: /^Move-Item$/i.test(tool) && !switchOn('Force'), recursive: /^Copy-Item$/i.test(tool) && switchOn('Recurse'), trees: [] };
+  }
+  const all = shellArgs(body), sources = [], flags = [];
+  let dest;
+  for (let i = 0; i < all.length; i++) {
+    const arg = all[i];
+    const target = /^(?:cp|mv)$/i.test(tool) && (arg.match(/^--target-directory(?:=(.*))?$/) || arg.match(/^-([a-zA-Z]*?)t(.*)$/));
+    if (target) {
+      if (target.length > 2) flags.push(...target[1]); // -rt dir: the flags before t still count
+      dest = target.at(-1) || all[++i];
+    }
+    else if (arg === '--no-clobber' || /^--update=none(?:-fail)?$/.test(arg)) flags.push('n');
+    else if (arg === '--interactive') flags.push('i');
+    else if (arg === '--force') flags.push('f');
+    else if (arg === '--recursive' || arg === '--archive') flags.push('r');
+    else if (/^-[a-zA-Z]/.test(arg)) flags.push(...arg.slice(1));
+    else if (!arg.startsWith('-')) sources.push(arg);
+  }
+  // cp -n/-i never replace (no prompt answer = no); for mv the last of -i, -n, -f wins.
+  const last = flags.filter(flag => 'inf'.includes(flag)).pop();
+  const keeps = /^cp$/i.test(tool) ? flags.some(flag => flag === 'i' || flag === 'n') : /^mv$/i.test(tool) && (last === 'i' || last === 'n');
+  return { sources, dest: dest ?? sources.pop(), keeps, recursive: /^cp$/i.test(tool) && flags.some(flag => 'rRa'.includes(flag)), trees: [] };
+}
+
+// Files a copy or move writes; those that replace an existing file's content also go into `replaced`,
+// existing folders it copies into (and so may overwrite files inside) into `merged`. Folders are not walked: too slow for a hook.
+function copyWrites(command, paths, sameFile, replaced, merged) {
+  const destinations = [];
+  for (const [, tool, body] of commands(command, 'cp|Copy-Item|copy|mv|Move-Item|robocopy|xcopy')) {
+    const copy = copyArgs(tool, body, paths);
+    if (!copy?.dest || !copy.sources.length) continue;
+    const { sources, keeps, recursive } = copy;
+    const add = file => { destinations.push(file); if (!keeps && replaced) replaced.add(file); };
+    const merge = folder => { if (!keeps && merged && stat(folder)?.isDirectory()) merged.add(folder); };
+    const dest = paths.resolve(copy.dest);
+    if (!dest) continue;
+    add(dest);
+    if (!stat(dest)?.isDirectory()) {
+      if (sources.length === 1 && sameFile && isSameFile(paths, paths.resolve(sources[0]), dest)) sameFile.add(dest);
+      continue;
+    }
+    for (const value of sources) {
+      if (!/[*?]/.test(value)) {
+        const source = paths.resolve(value);
+        if (source) {
+          const file = paths.path.join(dest, paths.path.basename(source));
+          add(file);
+          if (recursive && stat(source)?.isDirectory()) merge(file);
+          if (sameFile && isSameFile(paths, source, file)) sameFile.add(file);
+        }
+        continue;
+      }
+      const parent = paths.resolve(paths.path.dirname(value));
+      const pattern = paths.path.basename(value);
+      if (!parent || !stat(parent)?.isDirectory()) continue;
+      const matcher = new RegExp('^' + pattern.split(/([*?])/).map(part => part === '*' ? '.*' : part === '?' ? '.' :
+        part.replace(/[\\^$+.()|[\]{}]/g, '\\$&')).join('') + '$', 'i');
+      for (const entry of listDir(parent)) {
+        if (!matcher.test(entry.name)) continue;
+        if (entry.isFile()) add(paths.path.join(dest, entry.name));
+        else if (recursive && entry.isDirectory()) merge(paths.path.join(dest, entry.name));
+      }
+    }
+    for (const tree of copy.trees) {
+      for (const entry of listDir(paths.resolve(tree))) if (entry.isDirectory()) merge(paths.path.join(dest, entry.name));
+    }
+  }
+  return destinations;
+}
+
+function shellWrites(command, paths) {
+  const writes = [];
+  for (const [, tool, body] of commands(command, 'Set-Content|Add-Content|Out-File|New-Item|Move-Item|mv|move|tee')) {
+    const args = shellArgs(body);
+    const named = args.findIndex(arg => /^-(?:Path|LiteralPath|FilePath)(?::|$)/i.test(arg));
+    const source = named >= 0 ? args[named].split(/:(.*)/s)[1] || args[named + 1] : args.find(arg => !arg.startsWith('-'));
+    writes.push(source);
+    if (/^(?:Move-Item|mv|move)$/i.test(tool)) {
+      const dest = args.findIndex(arg => /^-Destination(?::|$)/i.test(arg));
+      if (dest >= 0) writes.push(args[dest].split(/:(.*)/s)[1] || args[dest + 1]);
+      else if (args.length >= 2) writes.push(args[args.length - 1]);
+    }
+  }
+  for (const match of stripQuoted(command).matchAll(REDIRECT_TARGET)) writes.push(match[1] ?? match[2] ?? match[3]);
+  return writes.filter(Boolean);
+}
+
+const DATA_OUTPUT = /\.(?:csv|tsv|parquet)$/i;
+const OFFICE_OUTPUT = /\.(?:xlsx?|xlsm|docx?|pdf)$/i;
+
+function isSameFile(paths, source, destination) {
+  if (!source || !destination) return false;
+  if (paths.path.relative(source, destination) === '') return true;
+  try { return paths.path.relative(fs.realpathSync(source), fs.realpathSync(destination)) === ''; }
+  catch { return false; }
+}
+
+function fileArgument(args, options) {
+  const index = args.findIndex(arg => options.test(arg));
+  return index >= 0 ? args[index].match(/[:=](.+)$/)?.[1] || args[index + 1] : undefined;
+}
+
+function outputFiles(command, paths, sameFile) {
+  const result = [];
+  function record(file, inputs = []) {
+    const dest = file && paths.resolve(file);
+    if (!dest) return;
+    result.push(dest);
+    if (inputs.some(input => isSameFile(paths, paths.resolve(input), dest))) sameFile.add(dest);
+  }
+  for (const [, tool, body] of commands(command, 'Export-Csv|Export-Excel|pandoc')) {
+    const args = shellArgs(body);
+    if (args.some(arg => /^-(?:Append|NoClobber)(?::\$?true)?$/i.test(arg))) continue;
+    const index = args.findIndex(arg => /^(?:-LiteralPath|-Path|-o|--output)(?::|=|$)/i.test(arg));
+    if (index >= 0) {
+      const attached = args[index].match(/[:=](.+)$/)?.[1];
+      const inputs = /^pandoc$/i.test(tool) ? args.slice(0, index).filter(arg => !arg.startsWith('-')) : [];
+      record(attached || args[index + 1], inputs);
+    } else if (!/^pandoc$/i.test(tool) && args[0] && !args[0].startsWith('-')) record(args[0]);
+  }
+  for (const [pipeline] of command.matchAll(/(?:[^;&\r\n"']|"[^"]*"|'[^']*')+/g)) {
+    const stages = commands(pipeline, 'Import-Csv|Export-Csv');
+    if (stages.length !== 2 || !/^Import-Csv$/i.test(stages[0][1]) || !/^Export-Csv$/i.test(stages[1][1])) continue;
+    const incoming = shellArgs(stages[0][2]), outgoing = shellArgs(stages[1][2]);
+    if (outgoing.some(arg => /^-(?:Append|NoClobber)(?::\$?true)?$/i.test(arg))) continue;
+    const options = /^-(?:LiteralPath|Path)(?::|$)/i;
+    const source = fileArgument(incoming, options) || incoming[0];
+    record(fileArgument(outgoing, options) || outgoing[0], source ? [source] : []);
+  }
+  // Literal output paths only. Shell hooks cannot observe paths computed inside a script.
+  for (const [, , body] of commands(command, 'python|python3|py')) {
+    if (!/(?:^|\s)-c\s/.test(body)) continue;
+    const inputs = [...body.matchAll(/\b(?:read_csv|read_table|read_parquet|read_excel|load_workbook|Document)\(\s*r?(["'])([^"'\r\n]+)\1/g)].map(match => match[2]);
+    for (const [, , file, options] of body.matchAll(/\.(?:to_csv|to_parquet|to_excel|to_pdf|save)\(\s*(?:path_or_buf\s*=\s*)?r?(["'])([^"'\r\n]+)\1([^)]*)/g)) {
+      if (!/\bmode\s*=\s*(['"])[ax]\1/.test(options)) record(file, inputs);
+    }
+  }
+  for (const [, , body] of commands(command, 'duckdb')) {
+    if (!/(?:^|\s)-c\s/.test(body)) continue;
+    for (const [, query, file] of body.matchAll(/\bCOPY\s+(\([^;]+\)|[\w.]+)\s+TO\s+'([^']+)'/gi)) {
+      const inputs = [...query.matchAll(/(?:\bFROM\s+|\bread_(?:csv(?:_auto)?|parquet)\(\s*)'([^']+)'/gi)].map(match => match[1]);
+      record(file, inputs);
+    }
+  }
+  return result;
+}
+
+function pathInside(path, base, file) {
+  const relative = path.relative(base, file);
+  return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep);
+}
+
+function unitySceneChange(input, host) {
+  const tool = host === 'agy' ? input.toolCall?.name : input.tool_name;
+  if (!/^mcp__unityMCP__manage_scene$/i.test(tool || '')) return '';
+  const args = (host === 'agy' ? input.toolCall?.args : input.tool_input) || {};
+  const action = String(args.action || '').toLowerCase();
+  const enabled = value => value === true || value === 'true';
+  if (action === 'load' && enabled(args.additive)) return '';
+  if (action === 'validate' && !enabled(args.auto_repair)) return '';
+  if (!['load', 'close_scene', 'save', 'set_active_scene', 'move_to_scene', 'validate'].includes(action)) return '';
+  return action + ' / ' + (args.scene_path || args.path || args.scene_name || args.name || 'verify the active scene');
+}
+
 function decide(input, host = 'claude', opts = {}) {
   const n = normalize(input, host);
   // only Claude has a working "ask" prompt; elsewhere the user runs it themselves
@@ -197,6 +510,12 @@ function decide(input, host = 'claude', opts = {}) {
     return ['deny', 'Harness: Office/HWP/PDF files are binary; a text edit corrupts them. Write a script (e.g. python-docx, openpyxl) that saves a new copy.', 'office-binary'];
   if (on('unity-file') && blockOn(opts, 'unity') && ((n.cmd && scan(n.cmd, writesUnity, dropProseKeepPaths)) || (n.writePaths || []).some((p) => UNITY_EXT.test(p))))
     return ['deny', 'Harness: never hand-edit .unity/.prefab/.asset/.meta files. Use unityMCP tools or an editor script.', 'unity-file'];
+  if (on('unity-scene-change') && blockOn(opts, 'unity')) {
+    const change = unitySceneChange(input, host);
+    if (change) return [ask, maskSecrets(`Harness: confirm the target scene and scope. ${change}.${self}`), 'unity-scene-change'];
+  }
+  if (on('root-delete') && n.cmd && scan(n.cmd, c => deletesRoot(c, input), dropProseKeepPaths))
+    return [ask, `Harness: deleting a protected folder or all its contents requires approval for this specific deletion.${self}`, 'root-delete'];
   if (on('git-risky') && n.cmd) {
     for (const [re, name] of GIT_RISKY) {
       if (scan(n.cmd, (c) => re.test(c))) return [ask, `Harness: ${name} needs explicit user approval for this specific action.${self}`, 'git-risky'];
@@ -212,6 +531,49 @@ function decide(input, host = 'claude', opts = {}) {
   }
   if (on('secret-read') && ((n.cmd && scan(n.cmd, readsSecret, glueQuoted)) || (n.readPaths || []).some(isSecret)))
     return [ask, `Harness: reading a secret file (.env, private key, credentials) needs explicit user approval for this specific file.${self}`, 'secret-read'];
+  if (on('external-upload') && n.cmd) {
+    let details;
+    scan(n.cmd, c => (details = uploadDetails(c)), c => c);
+    if (details) return [ask, maskSecrets(`Harness: confirm this file upload. ${details}${self}`), 'external-upload'];
+  }
+  const protectData = on('data-overwrite') && blockOn(opts, 'data');
+  const protectOffice = on('office-overwrite') && blockOn(opts, 'office');
+  if ((n.cmd || n.writePaths?.some(Boolean)) && (protectData || protectOffice || on('bulk-overwrite') || on('outside-project-write'))) {
+    const paths = guardPaths(input);
+    const structured = (n.writePaths || []).map(paths.resolve).filter(Boolean);
+    const writes = new Set(structured);
+    const output = new Set();
+    const sameFile = new Set();
+    const merged = new Set();
+    const replacements = new Set(host === 'codex'
+      ? patchPaths(input.tool_input || {}, PATCH_REPLACES).map(paths.resolve).filter(Boolean) : []);
+    if (n.cmd) scan(n.cmd, command => {
+      for (const file of shellWrites(command, paths).map(paths.resolve).filter(Boolean)) writes.add(file);
+      if (protectData || protectOffice) for (const file of outputFiles(command, paths, sameFile)) output.add(file);
+      for (const file of copyWrites(command, paths, protectData || protectOffice ? sameFile : null, replacements, merged)) writes.add(file);
+      if (host === 'codex') for (const file of patchPaths(command, PATCH_REPLACES).map(paths.resolve).filter(Boolean)) replacements.add(file);
+      return false;
+    }, c => c);
+    const folders = (Array.isArray(opts.protectedFolders) ? opts.protectedFolders : [])
+      .filter(folder => typeof folder === 'string' && paths.path.isAbsolute(folder)).map(paths.resolve).filter(Boolean);
+    if (protectData || protectOffice) for (const file of new Set([...writes, ...output])) {
+      const rule = protectData && DATA_OUTPUT.test(file) ? 'data-overwrite' : protectOffice && OFFICE_OUTPUT.test(file) ? 'office-overwrite' : '';
+      const protectedFolder = folders.some(folder => pathInside(paths.path, folder, file));
+      if (!rule || (!sameFile.has(file) && !protectedFolder) || !stat(file)?.isFile()) continue;
+      return [ask, maskSecrets(`Harness: confirm overwriting an existing source file or write a separate result. Target: ${file}.${self}`), rule];
+    }
+    if (on('bulk-overwrite')) {
+      const existing = [...replacements].filter(file => stat(file)?.isFile());
+      if (existing.length >= 2) return [ask, maskSecrets(`Harness: confirm overwriting ${existing.length} existing files. Targets: ${existing.slice(0, 4).join(', ')}.${self}`), 'bulk-overwrite'];
+      if (merged.size) return [ask, maskSecrets(`Harness: confirm copying into existing folders; files with the same names inside are overwritten. Targets: ${[...merged].slice(0, 4).join(', ')}.${self}`), 'bulk-overwrite'];
+    }
+    if (on('outside-project-write') && paths.root) {
+      // A new file in the temp folder replaces nothing; an existing one there may be another tool's state.
+      const outside = [...writes].find(file => !pathInside(paths.path, paths.root, file) && !paths.ownFile(file)
+        && !(paths.temps.some(temp => pathInside(paths.path, temp, file)) && !stat(file)?.isFile()));
+      if (outside) return [ask, maskSecrets(`Harness: confirm writing outside the project. Target: ${outside}.${self}`), 'outside-project-write'];
+    }
+  }
   return null;
 }
 
@@ -289,17 +651,18 @@ if (require.main === module && process.argv.includes('--summary')) {
     try { blocks = [].concat(JSON.parse(fs.readFileSync(here('harness-blocks.json'), 'utf8').replace(/^﻿/, '')).blocks || []); }
     catch (e) { if (e.code !== 'ENOENT') process.stderr.write(`guard-hook: harness-blocks.json unreadable, legacy rules used: ${e.message}\n`); }
     // The user's own overrides; a broken file is ignored (default protection stays) and reported.
-    let off = [], allow = [];
+    let off = [], allow = [], protectedFolders = [];
     try {
       const l = JSON.parse(fs.readFileSync(here('harness-local.json'), 'utf8').replace(/^﻿/, ''));
       off = [].concat(l.off || []).map(String);
+      if (Array.isArray(l.protectedFolders)) protectedFolders = l.protectedFolders;
       for (const s of [].concat(l.allow || [])) {
         try { allow.push(new RegExp(String(s), 'i')); } catch (e) { process.stderr.write(`guard-hook: harness-local.json allow pattern skipped: ${e.message}
 `); }
       }
     } catch (e) { if (e.code !== 'ENOENT') process.stderr.write(`guard-hook: harness-local.json unreadable, ignored: ${e.message}
 `); }
-    const d = input ? decide(input, host, { strict: fs.existsSync(here('harness-strict.json')), blocks, off, allow }) : null;
+    const d = input ? decide(input, host, { strict: fs.existsSync(here('harness-strict.json')), blocks, off, allow, protectedFolders }) : null;
     if (d) {
       try {
         const log = require('path').join(__dirname, 'guard-log.jsonl');

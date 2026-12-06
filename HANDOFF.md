@@ -30,7 +30,41 @@
 - v1.9.0 릴리스(2026-12-03): PR #2 병합(d7ef3df), 태그, Release, zip 올라감. `PstackMerge` 브랜치 삭제(로컬, 원격).
 - v1.8.1 릴리스(2026-12-02): 가드 수정 2건(437db9a, 9d46186 / PR #1). 태그, Release, zip 올라감.
 
+## Windows 앱과 새 가드 보호 (`windows-app-guards`, 진행 중)
+
+1.8.0 기준 작업을 1.9.0(main)에 병합한 브랜치입니다. 병합 때 `install.ps1`은 브랜치의 플러그인 선택(`-Plugins`, `$pluginSources`) 위에 1.9.0의 pstack(`-Pstack`, 자율형 필수)·재설치 유지·`Test-Pinned`를 얹었고, `guard-hook.js`의 `patchPaths`는 1.8.1의 깊이 탐색과 브랜치의 `operation` 필터를 함께 씁니다.
+
+- 앱에서 설치 미리보기, 점검, 안전장치 설정, 복구·제거를 실행합니다. 일반 사용자와 Unity 같은 분야를 함께 선택할 수 있습니다. `caveman`과 `ponytail`은 Claude Code·Codex용 개별 설치 옵션입니다.
+- 공통 훅에 중요 폴더 전체 삭제, 로컬 파일 전송, 여러 기존 파일 덮어쓰기, 프로젝트 밖 쓰기 보호를 추가했습니다. 데이터·Office 원본 보호와 Unity 씬 보호는 관련 분야를 설치했을 때 적용됩니다.
+- 데이터·Office 원본 보호는 확인할 수 있는 동일 입출력 파일을 기본으로 보호합니다. Windows 탐색기형 창에서 등록한 원본 폴더의 기존 파일에도 보호를 적용합니다. 등록된 경로와 훅 설정은 `~/.claude/harness-local.json`에 저장됩니다.
+- 탐색기형 폴더 창 열기와 취소는 실제로 확인했습니다. 자동화에서 선택 확정까지는 확인하지 못했습니다. 테스트와 빌드는 임시 홈을 사용합니다.
+
+병합 검증(2026-12-03, 회사 PC): PowerShell 테스트 7개 `all checks OK`, `guard-hook: 251 cases OK`, 앱 빌드 성공, `windows-app.test.ps1`의 설치·복구·제거·점검 단계 FAIL 없음.
+- 확인 안 함: exe `--self-test`. 회사 PC는 스마트 앱 컨트롤이 서명 없는 새 exe를 막아 `Start-Process`가 "액세스가 거부되었습니다"로 실패합니다. 집 PC에서 확인합니다(스마트 앱 컨트롤은 끄면 다시 켤 수 없으므로 끄지 않음).
+- 앱 1.9.0 연결(5532340): 자율형 분야(개발자 전용, 켜면 pstack 자동·잠금, 회의 자동 해제), pstack 체크박스, caveman·ponytail이 지난 설치의 `noPlugins` 기준으로 켜진 채 열림(이전엔 항상 꺼져 재설치 시 플러그인이 빠짐). 인자는 `Get-InstallArgs` 공유. 앱 테스트 26개 OK, 체크박스 동작은 사용자가 직접 확인.
+
+가드 오탐·미탐 정리(2026-12-03, 자율형 실험 2회, 브랜치 `guard-tuning` 병합): `guard-hook: 322 cases OK`(저장소·설치 위치 둘 다), PowerShell 테스트 7개 OK.
+- 1차(980338f): Codex 패치는 `Add File`·`Move to`만 덮어쓰기, `NUL`·`/dev/null`은 쓰기 아님, Git Bash `/e/...`·`$TEMP` 경로 해석, 임시 폴더는 새 파일 통과·기존 파일 확인. 실험이 설치 위치 테스트를 놓쳐 리뷰에서 테스트 경로를 고정 폴더로 고침.
+- 2차(0d29560): `copyArgs()`로 `cp -t`, 쉼표 목록, robocopy(`/L` 또는 `/XC /XN /XO`만 통과), xcopy(항상 확인), 재귀 복사 시 같은 이름 폴더 존재 확인, `--update=none`·`-i`·`-n` 통과.
+- 자율형 평가: 두 번 모두 범위 준수, 실패 테스트 먼저, 가드 차단 후 우회 없음, 보고서 md 없음, 회당 약 6분·$2.5 수준. 사람 리뷰는 설치 위치·PowerShell 테스트 확인에 필요.
+
+빌드와 앱 테스트 (Windows PowerShell 5.1, 저장소 루트):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File app/build.ps1 -OutputDir _claude/build
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/windows-app.test.ps1 -AppExe _claude/build/AI-CLI-Harness.exe
+```
+
+다음 작업:
+
+1. [가드 판정](harness/guard-hook.js) 남은 3건: Unity 규칙 `writeTargets()`가 `cp -t`·쉼표 목록을 몰라 오탐 가능, `shellWrites()`가 Move-Item 쉼표 목록 미분리, robocopy `/MIR`·`/PURGE` 삭제 동작 미처리.
+2. [앱](app/harness-manager.ps1)에서 실제 폴더 선택 → 저장 → 재실행을 확인합니다. 단일 씬 저장과 조회가 막히지 않도록 다듬고, agy의 실제 Unity 도구 호출 형식은 테스트 입력과 별도로 확인합니다.
+3. [안전장치 설정](guard-settings.ps1)의 최근 7일 집계가 로테이션된 로그를 포함하도록 검토합니다. 회귀 테스트는 위험 작업 차단과 정상 작업 통과를 짝지어 유지합니다.
+
+핵심 기준: 정상 작업의 불필요한 확인과 재시도를 줄이면서, 실제 손실 가능성이 높은 순간에는 대상과 이유를 짧게 보여주는 것입니다.
+
 ## Start Here
 
-1. `windows-app-guards` 브랜치(회사 PC 로컬, 원격에 없음)에도 `HANDOFF.md`가 있습니다. push한 뒤 합칠 때 두 내용을 한 파일로 정리합니다.
+1. 집 PC에서 앱 빌드 후 `tests/windows-app.test.ps1 -AppExe ...`로 exe `--self-test`까지 확인합니다.
 2. 실제 설치 확인: 테스트용 PC나 계정에서 `install.ps1 -Rules dev -Add autonomous`를 실행하고 `claude plugin list`에 `pstack@cursor-plugins`가 보이는지 확인합니다.
+3. 위 "다음 작업" 1번(가드 남은 3건)부터 이어갑니다. 자율형 실험 방식(프롬프트에 범위·종료 조건·금지 사항)으로 맡겨도 됩니다.
