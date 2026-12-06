@@ -221,6 +221,11 @@ function guardPaths(input) {
     return path.resolve(cwd, expanded);
   };
   const temps = [require('os').tmpdir(), process.env.TEMP, process.env.TMP].filter(Boolean).map(t => path.resolve(t));
+  // Claude's own work folders (memory, scratchpad) live outside every project by design.
+  const ownDirs = temps.map(t => path.join(t, 'claude'));
+  const projects = path.join(require('os').homedir(), '.claude', 'projects');
+  const ownFile = file => ownDirs.some(dir => pathInside(path, dir, file)) ||
+    (pathInside(path, projects, file) && path.relative(projects, file).split(/[\\/]/)[1] === 'memory');
   let root = input.project_dir || process.env.CLAUDE_PROJECT_DIR;
   if (root && !path.isAbsolute(root)) root = '';
   if (!root && reportedCwd) {
@@ -229,7 +234,7 @@ function guardPaths(input) {
       if (path.dirname(folder) === folder) break;
     }
   }
-  return { path, resolve, root, temps };
+  return { path, resolve, root, temps, ownFile };
 }
 // Output sent here is thrown away, not written to a file.
 const NULL_DEVICE = /^(?:\/dev\/(?:null|stdout|stderr|tty)|nul:?|con:?)$/i;
@@ -564,7 +569,7 @@ function decide(input, host = 'claude', opts = {}) {
     }
     if (on('outside-project-write') && paths.root) {
       // A new file in the temp folder replaces nothing; an existing one there may be another tool's state.
-      const outside = [...writes].find(file => !pathInside(paths.path, paths.root, file)
+      const outside = [...writes].find(file => !pathInside(paths.path, paths.root, file) && !paths.ownFile(file)
         && !(paths.temps.some(temp => pathInside(paths.path, temp, file)) && !stat(file)?.isFile()));
       if (outside) return [ask, maskSecrets(`Harness: confirm writing outside the project. Target: ${outside}.${self}`), 'outside-project-write'];
     }

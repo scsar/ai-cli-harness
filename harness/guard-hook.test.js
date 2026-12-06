@@ -526,6 +526,10 @@ const posixDrive = (p) => '/' + p[0].toLowerCase() + p.slice(2).replace(/\\/g, '
 const outsideOld = path.join(tuneOut, 'old.txt').replace(/\\/g, '/');
 // A folder outside any project and outside the temp folder, wherever this test is installed.
 const notTemp = path.resolve('/harness-test-outside');
+fs.mkdirSync(path.join(os.tmpdir(), 'claude'), { recursive: true });
+const ownTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'claude', 'guard-tune-'));
+const ownOld = path.join(ownTemp, 'old.txt');
+fs.writeFileSync(ownOld, 'original');
 const tuneCases = [
   // 1. A Codex patch that edits an implementation and its test passes; one that replaces existing files whole asks.
   [tunePatch('*** Update File: impl.js', '@@', '-x', '+y', '*** Update File: impl.test.js', '@@', '-x', '+y'), null],
@@ -569,7 +573,12 @@ const tuneCases = [
   // Git Bash drive paths (/e/...) are the same folders as E:\...
   [tuneSh(`echo x > ${posixDrive(tuneProject)}/out.txt`), null],
   [tuneSh(`echo x > ${posixDrive(notTemp)}/out.txt`), 'outside-project-write'],
+  // 5. Claude's own folders: memory and the scratchpad (%TEMP%\claude) pass even for existing files; transcripts do not.
+  [tuneRule({ tool_name: 'Write', tool_input: { file_path: path.join(os.homedir(), '.claude', 'projects', 'C--x', 'memory', 'm.md') } }), null],
+  [tuneRule({ tool_name: 'Edit', tool_input: { file_path: ownOld } }), null],
+  [tuneRule({ tool_name: 'Write', tool_input: { file_path: path.join(os.homedir(), '.claude', 'projects', 'C--x', 's.jsonl') } }), 'outside-project-write'],
 ];
+fs.rmSync(ownTemp, { recursive: true, force: true });
 tuneCases.forEach(([got, want], i) => assert.strictEqual(got, want, `tune case ${i}`));
 for (const name of ['a.txt', 'b.txt']) assert.strictEqual(fs.readFileSync(path.join(tuneProject, 'target', name), 'utf8'), 'original');
 // Overwrite tuning, round 2: recursive copies, several sources, robocopy/xcopy, flags that never overwrite.

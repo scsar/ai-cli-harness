@@ -159,7 +159,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
 | `ps-write`, `sed-inplace` | 공통. PowerShell 텍스트 쓰기나 `sed -i`가 한글 인코딩과 줄바꿈을 바꿀 수 있는 작업을 차단합니다. |
 | `root-delete` | 공통. 홈, 기본 Documents, OneDrive Documents, 알려진 프로젝트 루트나 `.git`이 있는 폴더 전체를 삭제하기 전에 확인합니다. |
 | `bulk-overwrite` | 공통. 문서·이미지 일괄 정리에서 유용합니다. 단일 호출의 `cp`·`copy`·`Copy-Item`·`mv`·`Move-Item -Force` 또는 Codex 패치의 `Add File`·`Move to`가 기존 파일 두 개 이상을 덮어쓰는 경우 확인합니다. `cp -n`·`mv -n`과 패치의 `Update File`(일반 수정)은 확인하지 않습니다. 복사는 직접 지정한 파일과 한 폴더의 와일드카드를 검사합니다. |
-| `outside-project-write` | 공통. 여러 저장소를 오가는 작업에서 유용합니다. 프로젝트 루트와 대상 경로가 확인되면 편집 도구, 복사·이동, 쓰기 명령과 셸 리디렉션이 프로젝트 밖에 쓰기 전에 확인합니다. `NUL`·`/dev/null`로 버리는 출력과 임시 폴더의 새 파일은 확인하지 않고, 임시 폴더의 기존 파일 덮어쓰기는 확인합니다. |
+| `outside-project-write` | 공통. 여러 저장소를 오가는 작업에서 유용합니다. 프로젝트 루트와 대상 경로가 확인되면 편집 도구, 복사·이동, 쓰기 명령과 셸 리디렉션이 프로젝트 밖에 쓰기 전에 확인합니다. `NUL`·`/dev/null`로 버리는 출력, 임시 폴더의 새 파일, Claude 자신의 메모리(`~/.claude/projects/*/memory`)와 작업 폴더(`%TEMP%\claude`)는 확인하지 않고, 임시 폴더의 기존 파일 덮어쓰기는 확인합니다. |
 | `office-binary` | Office 분야. 텍스트 편집 도구로 엑셀·워드·한글·PDF 파일을 수정하려 하면 차단합니다. |
 | `office-overwrite` | Office 분야. 기존 엑셀·워드·PDF에 변환 결과를 쓰기 전에 확인합니다. 파일 복사, Pandoc의 출력 인자, PowerShell `Export-Excel`, 인라인 Python에 적힌 저장 경로 등을 확인합니다. |
 | `data-overwrite` | 데이터 분야. 기존 CSV·TSV·Parquet에 정제 결과를 쓰기 전에 확인합니다. 파일 복사, PowerShell `Export-Csv`, DuckDB의 인라인 `COPY … TO`, pandas의 인라인 저장 호출 등을 확인합니다. |
