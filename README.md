@@ -60,7 +60,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 3. **Strict 모드**: Claude 자체 차단 규칙을 한 겹 더 겁니다(아래 "엄격 모드" 참고).
 4. **플러그인 없이 설치**: caveman, ponytail을 GitHub에서 받지 않습니다. 외부 프로그램 설치가 막힌 회사 PC에서 고르시면 됩니다.
 
-어떤 조합을 고르든 백업, 안전 훅, 지우기·배포·외부 전송 전 확인 같은 기본 안전 장치는 똑같이 적용됩니다(계획 승인은 `autonomous`에서만 빠집니다). 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 창은 지난번에 고른 상태로 열리며, **창에서 체크를 푼 항목은 다시 설치할 때 꺼집니다.** 창 없이(`설치하기-개발자.bat`, 옵션 없는 `install.ps1`) 다시 설치하면 지정하지 않은 선택(규칙 종류, 분야, Strict, pstack, 플러그인 없이 설치)은 지난번 그대로 유지하고, 설치 첫 줄에 무엇을 유지했는지 알려줍니다. 1.8.x 이하에서 올라오면 플러그인 선택 기록이 없어 플러그인을 받지 않습니다(받으려면 창에서 '플러그인 없이 설치'를 해제). 처음 설치하는 개발자용과 1.5.0 이전에서 올라오는 경우에는 `meeting`이 함께 켜집니다(`autonomous`를 고른 경우는 제외).
+어떤 조합을 고르든 백업, 안전 훅, 지우기·배포·외부 전송 전 확인 같은 기본 안전 장치는 똑같이 적용됩니다(계획 승인은 `autonomous`에서만 빠집니다). 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 창은 지난번에 고른 상태로 열리며, **창에서 체크를 푼 항목은 다시 설치할 때 꺼집니다.** 창 없이(`설치하기-개발자.bat`, 옵션 없는 `install.ps1`) 다시 설치하면 지정하지 않은 선택(규칙 종류, 분야, Strict, pstack, 플러그인 없이 설치, 고른 플러그인)은 지난번 그대로 유지하고, 설치 첫 줄에 무엇을 유지했는지 알려줍니다. 1.8.x 이하에서 올라오면 플러그인 선택 기록이 없어 플러그인을 받지 않습니다(받으려면 창에서 '플러그인 없이 설치'를 해제). 처음 설치하는 개발자용과 1.5.0 이전에서 올라오는 경우에는 `meeting`이 함께 켜집니다(`autonomous`를 고른 경우는 제외).
 
 창 없이 바로 설치하고 싶다면 `설치하기-개발자.bat`(개발자용)이나 `설치하기-유니티.bat`(개발자용 + `unity`)을 더블클릭하면 됩니다. 창을 열 수 없는 PC에서는 `설치하기.bat`이 자동으로 비개발자용 콘솔 설치로 넘어갑니다.
 
@@ -70,8 +70,10 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 
 `AI-CLI-Harness.exe`를 실행하면 설치, 점검, 안전장치 설정, 복구·제거를 한 창에서 할 수 있습니다. 설치와 복구·제거는 미리보기에서 바뀔 내용을 보고 적용합니다. 실행 결과와 경고는 같은 창 아래에 표시됩니다.
 
+EXE는 GitHub Releases에 zip과 함께 올라갑니다. 서명하지 않은 파일이라 Windows SmartScreen이나 스마트 앱 컨트롤이 실행을 막거나 경고할 수 있습니다. 그런 PC에서는 zip의 배치 파일로 설치하세요.
+
 - Node.js와 지원 AI 도구의 감지 상태를 먼저 볼 수 있습니다. Node.js는 안전 훅과 설정 병합에 필요합니다. 빠진 프로그램은 직접 설치하거나 앱에서 자동 설치를 선택할 수 있습니다.
-- `caveman`(짧은 답변)과 `ponytail`(필요한 만큼만 코드 변경)은 Claude Code와 Codex에서 각각 골라 설치합니다. 두 항목은 기본 해제입니다. Antigravity CLI에는 공통 규칙과 훅을 설치합니다.
+- `caveman`(짧은 답변)과 `ponytail`(필요한 만큼만 코드 변경)은 Claude Code와 Codex에서 각각 골라 설치합니다. 처음에는 둘 다 켜져 있고, 다시 열면 지난번 선택으로 열립니다. Antigravity CLI에는 공통 규칙과 훅을 설치합니다.
 - 기존 `CLAUDE.md`의 개인 규칙을 계속 적용하는 옵션은 기본으로 켜져 있습니다.
 - 점검은 개인 규칙을 각 CLI에 동기화하고 등록 상태를 확인합니다. 앱의 점검은 로컬에서 실행됩니다.
 - 소스에서 EXE를 빌드하려면 Windows PowerShell 5.1에서 `powershell -NoProfile -ExecutionPolicy Bypass -File .\app\build.ps1 -OutputDir <출력 폴더>`를 실행하세요. 빌드는 Windows의 .NET Framework 컴파일러를 사용합니다. EXE 실행에 필요한 하네스 파일은 EXE에 포함됩니다.
@@ -222,6 +224,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy가 �
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # 규칙 종류: basic(기본) | dev | unity(= dev -Add unity)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, web, data, unity, meeting, autonomous (쉼표로 여러 개)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail을 받지 않고 설치 중 새 버전 확인도 하지 않음 (Node.js 등 필수 프로그램이 없으면 winget 설치는 따로 물어봄)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Plugins caveman   # 고른 플러그인만 받기 (기본: caveman,ponytail). 다음 설치에도 유지
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # pstack 플러그인(작업 절차 스킬, cursor/plugins)도 설치. 개발자용만, Claude만. autonomous를 고르면 자동 포함
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # 엄격 모드: Claude 자체 차단 규칙 추가 (아래 "엄격 모드")
 .\install.ps1 -Rules dev -Add '' -Strict:$false -Pstack:$false -NoPlugins:$false   # 지난번 선택을 모두 끄고 다시 고르기 (PowerShell 창에서 직접 실행. powershell -File로는 :$false가 안 됨. 옵션을 안 주면 지난번 선택 유지)
