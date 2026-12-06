@@ -2,6 +2,18 @@
 
 버전 번호는 `VERSION` 파일에 있고, 설치하면 `CLAUDE.md` 첫 줄에 기록됩니다.
 
+## 1.10.0 (2026-12-07)
+
+Windows 앱과 새 안전장치를 넣었습니다. 다시 설치하면 적용됩니다.
+
+- 새 기능: Windows 앱 `AI-CLI-Harness.exe`. 설치 미리보기, 점검, 안전장치 설정, 복구·제거를 한 창에서 합니다. Release에 zip과 함께 올라가며, 서명하지 않은 파일이라 SmartScreen이나 스마트 앱 컨트롤이 경고하거나 막을 수 있습니다. 소스에서 빌드하려면 `app\build.ps1`을 씁니다.
+- 새 옵션: `-Plugins caveman,ponytail`. 받을 플러그인을 고릅니다. 고른 값은 `harness-blocks.json`에 기록되어, 옵션 없이 다시 설치하거나 앱을 다시 열어도 유지됩니다.
+- 새 안전장치(공통): `root-delete`(홈·문서·프로젝트 루트 전체 삭제), `bulk-overwrite`(여러 기존 파일을 덮어쓰는 복사·이동), `outside-project-write`(프로젝트 밖 쓰기), `external-upload`(로컬 파일 외부 전송). 확인 창을 띄울 수 없는 모드에서는 거부합니다.
+- 새 안전장치(분야별): `office-overwrite`(office), `data-overwrite`(data), `unity-scene-change`(unity). 안전장치 설정에서 원본 폴더를 등록하면 그 폴더의 기존 파일도 보호합니다(`harness-local.json`).
+- 오탐 줄임: Codex 패치는 `Add File`·`Move to`만 덮어쓰기로 봅니다. `NUL`·`/dev/null`은 쓰기가 아닙니다. Git Bash 경로(`/e/...`, `$TEMP`)를 해석합니다. 임시 폴더의 새 파일은 통과합니다. `cp --update=none`·`-i`·`-n`, robocopy `/L`(또는 `/XC /XN /XO`)도 통과합니다. Claude 메모리(`~/.claude/projects/*/memory`)와 작업 폴더(`%TEMP%\claude`)는 프로젝트 밖 쓰기로 보지 않습니다.
+- 미탐 줄임: `cp -t`, 쉼표로 나열한 대상, xcopy(항상 확인), 같은 이름 폴더로의 재귀 복사도 덮어쓰기로 확인합니다.
+- 바뀜: 안전장치 설정 화면이 분류(파일·폴더 보호, 정보 보호, 개발·운영, 하네스 보호)별로 보여줍니다.
+
 ## 1.9.0 (2026-12-03)
 
 진행 방식을 협력형(기본)과 자율형(개발자 선택)으로 나눴습니다. pstack을 개발자용 선택 플러그인으로 넣었습니다.

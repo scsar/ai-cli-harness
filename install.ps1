@@ -63,6 +63,10 @@ if (-not $PSBoundParameters.ContainsKey('NoPlugins') -and $pc.NoPlugins) {
     $NoPlugins = [switch]$true; $kept += '-NoPlugins'
     if ($pc.LegacyNoPlugins) { Write-Host "1.8.x 이하 설치에는 플러그인 선택 기록이 없어 이번에는 플러그인을 받지 않습니다. 받으려면 설치 창에서 '플러그인 없이 설치'를 해제하거나 PowerShell에서 .\install.ps1 -NoPlugins:`$false 로 실행하세요." -ForegroundColor Yellow }
 }
+if (-not $PSBoundParameters.ContainsKey('Plugins') -and @($pc.Plugins).Count) {
+    $Plugins = @($pc.Plugins) -join ','
+    if ($Plugins -ne 'caveman,ponytail') { $kept += "플러그인 $Plugins" }
+}
 if ($Strict) { $AgyDefaults = $true }
 # Domain blocks: -Rules unity is dev + the unity block (kept for older .bat files and scripts).
 # Meetings were built into every rule set before 1.5.0, and dev starts with them on.
@@ -305,8 +309,9 @@ if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($
     }
     [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-reminder.md'), $reminder + $nl, $utf8)
     # The guard turns on block rules (e.g. unity-file) only for the blocks listed here.
-    # pstack / noPlugins: remembered so a reinstall without those options keeps them.
-    [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-blocks.json'), (ConvertTo-Json @{ blocks = @($blocks); pstack = [bool]$Pstack; noPlugins = [bool]$NoPlugins } -Compress) + "`n", $utf8)
+    # pstack / noPlugins / plugins: remembered so a reinstall without those options keeps them.
+    $pluginChoice = @($Plugins -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ -and $_ -ne 'pstack' } | Select-Object -Unique)
+    [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-blocks.json'), (ConvertTo-Json @{ blocks = @($blocks); pstack = [bool]$Pstack; noPlugins = [bool]$NoPlugins; plugins = $pluginChoice } -Compress) + "`n", $utf8)
 }
 "  CLAUDE.base.md, harness-reminder.md, harness-blocks.json ($Rules$blockStamp $HarnessVersion)"
 foreach ($f in 'harness-reminder.js', 'sync-harness.ps1', 'guard-hook.js', 'guard-hook.test.js', 'check-codex-hooks.js') {

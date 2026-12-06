@@ -1,6 +1,6 @@
 # 작업 인계
 
-최신 릴리스는 v1.9.0(2026-12-03, PR #2)입니다. 하네스에 pstack을 넣고 진행 방식을 협력형(기본)과 자율형(개발자 선택)으로 나눴습니다. 원칙: 작업 절차는 pstack, 안전은 하네스. 이 파일은 저장소에만 있고 릴리스 zip에는 들어가지 않습니다(`export-ignore`).
+최신 릴리스는 v1.10.0(2026-12-07)입니다. Windows 앱과 새 가드 보호를 넣었습니다(아래 "Windows 앱과 새 가드 보호"). 1.9.0에서는 하네스에 pstack을 넣고 진행 방식을 협력형(기본)과 자율형(개발자 선택)으로 나눴습니다. 원칙: 작업 절차는 pstack, 안전은 하네스. 이 파일은 저장소에만 있고 릴리스 zip에는 들어가지 않습니다(`export-ignore`).
 
 ## 현재 상태 (1.9.0)
 
@@ -10,7 +10,7 @@
   - `autonomous`를 고르면 항상 함께 설치됩니다. Claude를 쓰는 PC(`.claude\plugins` 폴더, 또는 실제 홈의 `claude` 명령)에서 `-NoPlugins`와 함께면, pstack이 user 범위로 설치되어 있고 `installPath` 폴더가 있어야 하며, 아니면 아무것도 바꾸지 않고 멈춥니다. Codex·agy만 쓰는 PC는 pstack 없이 설치됩니다(테스트는 가짜 `installed_plugins.json`으로 확인).
 - caveman, ponytail은 그대로 기본 설치입니다.
 - 플러그인 고정 확인: 같은 저장소(포크 아님)이고 커밋이 같아야 고정으로 봅니다. 태그는 인정하지 않습니다. Claude는 선언된 ref(`marketplace list --json`의 `ref`, 없으면 `known_marketplaces.json`의 `source.ref`)가 sha와 같아야 합니다(`Test-Pinned`, git 호출 없음). 고정해서 추가했을 때 실제로 어느 쪽에 ref가 나오는지는 미확인: 틀려도 결과는 '고정 안 됨' 안내 한 줄. Codex는 `Test-CodexPinned`(source + ref, 들여쓰기·작은따옴표·표 이름 뒤 주석·따옴표 친 표 이름 허용).
-- 재설치: 지정하지 않은 선택(규칙, 분야, `-Strict`, `-Pstack`, `-NoPlugins`)은 지난번 그대로 유지하고 첫 줄에 알립니다. 기록은 `harness-blocks.json`(`pstack`, `noPlugins`)과 `harness-strict.json`. 판정은 `install-ui.ps1`의 `Get-PreviousChoice` 하나(`install.ps1`이 dot-source). 1.8.x 기록(`noPlugins` 없음)은 추정하지 않고 no-plugins로 보고 켜는 방법을 안내합니다(`LegacyNoPlugins`). 설치 창은 끈 항목도 명시적으로 넘깁니다(`-Strict:$false`, `-Add ''`). 자율형 PC를 basic으로 재설치하면 자율형만 뺍니다.
+- 재설치: 지정하지 않은 선택(규칙, 분야, `-Strict`, `-Pstack`, `-NoPlugins`, `-Plugins`)은 지난번 그대로 유지하고 첫 줄에 알립니다. 기록은 `harness-blocks.json`(`pstack`, `noPlugins`, `plugins`)과 `harness-strict.json`. 판정은 `install-ui.ps1`의 `Get-PreviousChoice` 하나(`install.ps1`이 dot-source). 1.8.x 기록(`noPlugins` 없음)은 추정하지 않고 no-plugins로 보고 켜는 방법을 안내합니다(`LegacyNoPlugins`). 설치 창은 끈 항목도 명시적으로 넘깁니다(`-Strict:$false`, `-Add ''`). 자율형 PC를 basic으로 재설치하면 자율형만 뺍니다.
 - 자율형 규칙: 설치할 때 "Plan approval before execution"·"Subagents and other agents" 절을 빼고, 리마인더 2번 줄을 자율형 줄로 바꿉니다(덧붙이지 않음). 가드가 막으면 우회하지 않고 '막힘'으로 기록. 자율 실행 중 회의는 기다리지 않음. pstack 설치 실패는 설치 끝에 경고.
 - 주석·문서 최소화 규칙(dev·basic·meeting·리마인더 7번 줄): 남길 것은 검증할 수 있는 산출물(테스트, 스크립트, 이미지) > 작업당 md 하나(현재 상태로 다시 씀) > 주석. 보고서는 요청할 때만 파일로. 메모·주석은 코드와 대조한 뒤 따름. 회의록 파일은 만들지 않음.
 - Unity 분야: 에디터가 연결되지 않아 씬·프리팹을 못 고치면 코드로 우회하지 않고 에디터 단계를 사용자에게 넘깁니다.
@@ -27,10 +27,11 @@
 
 ## 끝난 것 (main)
 
+- v1.10.0 릴리스(2026-12-07): `windows-app-guards` 병합(PR #4), `-Plugins` 선택 기록, Release에 zip과 exe.
 - v1.9.0 릴리스(2026-12-03): PR #2 병합(d7ef3df), 태그, Release, zip 올라감. `PstackMerge` 브랜치 삭제(로컬, 원격).
 - v1.8.1 릴리스(2026-12-02): 가드 수정 2건(437db9a, 9d46186 / PR #1). 태그, Release, zip 올라감.
 
-## Windows 앱과 새 가드 보호 (`windows-app-guards`, 진행 중)
+## Windows 앱과 새 가드 보호 (1.10.0에 포함)
 
 1.8.0 기준 작업을 1.9.0(main)에 병합한 브랜치입니다. 병합 때 `install.ps1`은 브랜치의 플러그인 선택(`-Plugins`, `$pluginSources`) 위에 1.9.0의 pstack(`-Pstack`, 자율형 필수)·재설치 유지·`Test-Pinned`를 얹었고, `guard-hook.js`의 `patchPaths`는 1.8.1의 깊이 탐색과 브랜치의 `operation` 필터를 함께 씁니다.
 
@@ -40,7 +41,7 @@
 - 탐색기형 폴더 창 열기와 취소는 실제로 확인했습니다. 자동화에서 선택 확정까지는 확인하지 못했습니다. 테스트와 빌드는 임시 홈을 사용합니다.
 
 병합 검증(2026-12-03, 회사 PC): PowerShell 테스트 7개 `all checks OK`, `guard-hook: 251 cases OK`, 앱 빌드 성공, `windows-app.test.ps1`의 설치·복구·제거·점검 단계 FAIL 없음.
-- 확인 안 함: exe `--self-test`. 회사 PC는 스마트 앱 컨트롤이 서명 없는 새 exe를 막아 `Start-Process`가 "액세스가 거부되었습니다"로 실패합니다. 집 PC에서 확인합니다(스마트 앱 컨트롤은 끄면 다시 켤 수 없으므로 끄지 않음).
+- exe `--self-test`: 회사 PC는 스마트 앱 컨트롤이 서명 없는 새 exe를 막아 `Start-Process`가 "액세스가 거부되었습니다"로 실패합니다(끄면 다시 켤 수 없으므로 끄지 않음). 집 PC에서 2026-12-07 확인: 앱 테스트 27개 OK, self-test 포함.
 - 앱 1.9.0 연결(5532340): 자율형 분야(개발자 전용, 켜면 pstack 자동·잠금, 회의 자동 해제), pstack 체크박스, caveman·ponytail이 지난 설치의 `noPlugins` 기준으로 켜진 채 열림(이전엔 항상 꺼져 재설치 시 플러그인이 빠짐). 인자는 `Get-InstallArgs` 공유. 앱 테스트 26개 OK, 체크박스 동작은 사용자가 직접 확인.
 
 가드 오탐·미탐 정리(2026-12-03, 자율형 실험 2회, 브랜치 `guard-tuning` 병합): `guard-hook: 322 cases OK`(저장소·설치 위치 둘 다), PowerShell 테스트 7개 OK.

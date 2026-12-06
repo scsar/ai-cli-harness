@@ -132,8 +132,9 @@ $keep = Add-Box $install '기존 CLAUDE.md의 개인 규칙을 계속 적용' $t
 Add-Heading $install '선택 플러그인'
 Add-Label $install '선택한 플러그인은 Claude Code와 Codex에 다운로드합니다. Antigravity CLI(agy)에는 공통 규칙과 안전 훅만 적용합니다.'
 $pluginRow = New-Row $install
-$caveman = Add-Box $pluginRow 'caveman · 짧은 답변' (-not $previous.NoPlugins)
-$ponytail = Add-Box $pluginRow 'ponytail · 필요한 만큼만 코드 변경' (-not $previous.NoPlugins)
+$pluginOn = { param($n) -not $previous.NoPlugins -and (-not @($previous.Plugins).Count -or @($previous.Plugins) -contains $n) }
+$caveman = Add-Box $pluginRow 'caveman · 짧은 답변' (& $pluginOn 'caveman')
+$ponytail = Add-Box $pluginRow 'ponytail · 필요한 만큼만 코드 변경' (& $pluginOn 'ponytail')
 $pstack = Add-Box $pluginRow 'pstack · 작업 절차 스킬 (개발자, 자율형은 항상)' $previous.Pstack
 # Autonomous and pstack are developer-only; autonomous always brings pstack and drops the automatic meeting.
 $syncDev = {

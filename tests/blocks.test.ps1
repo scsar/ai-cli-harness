@@ -61,6 +61,10 @@ Check ((& $body $m.home) -match '### Check-in meetings' -and (& $read "$($m.home
 [IO.File]::WriteAllText("$($m.home)\.claude\harness-blocks.json", '{"blocks":["meeting"]}', $utf8)
 $lg = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $m.home -Yes 2>&1 | Out-String
 Check ($LASTEXITCODE -eq 0 -and $lg -match '1\.8\.x' -and $lg -match 'NoPlugins:\$false' -and ((& $read "$($m.home)\.claude\harness-blocks.json") | ConvertFrom-Json).noPlugins) 'E: 1.8.x home reinstall keeps no-plugins and explains it'
+# -Plugins is recorded, so a later reinstall (.bat, window) does not bring a dropped plugin back
+$null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $m.home -Yes -Plugins caveman 2>&1
+$lg = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $m.home -Yes 2>&1 | Out-String
+Check ($LASTEXITCODE -eq 0 -and $lg -match 'NoPlugins, \S+ caveman' -and (@(((& $read "$($m.home)\.claude\harness-blocks.json") | ConvertFrom-Json).plugins) -join ',') -eq 'caveman') 'E: reinstall keeps the -Plugins choice'
 Check ((& $body $p.home) -notmatch 'Check-in meeting' -and (& $read "$($p.home)\.claude\harness-reminder.md") -notmatch 'Check-in meeting') 'E: no meeting without the block'
 
 # K. autonomous block: developer rules only; installed in place of the approval + subagent sections and reminder item 2; no automatic meeting

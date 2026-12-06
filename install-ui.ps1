@@ -19,7 +19,7 @@ function Get-InstallArgs([string]$Rules, [string[]]$Blocks, [bool]$Strict, [bool
 }
 # The current install, so a reinstall starts from it.
 function Get-PreviousChoice([string]$HomeDir) {
-    $c = @{ Rules = 'basic'; Blocks = @(); Strict = $false; Pstack = $false; NoPlugins = $false }
+    $c = @{ Rules = 'basic'; Blocks = @(); Strict = $false; Pstack = $false; NoPlugins = $false; Plugins = @() }
     $base = Join-Path $HomeDir '.claude\CLAUDE.base.md'
     if (Test-Path $base) {
         $stamp = [IO.File]::ReadAllText($base) -split "`n" | Select-Object -First 1
@@ -30,7 +30,7 @@ function Get-PreviousChoice([string]$HomeDir) {
     }
     $bj = Join-Path $HomeDir '.claude\harness-blocks.json'
     $j = $null
-    if (Test-Path $bj) { try { $j = [IO.File]::ReadAllText($bj) | ConvertFrom-Json; $c.Blocks = @($j.blocks); $c.Pstack = [bool]$j.pstack; $c.NoPlugins = [bool]$j.noPlugins } catch { } }
+    if (Test-Path $bj) { try { $j = [IO.File]::ReadAllText($bj) | ConvertFrom-Json; $c.Blocks = @($j.blocks); $c.Pstack = [bool]$j.pstack; $c.NoPlugins = [bool]$j.noPlugins; $c.Plugins = @($j.plugins | Where-Object { $_ }) } catch { } }
     # Meetings were built into every rule set before 1.5.0; keep them on for those installs.
     if ($old -and $c.Blocks -notcontains 'meeting') { $c.Blocks = @($c.Blocks) + 'meeting' }
     $c.Fresh = -not (Test-Path $base)
