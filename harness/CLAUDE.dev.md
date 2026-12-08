@@ -122,7 +122,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 
 ### Git
 - Commit or push only when the user asks.
-- On the default branch (`main`/`master`)? Create a branch before committing.
+- On the default branch (`main`/`master`)? Create a branch before committing. This holds inside an approved plan too, unless the user named the default branch as the target.
 - Never use `--force`, `reset --hard`, `--no-verify` or history rewrites without explicit approval.
 - Hook or CI fails? Fix the cause. Do not bypass it.
 - Commit messages, code comments and identifiers: English.
