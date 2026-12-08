@@ -21,7 +21,7 @@ $utf8 = New-Object System.Text.UTF8Encoding $false
 $rules = [ordered]@{
     'ps-write'              = @('파일·폴더 보호', 'PowerShell 텍스트 쓰기', '공통 · 한글 소스나 문서가 깨질 수 있는 Out-File 등 차단')
     'sed-inplace'           = @('파일·폴더 보호', '원본 줄바꿈 보호', '공통 · sed -i로 CRLF 파일을 직접 바꿀 때 차단')
-    'root-delete'           = @('파일·폴더 보호', '중요 폴더 전체 삭제', '공통 · 홈·문서·프로젝트 루트 정리 전 확인')
+    'root-delete'           = @('파일·폴더 보호', '폴더 삭제 보호', '공통 · 홈·문서·프로젝트 루트 삭제와 robocopy 대상 정리 전 확인')
     'bulk-overwrite'        = @('파일·폴더 보호', '일괄 덮어쓰기', '공통 · 여러 기존 파일을 덮어쓰는 복사·이동 전 확인')
     'outside-project-write' = @('파일·폴더 보호', '프로젝트 밖 쓰기', '공통 · 다른 저장소나 홈 설정 파일에 쓰기 전 확인')
     'office-binary'         = @('파일·폴더 보호', 'Office 파일 직접 편집', 'office · 텍스트 편집 도구로 엑셀·워드·한글·PDF 수정 차단', 'office')
@@ -73,11 +73,12 @@ if ($Off -or $On -or $PSBoundParameters.ContainsKey('ProtectedFolders')) {
 
 # Recent blocks per rule (last 7 days), so the user sees which guard is getting in the way.
 $counts = @{}
-$log = Join-Path $HomeDir '.claude\guard-log.jsonl'
-if (Test-Path $log) {
-    $since = (Get-Date).ToUniversalTime().AddDays(-7)
-    foreach ($line in [IO.File]::ReadAllLines($log, $utf8)) {
-        try { $e = $line | ConvertFrom-Json; if ([datetime]$e.time -ge $since) { $counts[$e.rule] = 1 + [int]$counts[$e.rule] } } catch { }
+$since = [datetime]::UtcNow.AddDays(-7)
+foreach ($name in 'guard-log.1.jsonl', 'guard-log.jsonl') {
+    $log = Join-Path $HomeDir ".claude\$name"
+    try { $lines = [IO.File]::ReadAllLines($log, $utf8) } catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { continue }
+    foreach ($line in $lines) {
+        try { $e = $line | ConvertFrom-Json; if (([datetime]$e.time).ToUniversalTime() -ge $since) { $counts[$e.rule] = 1 + [int]$counts[$e.rule] } } catch { }
     }
 }
 
