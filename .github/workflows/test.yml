@@ -37,6 +37,9 @@ jobs:
       - name: Guard settings switch (temp home)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\guard-settings.test.ps1; exit $LASTEXITCODE
+      - name: Rule consistency across profiles
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\rules-consistency.test.ps1; exit $LASTEXITCODE
       - name: Windows app build and self-test
         shell: powershell
         run: |

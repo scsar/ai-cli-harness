@@ -24,6 +24,23 @@ const cases = [
   ['Bash', { command: 'git reset --hard HEAD~1' }, 'ask'],
   ['Bash', { command: 'git reset --soft HEAD~1' }, 'allow'],
   ['Bash', { command: 'git commit --no-verify -m x' }, 'ask'],
+  // Bypass hunt 2026-12-08: short-flag clusters, quoted flags, aliases, explicit fd 1.
+  ['Bash', { command: 'git push -uf origin x' }, 'ask'],
+  ['Bash', { command: 'git push -fu origin x' }, 'ask'],
+  ['Bash', { command: 'git push -u origin x' }, 'allow'],
+  ['Bash', { command: "git push '--force' origin x" }, 'ask'],
+  ['Bash', { command: "git push origin 'feature-force'" }, 'allow'],
+  ['Bash', { command: 'git commit -nm x' }, 'ask'],
+  ['Bash', { command: 'git commit -n -m x' }, 'ask'],
+  ['Bash', { command: 'git commit -am x' }, 'allow'],
+  ['Bash', { command: 'git commit -m "fix -n flag"' }, 'allow'],
+  ['Bash', { command: "sed -i'' s/a/b/ f.cs" }, 'deny'],
+  ['Bash', { command: "sed -n'' 1p f.cs" }, 'allow'],
+  ['PowerShell', { command: 'sc a.cs x' }, 'deny'],
+  ['PowerShell', { command: 'ac notes.md x' }, 'deny'],
+  ['PowerShell', { command: 'sc.exe query wuauserv' }, 'allow'],
+  ['PowerShell', { command: 'echo x 1> a.cs' }, 'deny'],
+  ['PowerShell', { command: 'echo x 1>$null' }, 'allow'],
   ['Edit', { file_path: 'E:/p/Assets/Main.unity' }, 'deny'],
   ['Write', { file_path: 'E:/p/Assets/A.prefab.meta' }, 'deny'],
   ['Edit', { file_path: 'E:/p/Assets/A.cs' }, 'allow'],
@@ -191,6 +208,12 @@ hostCases.push(
 hostCases.push(
   [d('Bash', { command: "rg -n -F '.env' README.md" }), 'allow'],
   [d('Bash', { command: "rg --files -g '.env'" }), 'allow'],
+  // A newline ends the reader's arguments; a line continuation does not.
+  [d('Bash', { command: 'cat README.md\nls -l .env' }), 'allow'],
+  [d('Bash', { command: 'cat README.md\r\nls -l .env' }), 'allow'],
+  [d('Bash', { command: 'cat README.md\ncat .env' }), 'ask'],
+  [d('Bash', { command: 'cat README.md \\\n  .env' }), 'ask'],
+  [d('PowerShell', { command: 'Get-Content README.md `\r\n  .env' }), 'ask'],
   [d('Bash', { command: "printf '%s\\n' '<.env'" }), 'allow'],
   [d('Bash', { command: 'base64 <<< .env' }), 'allow'],
   [d('Bash', { command: "bash -c 'git status # cat .env'" }), 'allow'],
@@ -500,7 +523,31 @@ assert.strictEqual(guardedPatch(['guard-hook.js']), null);
 assert.strictEqual(guardedPatch(['C:/harness-test-outside/settings.txt'])[2], 'outside-project-write');
 assert.strictEqual(guarded('cp ./README.md C:/harness-test-outside/README.md')[2], 'outside-project-write');
 assert.strictEqual(guarded('cp ../README.md ./copy.md'), null);
-for (const [command, expected] of [['rm -rf ~/Documents/*', 'ask'], ['Remove-Item -Recurse $HOME', 'ask'], ['rm -rf ./tmp', null], ['echo rm -rf ~', null], ['rm -rf .', 'ask']]) {
+// A git worktree of the project's own repo counts as the project; an unrelated repo or plain folder does not.
+{
+  const fsx = require('fs'), px = require('path');
+  const base = fsx.mkdtempSync(px.join(require('os').tmpdir(), 'harness-wt-'));
+  const mk = (rel, text = 'x') => { const f = px.join(base, rel); fsx.mkdirSync(px.dirname(f), { recursive: true }); fsx.writeFileSync(f, text); return f; };
+  const link = (repo, wt) => {
+    const gitdir = px.join(base, repo, '.git', 'worktrees', wt);
+    mk(px.join(repo, '.git', 'HEAD'));
+    mk(px.join(wt, '.git'), `gitdir: ${gitdir.replace(/\\/g, '/')}\n`);
+    mk(px.join(repo, '.git', 'worktrees', wt, 'commondir'), '../..\n');
+    mk(px.join(repo, '.git', 'worktrees', wt, 'gitdir'), px.join(base, wt, '.git').replace(/\\/g, '/') + '\n');
+  };
+  link('proj', 'wt'); link('other', 'wt2');
+  mk(px.join('wt', 'src', 'a.txt')); mk(px.join('wt2', 'a.txt')); mk(px.join('plain', 'a.txt'));
+  mk(px.join('fake', '.git'), `gitdir: ${px.join(base, 'proj', '.git', 'worktrees', 'wt').replace(/\\/g, '/')}\n`); mk(px.join('fake', 'a.txt'));
+  const root = px.join(base, 'proj');
+  const edit = rel => decide({ cwd: root, project_dir: root, tool_name: 'Edit', tool_input: { file_path: px.join(base, rel) } }, 'claude', { blocks: [] })?.[2] || null;
+  assert.strictEqual(edit('wt/src/a.txt'), null, 'worktree of project repo');
+  assert.strictEqual(edit('wt2/a.txt'), 'outside-project-write', 'worktree of unrelated repo');
+  assert.strictEqual(edit('plain/a.txt'), 'outside-project-write', 'plain folder');
+  assert.strictEqual(edit('fake/a.txt'), 'outside-project-write', '.git file without matching back-link');
+  fsx.rmSync(base, { recursive: true, force: true });
+}
+for (const [command, expected] of [['rm -rf ~/Documents/*', 'ask'], ['Remove-Item -Recurse $HOME', 'ask'], ['rm -rf ./tmp', null], ['echo rm -rf ~', null], ['rm -rf .', 'ask'],
+  ['rm -rf /', 'ask'], ['rm -rf C:/', 'ask'], ['rm -r -f /c/', 'ask'], ['Remove-Item -Recurse -Force D:\\', 'ask'], ['rm -rf C:/tmp-harness-x', null]]) {
   const input = { project_dir: 'C:/project', cwd: 'C:/project', tool_name: 'Bash', tool_input: { command } };
   assert.strictEqual(decide(input, 'claude')?.[0] || null, expected, command);
   if (expected) assert.strictEqual(decide(input, 'codex')[0], 'deny', command);

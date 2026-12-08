@@ -8,8 +8,8 @@ const CODE_TARGET = `(?:\\.(?:${CODE_EXT})\\b|[\\s\\\\/'"=:>](?:${CODE_NAMES})(?
 const UNITY_EXT = /\.(unity|prefab|asset|meta)$/i;
 
 // Command position only, so a search pattern like -Pattern 'Set-Content a.cs' is not a write.
-const PS_CMDLET = new RegExp(`(?:^|[;&|({])\\s*(Set-Content|Add-Content|Out-File)\\b[^|;]*?${CODE_TARGET}`, 'im');
-const PS_REDIRECT = new RegExp(`(^|[^0-9&])>>?\\s*['"]?[^\\s'"|;]*${CODE_TARGET}`, 'i');
+const PS_CMDLET = new RegExp(`(?:^|[;&|({])\\s*(Set-Content|Add-Content|Out-File|sc|ac)(?![\\w.-])[^|;]*?${CODE_TARGET}`, 'im');
+const PS_REDIRECT = new RegExp(`(^|[^0-9&]|\\s1)>>?\\s*['"]?[^\\s'"|;]*${CODE_TARGET}`, 'i');
 // Drop quoted strings (e.g. a search pattern "> a.txt") unless they are the redirect target itself.
 const stripQuoted = (cmd) => cmd.replace(/((?:<|>>?)\s*)?(["'])(?:(?!\2).)*\2/g, (m, redir) => (redir ? m : '""'));
 // Nested PowerShell (powershell -Command "echo x > a.cs"): the script sits inside quotes, so check each quoted part too.
@@ -19,13 +19,16 @@ const PS_WRITE = {
     || (NESTED_PS.test(dropProse(cmd)) && quotedParts(cmd).some((q) => PS_CMDLET.test(q) || PS_REDIRECT.test(stripQuoted(q)))),
 };
 // sed in command position (also after xargs/sudo/env or find -exec), so `rg sed -i README.md` is a search.
-const SED_INPLACE = /(?:^|[;&|(]|-exec)\s*(?:(?:xargs|sudo|env|command)\s+(?:-\S+\s+)*)?sed(?:\.exe)?(?:\s[^|;&\n]*?)?\s(-[a-zA-Z]*i[a-zA-Z.]*|--in-place)(\s|=|$)/m;
+const SED_INPLACE = /(?:^|[;&|(]|-exec)\s*(?:(?:xargs|sudo|env|command)\s+(?:-\S+\s+)*)?sed(?:\.exe)?(?:\s[^|;&\n]*?)?\s(-[a-zA-Z]*i[a-zA-Z.]*|--in-place)(\s|=|$|['"])/m;
 const GIT_RISKY = [
   // `+ref` in a push refspec forces that ref too (also when quoted: "+main").
   // [^|;&\n]: stay inside one command; the next line is another command.
-  [/\bgit\b[^|;&\n]*\bpush\b[^|;&\n]*\s((--force(-with-lease)?|-f)(\s|=|$)|['"]?\+\S)/m, 'git push --force'],
+  // -f may sit in a short-flag cluster (-uf); the shell drops quotes around a flag ('--force').
+  [/\bgit\b[^|;&\n]*\bpush\b[^|;&\n]*\s['"]?((--force(-with-lease)?|-[a-zA-Z]*f[a-zA-Z]*)['"]?(\s|=|$)|\+\S)/m, 'git push --force'],
   [/\bgit\b[^|;&\n]*\breset\b[^|;&\n]*\s--hard\b/, 'git reset --hard'],
   [/\bgit\b[^|;&\n]*\s(--no-verify|--no-gpg-sign)\b/, 'git --no-verify / --no-gpg-sign'],
+  // git commit -n is --no-verify.
+  [/\bgit\b[^|;&\n]*\bcommit\b[^|;&\n]*\s-[a-zA-Z]*n[a-zA-Z]*(\s|$)/m, 'git --no-verify / --no-gpg-sign'],
 ];
 
 // Target paths of a Codex apply_patch body ("*** Add File: x", "*** Move to: y", ...).
@@ -49,7 +52,7 @@ const isSecret = (p) => {
 const dropProse = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => (/\s/.test(m) ? '""' : m));
 // For secret reads: keep quoted text but glue its spaces, so "my dir/.env" stays one argument and a reader inside quoted prose is no command.
 const glueQuoted = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => m.replace(/\s/g, '\0'));
-const READER = /(?:^|[\s;&|(])(cat|type|Get-Content|gc|more|less|head|tail|sort|grep|egrep|fgrep|rg|findstr|Select-String|sls|awk|sed)(?:\.exe)?\s+([^;&|]*)/gi;
+const READER = /(?:^|[\s;&|(])(cat|type|Get-Content|gc|more|less|head|tail|sort|grep|egrep|fgrep|rg|findstr|Select-String|sls|awk|sed)(?:\.exe)?\s+([^;&|\r\n]*)/gi;
 const SEARCH = /^(grep|egrep|fgrep|rg|findstr|awk|sed)$/i;
 // Search tools: the pattern (first plain argument, or the value of -e/-g/-Pattern ...) is not a file.
 const readArgs = (tool, args) => {
@@ -64,7 +67,8 @@ const readArgs = (tool, args) => {
   return out;
 };
 const INPUT_REDIRECT = /(?<!<)<(?!<)\s*['"]?([^\s'"|;&<>]+)/g; // node app.js < .env (not <<< or <<EOF)
-const readsSecret = (c) => [...c.matchAll(READER)].some((m) => readArgs(m[1], m[2]).some(isSecret))
+// Line continuations (bash \, PowerShell `) keep the reader's arguments on one logical line.
+const readsSecret = (c) => [...c.replace(/[\\`]\r?\n/g, ' ').matchAll(READER)].some((m) => readArgs(m[1], m[2]).some(isSecret))
   || [...stripQuoted(c).matchAll(INPUT_REDIRECT)].some((m) => isSecret(m[1]));
 // Scripts handed to a nested shell (bash -c "...", powershell -Command "...") are commands, not prose.
 const NESTED_SHELL = /(?:^|[\s;&|(])(?:bash|sh|zsh|powershell|pwsh|cmd)(?:\.exe)?\s+[-/]/i;
@@ -202,7 +206,7 @@ function deletesRoot(command, input) {
         .replace(/^\/([a-z])\//i, '$1:/').replace(/[\\/]\*$/, '');
       if (!arg || /[*?]/.test(arg)) continue;
       const target = normalizePath(arg);
-      if (roots.includes(target)) return true;
+      if (roots.includes(target) || /^[a-z]:$/.test(target)) return true;
       if (!target.startsWith('\\\\') && require('fs').existsSync(path.join(target, '.git'))) return true;
     }
   }
@@ -238,7 +242,26 @@ function guardPaths(input) {
       if (path.dirname(folder) === folder) break;
     }
   }
-  return { path, resolve, root, temps, ownFile };
+  return { path, resolve, root, temps, ownFile, ownWorktree: file => root && worktreeOf(path, root, file) };
+}
+// A write into a git worktree whose repo lives inside the project root is project work.
+// Reads the worktree's .git file (no git spawn); the repo's worktrees/<name>/gitdir must point back to it.
+function worktreeOf(path, root, file) {
+  for (let folder = path.dirname(file); path.dirname(folder) !== folder; folder = path.dirname(folder)) {
+    const dotGit = path.join(folder, '.git');
+    const s = stat(dotGit);
+    if (!s) continue;
+    if (!s.isFile()) return false;
+    try {
+      const gitdir = path.resolve(folder, /^gitdir:\s*(.+?)\s*$/m.exec(fs.readFileSync(dotGit, 'utf8'))[1]);
+      const back = path.resolve(gitdir, fs.readFileSync(path.join(gitdir, 'gitdir'), 'utf8').trim());
+      if (back.toLowerCase() !== dotGit.toLowerCase()) return false;
+      const commonFile = path.join(gitdir, 'commondir');
+      const common = path.resolve(gitdir, fs.existsSync(commonFile) ? fs.readFileSync(commonFile, 'utf8').trim() : '../..');
+      return pathInside(path, root, common);
+    } catch { return false; }
+  }
+  return false;
 }
 // Output sent here is thrown away, not written to a file.
 const NULL_DEVICE = /^(?:\/dev\/(?:null|stdout|stderr|tty)|nul:?|con:?)$/i;
@@ -602,7 +625,7 @@ function decide(input, host = 'claude', opts = {}) {
     }
     if (on('outside-project-write') && paths.root) {
       // A new file in the temp folder replaces nothing; an existing one there may be another tool's state.
-      const outside = [...writes].find(file => !pathInside(paths.path, paths.root, file) && !paths.ownFile(file)
+      const outside = [...writes].find(file => !pathInside(paths.path, paths.root, file) && !paths.ownFile(file) && !paths.ownWorktree(file)
         && !(paths.temps.some(temp => pathInside(paths.path, temp, file)) && !stat(file)?.isFile()));
       if (outside) return [ask, maskSecrets(`Harness: confirm writing outside the project. Target: ${outside}.${self}`), 'outside-project-write'];
     }
