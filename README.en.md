@@ -44,7 +44,7 @@ of the three CLIs is found, the installer offers to install Node.js or Claude Co
    plugins. It opens with your current choices; anything you uncheck is turned off. A reinstall without the window keeps
    every choice it is not given (rule set, blocks, strict, pstack, no-plugins) and prints what it kept. An upgrade from 1.8.x or older has no plugin record, so it downloads no plugins until you
    uncheck "no plugins" in the window.
-   To skip the window, use `설치하기-개발자.bat` (dev) or `설치하기-유니티.bat` (dev + unity).
+   To skip the window, run `.\install.ps1 -Rules dev` (dev) or `.\install.ps1 -Rules dev -Add unity` (dev + unity).
 3. Read the preview and type `Y`. Then restart the CLIs. If you use Codex, run `codex` once and approve the new hooks.
 
 Every file is backed up before it changes, to `%USERPROFILE%\.claude\backups\harness-install-<timestamp>\`.
