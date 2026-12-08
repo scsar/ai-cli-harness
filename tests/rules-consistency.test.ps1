@@ -19,6 +19,7 @@ $shared = [ordered]@{
     'tool permission prompt, no chat duplicate' = 'without a separate chat question'
     'a denial is never routed around' = 'never retry (that action|it) by another route|Never route around a denial'
     'single trivial edit runs directly' = 'single trivial|single tiny edit'
+    'approval does not cover committing on the default branch' = 'Create a branch before committing|branch first unless the user named'
 }
 foreach ($rule in $shared.Keys) {
     foreach ($f in $src.Keys) { Check ($src[$f] -match $shared[$rule]) "$f : $rule" }

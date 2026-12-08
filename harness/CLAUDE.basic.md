@@ -109,6 +109,10 @@ The user is not a developer. Assume they do not know code or command lines.
 - Run long-running programs in the background and record their PIDs. When done, stop only those PIDs.
 - Run or check every script or automation you make once. If you could not, say so.
 
+### Git
+- Commit or push only when the user asks.
+- On the default branch (`main`/`master`)? Create a branch before committing. This holds inside an approved plan too, unless the user named the default branch as the target.
+
 ## 6. Maintaining this setup
 
 After updating a CLI or a plugin:
