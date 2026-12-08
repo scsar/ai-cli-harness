@@ -2,6 +2,10 @@
 
 최신 릴리스는 v1.10.0(2026-12-07)입니다. Windows 앱과 새 가드 보호를 넣었습니다(아래 "Windows 앱과 새 가드 보호"). 1.9.0에서는 하네스에 pstack을 넣고 진행 방식을 협력형(기본)과 자율형(개발자 선택)으로 나눴습니다. 원칙: 작업 절차는 pstack, 안전은 하네스. 이 파일은 저장소에만 있고 릴리스 zip에는 들어가지 않습니다(`export-ignore`).
 
+## Current State
+
+우선순위는 협력형 승인 후 실행의 안정화입니다. 읽기 전용 준비는 바로 진행하고, 되돌릴 수 있는 준비·구현·수정·검증을 한 번 승인받습니다. 호스트가 요구하는 도구 권한은 해당 승인창으로 받아 채팅에서 중복 확인하지 않습니다. Claude·agy 검토 의견을 반영했고 이 PC의 v1.10.0 설치에는 승인 절과 리마인더 2번만 적용했습니다. 세 CLI 규칙과 리마인더 출력, Codex 훅 신뢰, 기존 안전·개인 설정 보존을 확인했습니다. 실제 작업에서 재질문이 줄었는지는 아직 확인하지 않았습니다. [작업 상태](_claude/archive/2026-12-08_approved-execution/README.md)
+
 ## 현재 상태 (1.9.0)
 
 - 규칙 3종: 비개발자(basic, 협력형), 개발자 협력형(dev, 기본), 개발자 자율형(dev + `autonomous` 분야). 비개발자 자율형은 없습니다(설치가 멈춤).
@@ -66,6 +70,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/windows-app.test.ps1 -
 
 ## Start Here
 
-1. 집 PC에서 앱 빌드 후 `tests/windows-app.test.ps1 -AppExe ...`로 exe `--self-test`까지 확인합니다.
-2. 실제 설치 확인: 테스트용 PC나 계정에서 `install.ps1 -Rules dev -Add autonomous`를 실행하고 `claude plugin list`에 `pstack@cursor-plugins`가 보이는지 확인합니다.
-3. 위 "다음 작업" 1번(가드 남은 3건)부터 이어갑니다. 자율형 실험 방식(프롬프트에 범위·종료 조건·금지 사항)으로 맡겨도 됩니다.
+1. 승인 후 실행의 실제 사용을 확인합니다. 가역적인 실제 과제 하나에 계획을 한 번 승인하고, 중간 재질문을 범위 변경·별도 안전 승인·도구 권한·중복 질문으로 기록합니다.
+2. 중복 질문은 `harness/CLAUDE.dev.md`의 **Plan approval before execution** 및 `harness/harness-reminder.dev.md`의 2번에서 추적합니다. `tests/blocks.test.ps1` K 구간이 조립과 세 CLI의 리마인더 전달을 검사합니다.
+3. 협력형 행동이 안정되면 자율 실행과 독립 검증은 별도 범위로 평가합니다.

@@ -612,7 +612,11 @@ const overwriteCases = [
   [tunePs('robocopy src target a.txt b.txt'), 'bulk-overwrite'],
   [tunePs('robocopy src target /XO'), 'bulk-overwrite'],
   [tunePs('robocopy tree target /E'), 'bulk-overwrite'],
-  [tuneSh('robocopy tree target //MIR'), 'bulk-overwrite'],
+  [tuneSh('robocopy tree target //MIR'), 'root-delete'],
+  [tunePs('robocopy src target /PURGE /XC /XN /XO'), 'root-delete'],
+  [tunePs('robocopy src target /MIR /L'), null],
+  [tunePs('robocopy src empty /MIR'), null],
+  [tunePs('robocopy src fresh /PURGE'), null],
   [tunePs('robocopy src empty'), null],
   [tunePs('robocopy tree target'), null],
   [tunePs('robocopy src target /L'), null],
@@ -629,6 +633,19 @@ const overwriteCases = [
   [tuneSh('mv -i src/*.txt kept/'), null],
   [tuneSh('mv -i -f src/*.txt kept/'), 'bulk-overwrite'],
 ];
+const unityCopyRule = command => decide({
+  cwd: tuneProject, project_dir: tuneProject, tool_name: 'Bash', tool_input: { command },
+}, 'claude', { blocks: ['unity'] })?.[2] ?? null;
+overwriteCases.push(
+  [unityCopyRule('cp -t backups scene.unity'), null],
+  [unityCopyRule('cp --target-directory=scene.unity readme.txt'), 'unity-file'],
+  [unityCopyRule('cp -Destination backups -Path scene.unity'), null],
+  [unityCopyRule('copy -Destination scene.unity -Path readme.txt'), 'unity-file'],
+  [unityCopyRule('Copy-Item -Path one.prefab,two.txt -Destination backups'), null],
+  [unityCopyRule('Move-Item -Path one.prefab, two.txt -Destination backups'), 'unity-file'],
+  [unityCopyRule('Move-Item -LiteralPath "one,two.prefab" -Destination backups'), 'unity-file'],
+  [tunePs(`Move-Item -Path "${outsideOld}", ./src/a.txt -Destination ./empty`), 'outside-project-write'],
+);
 const overwriteFailures = overwriteCases.map(([got, want], i) => (got === want ? '' : `overwrite case ${i}: got ${got}, want ${want}`)).filter(Boolean);
 assert.deepStrictEqual(overwriteFailures, []);
 fs.rmSync(tune, { recursive: true, force: true });

@@ -57,6 +57,31 @@ $set3 = @(Get-ChildItem (Join-Path $h3 '.claude\backups') -Directory -Filter 'ha
 powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'restore.ps1') -HomeDir $h3 -Yes | Out-Null
 Check (Test-Path (Join-Path $h3 '.claude\guard-hook.js')) 'old list without header: file stays'
 
-if ($fail) { "temp homes kept for inspection: $h $h2 $h3"; "$fail check(s) failed"; exit 1 }
-Remove-Item -Recurse -Force $h, $h2, $h3
+# A malformed Codex hook fails the install after Claude's files and settings were written.
+$h4 = "$h-partial"
+New-Item -ItemType Directory -Force "$h4\.claude", "$h4\.codex" | Out-Null
+[IO.File]::WriteAllText("$h4\.claude\settings.json", '{"model":"original"}')
+[IO.File]::WriteAllText("$h4\.codex\hooks.json", '{broken')
+$partial = & {
+    $ErrorActionPreference = 'Continue'
+    powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $h4 -Rules dev -Yes -NoPlugins 2>&1 | Out-String
+}
+Check ($LASTEXITCODE -ne 0 -and $partial -match '되돌리기에서 이 백업을 선택하세요') 'partial install reports its recovery backup'
+Check (Test-Path "$h4\.claude\guard-hook.js") 'failure occurred after the hook file was copied'
+powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'restore.ps1') -HomeDir $h4 -Yes | Out-Null
+Check ($LASTEXITCODE -eq 0) 'partial install: restore exit 0'
+Check ([IO.File]::ReadAllText("$h4\.claude\settings.json") -eq '{"model":"original"}') 'partial install: Claude settings restored'
+Check ([IO.File]::ReadAllText("$h4\.codex\hooks.json") -eq '{broken') 'partial install: original Codex hooks preserved'
+Check (-not (Test-Path "$h4\.claude\guard-hook.js")) 'partial install: newly created hook moved to restore backup'
+
+# Simulate the backup made by a plugin install without running plugin CLIs against the real home.
+$partialBackup = Get-ChildItem "$h4\.claude\backups" -Directory -Filter 'harness-install-*' | Select-Object -First 1
+$config = "$h4\.codex\config.toml"
+[IO.File]::WriteAllText($config, 'model = "after"')
+[IO.File]::WriteAllText((Join-Path $partialBackup.FullName '.codex\config.toml'), 'model = "before"')
+powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'restore.ps1') -HomeDir $h4 -Yes | Out-Null
+Check ($LASTEXITCODE -eq 0 -and [IO.File]::ReadAllText($config) -eq 'model = "before"') 'restore preserves original Codex plugin config'
+
+if ($fail) { "temp homes kept for inspection: $h $h2 $h3 $h4"; "$fail check(s) failed"; exit 1 }
+Remove-Item -Recurse -Force $h, $h2, $h3, $h4
 'all checks OK'

@@ -85,17 +85,21 @@ const WRITER = /(?:^|[\s;&|(])(?:cp|mv|copy|move|ren|rename|Copy-Item|Move-Item|
 const REDIRECT_TARGET = />>?\s*(?:"([^"]+)"|'([^']+)'|([^\s'"|;&]+))/g;
 const DELETER = /(?:^|[\s;&|(])(?:rm|rmdir|del|erase|Remove-Item|ri|Clear-Content|clc)(?:\.exe)?\s+([^;&|\n]*)/gi;
 // stripQuoted: a quoted literal ('a>Main.unity') is not a redirect; a quoted redirect target still is.
-// Copy commands write only to their last argument, so copying a file out as a backup is fine.
-const COPY_ONLY = /^(?:cp|copy|Copy-Item)(?:\.exe)?$/i;
 // Paths a shell command writes, moves onto or (withDelete) deletes or empties.
 const writeTargets = (c, withDelete = false) => {
   const out = [...stripQuoted(c).matchAll(REDIRECT_TARGET)].map((m) => m[1] ?? m[2] ?? m[3]);
   for (const m of c.matchAll(WRITER)) {
-    const args = words(m[1]);
-    const tool = m[0].trim().split(/\s+/)[0].replace(/^[;&|(]/, '');
-    const dest = args.findIndex((a) => /^-Destination(?::|$)/i.test(a));  // -Destination x or -Destination:x
-    const destArg = dest < 0 ? null : /:/.test(args[dest]) ? args[dest].replace(/^-Destination:/i, '') : args[dest + 1];
-    out.push(...(!COPY_ONLY.test(tool) ? args : dest >= 0 ? [destArg] : args.filter((a) => !a.startsWith('-')).slice(-1)));
+    const tool = m[0].trim().split(/\s+/)[0].replace(/^[;&|(]/, '').replace(/\.exe$/i, '');
+    // Copying an asset out as a backup is fine. PowerShell also aliases Copy-Item to cp and copy.
+    if (/^(?:cp|Copy-Item|Move-Item)$/i.test(tool)) {
+      const parser = /^cp$/i.test(tool) && /\s-(?:Path|LiteralPath|Destination)(?=[: \t])/i.test(' ' + m[1]) ? 'Copy-Item' : tool;
+      const { sources, dest } = copyArgs(parser, m[1]);
+      if (/^Move-Item$/i.test(tool)) out.push(...sources);
+      out.push(dest);
+    } else if (/^copy$/i.test(tool)) {
+      const args = words(m[1]);
+      out.push(fileArgument(args, /^-Destination(?::|$)/i) ?? args.filter(arg => !arg.startsWith('-')).at(-1));
+    } else out.push(...words(m[1]));
   }
   if (withDelete) for (const m of c.matchAll(DELETER)) out.push(...words(m[1]).filter((a) => !a.startsWith('-')));
   return out.filter(Boolean);
@@ -239,8 +243,8 @@ function guardPaths(input) {
 // Output sent here is thrown away, not written to a file.
 const NULL_DEVICE = /^(?:\/dev\/(?:null|stdout|stderr|tty)|nul:?|con:?)$/i;
 
-const shellArgs = source => [...source.matchAll(/(?:[^ \t"']+|"[^"]*"|'[^']*')+/g)]
-  .map(match => match[0].replace(/["']/g, ''));
+const unquote = value => value?.replace(/["']/g, '');
+const shellArgs = source => [...source.matchAll(/(?:[^ \t"']+|"[^"]*"|'[^']*')+/g)].map(match => unquote(match[0]));
 const commands = (command, names) => {
   const invocation = new RegExp('^\\s*\\(?\\s*(' + names + ')(?:\\.exe)?\\s+([\\s\\S]+)$', 'i');
   return [...command.matchAll(/(?:[^;&|\r\n"']|"[^"]*"|'[^']*')+/g)]
@@ -302,7 +306,8 @@ function copyArgs(tool, body, paths) {
     if (/^robocopy$/i.test(tool)) {
       // Default robocopy replaces every changed file; only /XC /XN /XO together skip all existing ones.
       return { sources: (files.length ? files : ['*']).map(file => base + '/' + file), dest, recursive: false,
-        keeps: has('/XC') && has('/XN') && has('/XO'), trees: has('/S', '/E', '/MIR') ? [base] : [] };
+        keeps: has('/XC') && has('/XN') && has('/XO'), trees: has('/S', '/E', '/MIR') ? [base] : [],
+        purges: has('/MIR', '/PURGE') };
     }
     // xcopy copies a folder's contents. Without /Y it prompts, but COPYCMD=/Y or piped input still overwrites: count it.
     const folder = stat(paths.resolve(src))?.isDirectory();
@@ -310,8 +315,9 @@ function copyArgs(tool, body, paths) {
       trees: has('/S', '/E') ? [folder ? base : paths.path.dirname(src)] : [] };
   }
   if (/^(?:Copy-Item|Move-Item)$/i.test(tool)) {
-    // shortcut: a quoted file name containing a comma is split too; rare.
-    const all = shellArgs(body.replace(/\s*,\s*/g, ',')), used = new Set();
+    const all = [...body.matchAll(/(?:[^ \t,"']+|"[^"]*"|'[^']*')+(?:[ \t]*,[ \t]*(?:[^ \t,"']+|"[^"]*"|'[^']*')+)*/g)]
+      .map(match => match[0]);
+    const used = new Set();
     const named = re => {
       const i = all.findIndex(arg => re.test(arg));
       if (i < 0) return undefined;
@@ -322,7 +328,8 @@ function copyArgs(tool, body, paths) {
     const path = named(/^-(?:Path|LiteralPath)(?::|$)/i), dest = named(/^-Destination(?::|$)/i);
     const positional = all.filter((arg, i) => !used.has(i) && !arg.startsWith('-'));
     const switchOn = name => all.some(arg => new RegExp(`^-${name}(?::\\$true)?$`, 'i').test(arg));
-    return { sources: String(path ?? positional.shift() ?? '').split(',').filter(Boolean), dest: dest ?? positional.shift(),
+    const sources = (path ?? positional.shift() ?? '').match(/(?:[^,"']|"[^"]*"|'[^']*')+/g) || [];
+    return { sources: sources.map(value => unquote(value.trim())).filter(Boolean), dest: unquote(dest ?? positional.shift()),
       // Move-Item fails on an existing file unless -Force.
       keeps: /^Move-Item$/i.test(tool) && !switchOn('Force'), recursive: /^Copy-Item$/i.test(tool) && switchOn('Recurse'), trees: [] };
   }
@@ -346,6 +353,21 @@ function copyArgs(tool, body, paths) {
   const last = flags.filter(flag => 'inf'.includes(flag)).pop();
   const keeps = /^cp$/i.test(tool) ? flags.some(flag => flag === 'i' || flag === 'n') : /^mv$/i.test(tool) && (last === 'i' || last === 'n');
   return { sources, dest: dest ?? sources.pop(), keeps, recursive: /^cp$/i.test(tool) && flags.some(flag => 'rRa'.includes(flag)), trees: [] };
+}
+
+function robocopyPurgeTarget(command, paths) {
+  for (const [, tool, body] of commands(command, 'robocopy')) {
+    const copy = copyArgs(tool, body, paths);
+    if (!copy?.purges || !copy.dest) continue;
+    const target = paths.resolve(copy.dest);
+    if (!target) return copy.dest;
+    try {
+      const dir = fs.opendirSync(target);
+      try { if (dir.readSync()) return target; } finally { dir.closeSync(); }
+    } catch (error) {
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') return target;
+    }
+  }
 }
 
 // Files a copy or move writes; those that replace an existing file's content also go into `replaced`,
@@ -394,14 +416,19 @@ function copyWrites(command, paths, sameFile, replaced, merged) {
   return destinations;
 }
 
-function shellWrites(command, paths) {
+function shellWrites(command) {
   const writes = [];
   for (const [, tool, body] of commands(command, 'Set-Content|Add-Content|Out-File|New-Item|Move-Item|mv|move|tee')) {
+    if (/^Move-Item$/i.test(tool)) {
+      const { sources, dest } = copyArgs(tool, body);
+      writes.push(...sources, dest);
+      continue;
+    }
     const args = shellArgs(body);
     const named = args.findIndex(arg => /^-(?:Path|LiteralPath|FilePath)(?::|$)/i.test(arg));
     const source = named >= 0 ? args[named].split(/:(.*)/s)[1] || args[named + 1] : args.find(arg => !arg.startsWith('-'));
     writes.push(source);
-    if (/^(?:Move-Item|mv|move)$/i.test(tool)) {
+    if (/^(?:mv|move)$/i.test(tool)) {
       const dest = args.findIndex(arg => /^-Destination(?::|$)/i.test(arg));
       if (dest >= 0) writes.push(args[dest].split(/:(.*)/s)[1] || args[dest + 1]);
       else if (args.length >= 2) writes.push(args[args.length - 1]);
@@ -516,6 +543,12 @@ function decide(input, host = 'claude', opts = {}) {
   }
   if (on('root-delete') && n.cmd && scan(n.cmd, c => deletesRoot(c, input), dropProseKeepPaths))
     return [ask, `Harness: deleting a protected folder or all its contents requires approval for this specific deletion.${self}`, 'root-delete'];
+  if (on('root-delete') && n.cmd && /\brobocopy\b/i.test(n.cmd)) {
+    const paths = guardPaths(input);
+    let target;
+    scan(n.cmd, command => (target = robocopyPurgeTarget(command, paths)), c => c);
+    if (target) return [ask, maskSecrets(`Harness: robocopy can delete files and directories that only exist at the destination. Confirm target: ${target}.${self}`), 'root-delete'];
+  }
   if (on('git-risky') && n.cmd) {
     for (const [re, name] of GIT_RISKY) {
       if (scan(n.cmd, (c) => re.test(c))) return [ask, `Harness: ${name} needs explicit user approval for this specific action.${self}`, 'git-risky'];
@@ -548,7 +581,7 @@ function decide(input, host = 'claude', opts = {}) {
     const replacements = new Set(host === 'codex'
       ? patchPaths(input.tool_input || {}, PATCH_REPLACES).map(paths.resolve).filter(Boolean) : []);
     if (n.cmd) scan(n.cmd, command => {
-      for (const file of shellWrites(command, paths).map(paths.resolve).filter(Boolean)) writes.add(file);
+      for (const file of shellWrites(command).map(paths.resolve).filter(Boolean)) writes.add(file);
       if (protectData || protectOffice) for (const file of outputFiles(command, paths, sameFile)) output.add(file);
       for (const file of copyWrites(command, paths, protectData || protectOffice ? sameFile : null, replacements, merged)) writes.add(file);
       if (host === 'codex') for (const file of patchPaths(command, PATCH_REPLACES).map(paths.resolve).filter(Boolean)) replacements.add(file);

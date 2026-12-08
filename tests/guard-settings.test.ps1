@@ -24,6 +24,15 @@ Check ((@((& $cfg).off) -join ',') -eq 'office-binary') '-On removes the rule'
 $before = [IO.File]::ReadAllText($file)
 $out = & $gs @('-Off', 'nosuchrule')
 Check ($LASTEXITCODE -ne 0 -and $out -match 'nosuchrule' -and [IO.File]::ReadAllText($file) -eq $before) 'unknown rule stops, file unchanged'
+$now = [datetime]::UtcNow
+$recent = @{ time = $now.AddDays(-1).ToString('o'); rule = 'root-delete' } | ConvertTo-Json -Compress
+$old = @{ time = $now.AddDays(-8).ToString('o'); rule = 'root-delete' } | ConvertTo-Json -Compress
+[IO.File]::WriteAllLines("$h\.claude\guard-log.1.jsonl", [string[]]@($recent, $old, '{broken'), $utf8)
+$list = & (Join-Path $Pkg 'guard-settings.ps1') -HomeDir $h -List
+Check (($list | Where-Object Name -eq 'root-delete').Recent -eq 1) '-List includes the rotated log by itself'
+[IO.File]::WriteAllLines("$h\.claude\guard-log.jsonl", [string[]]@($recent), $utf8)
+$list = & (Join-Path $Pkg 'guard-settings.ps1') -HomeDir $h -List
+Check (($list | Where-Object Name -eq 'root-delete').Recent -eq 2) '-List combines both logs and skips old or malformed records'
 [IO.File]::WriteAllText($file, '{broken', $utf8)
 $out = & $gs @('-Off', 'deploy')
 Check ($LASTEXITCODE -ne 0 -and [IO.File]::ReadAllText($file) -eq '{broken') 'broken file is not overwritten'

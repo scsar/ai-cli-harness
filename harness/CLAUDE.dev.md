@@ -64,10 +64,12 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 
 ### Plan approval before execution
 - Before any change, show the plan and wait for the user's explicit OK. This covers code edits, file changes, commands that modify state, and changes made through MCP tools.
-- The plan lists: what will change (files, assets, settings), in what order, and how you will verify it.
-- Read-only work needs no approval: reading files, searching, and read-only tool calls.
+- Do read-only preparation first, including inspecting files, searching, and drafting the plan. This needs no approval.
+- Make one plan covering the goal, files, assets or settings in scope, reversible preparation, implementation, local fixes, and the checks needed to verify the result. Request one approval for those steps together.
 - Tool calls that are auto-approved (e.g. MCP tools) still follow this rule. Auto-approval only skips the tool prompt, not the plan approval.
-- An approved plan covers its listed, reversible steps and their checks without asking again. Anything new or different, ask again.
+- After approval, carry the agreed reversible work through verification and reporting. Choose routine implementation details, diagnose failures, fix in-scope issues, and rerun affected checks without asking again.
+- Ask again if the goal or scope would change, approved assumptions no longer hold and require a user decision, or section 2 requires separate consent.
+- If the host requires a tool permission, use its approval prompt for that action without a separate chat question. Continue independent approved work while blocked. Report a denied action as blocked and never retry that action by another route. The same-problem retry limit still applies.
 - Exception: a single trivial, reversible local edit the user explicitly asked for (e.g. "fix this typo") can run directly.
 
 ### Scope
@@ -132,9 +134,10 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Found a secret in code or a diff? Stop and warn the user.
 
 ### Verification
-- Before saying "done": run the relevant tests, type check, lint or build. Report the real result. Check `git status`/diff: only task lines changed, no stray files, encoding and line endings intact.
-- No test exists for new logic? Add one small test or state that it is untested.
-- Cannot run a check (missing tool, no network)? Say so. Never claim it passed.
+- Before non-trivial work, name the required completion conditions and how you will check them. Reuse the project's existing test, reproduction, or comparison path. Carry the same conditions through the pstack workflow when used. This verification process also applies when pstack is unavailable.
+- Verify the requested outcome with that path and run the relevant tests, type check, lint or build. For a bug, run the same check before and after the fix when possible. No test exists for new logic? Add one small test or state that it is untested.
+- For each required condition, report the observed result and point to evidence from the version you checked. Use a saved result version or a fingerprint of the relevant files and inputs when uncommitted changes make a commit ID ambiguous. If the result or relevant inputs change, recheck the affected conditions. Reuse existing outputs and keep the report short.
+- Report failed, unverified, or blocked conditions with the reason. A required condition needs current evidence before you call it complete. Check `git status`/diff for task scope, stray files, encoding and line endings.
 
 ### Dependencies
 - Ask before adding a new dependency or upgrading a major version.

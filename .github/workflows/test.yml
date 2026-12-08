@@ -37,3 +37,11 @@ jobs:
       - name: Guard settings switch (temp home)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\guard-settings.test.ps1; exit $LASTEXITCODE
+      - name: Windows app build and self-test
+        shell: powershell
+        run: |
+          $appDir = Join-Path $env:RUNNER_TEMP 'ai-cli-harness-app'
+          powershell -NoProfile -ExecutionPolicy Bypass -File app\build.ps1 -OutputDir $appDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests\windows-app.test.ps1 -AppExe (Join-Path $appDir 'AI-CLI-Harness.exe')
+          exit $LASTEXITCODE

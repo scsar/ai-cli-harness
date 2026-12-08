@@ -19,24 +19,24 @@ $dry = [bool]$WhatIfPreference
 function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
 function Stop-Restore($msg) { Write-Host "`n[중단] $msg" -ForegroundColor Yellow; exit 1 }
 function Get-RelFiles($dir) {
-    Get-ChildItem $dir -Recurse -File | ForEach-Object { $_.FullName.Substring($dir.Length).TrimStart('\') } | Where-Object { $_ -ne 'new-files.txt' }
+    Get-ChildItem $dir -Recurse -File | ForEach-Object { $_.FullName.Substring($dir.Length).TrimStart('\') } | Where-Object { $_ -notin 'new-files.txt', 'new-files.txt.pending' }
 }
 
 # Keep in sync with $targets in install.ps1: every file the install may create or change.
 $installTargets = @('.claude\CLAUDE.md', '.claude\CLAUDE.base.md', '.claude\harness-reminder.md', '.claude\harness-reminder.js', '.claude\sync-harness.ps1',
     '.claude\guard-hook.js', '.claude\guard-hook.test.js', '.claude\check-codex-hooks.js', '.claude\harness-strict.json', '.claude\harness-blocks.json',
-    '.claude\settings.json', '.codex\hooks.json', '.codex\AGENTS.md',
+    '.claude\settings.json', '.codex\hooks.json', '.codex\AGENTS.md', '.codex\config.toml',
     '.gemini\GEMINI.md', '.gemini\config\hooks.json', '.gemini\antigravity-cli\settings.json')
 
 # Files the install created and that still exist; only known install targets, never anything else.
-# Only lists with the header (since 1.6.0, written after a finished install) count: 1.4.1/1.5.0 listed every
+# Only lists with the header (since 1.6.0) count: 1.4.1/1.5.0 listed every
 # missing target, including files the install never made, so those lists are ignored and the files stay.
 function Get-Created($dir) {
     $list = Join-Path $dir 'new-files.txt'
     if (-not (Test-Path $list)) { return }
     $lines = [IO.File]::ReadAllLines($list)
     if ($lines.Count -eq 0 -or $lines[0] -ne '# created by install') { return }
-    $lines | Select-Object -Skip 1 | Where-Object { $installTargets -contains $_ -and (Test-Path (Join-Path $HomeDir $_)) }
+    $lines | Select-Object -Skip 1 | Where-Object { $installTargets -contains $_ -and (Test-Path -LiteralPath (Join-Path $HomeDir $_) -PathType Leaf) }
 }
 
 # 1. Pick a backup
@@ -117,4 +117,4 @@ if (-not $dry) { "  지금 상태 보관: $now" }
 Step '되돌리기 완료. 이제 할 일'
 '  1. 열려 있는 Claude(또는 Codex, agy) 창을 모두 닫고 다시 엽니다.'
 '  2. Codex를 쓴다면 codex를 한 번 실행하고, 훅을 믿을지 물으면 승인합니다.'
-'  3. 설치 때 넣은 플러그인(caveman, ponytail)은 그대로입니다. 지우려면 각 프로그램의 플러그인 메뉴에서 제거합니다.'
+'  3. 플러그인 파일은 각 프로그램의 플러그인 메뉴에서 관리합니다.'

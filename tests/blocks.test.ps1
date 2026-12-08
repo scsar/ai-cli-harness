@@ -74,6 +74,29 @@ Check ($k.exit -eq 0 -and $kbody -match '### Autonomous mode' -and $kbody -notma
 $krem = & $read "$($k.home)\.claude\harness-reminder.md"
 Check ($krem -match '(?m)^2\. Autonomous mode' -and $krem -notmatch 'Plan approval' -and ([regex]::Matches($krem, '(?m)^\d+\.')).Count -eq 8) 'K: reminder item 2 replaced, no extra line'
 Check ($kbody -notmatch 'take another route' -and $kbody -match 'never retry the same action another way') 'K: a guard denial is never routed around'
+$workflow = 'name the required completion conditions.*existing test, reproduction, or comparison path'
+Check ((& $body $p.home) -match 'say what the result must do and how you will check it before starting' -and (& $read "$($p.home)\.claude\harness-reminder.md") -match '(?m)^6\. .*show how you checked it') 'K: basic connects completion conditions to checks'
+Check ((& $body $d.home) -match $workflow) 'K: cooperative dev prepares completion conditions and checks'
+Check ($kbody -match $workflow -and $kbody -match 'Use Verification to set completion conditions' -and $kbody -match 'also applies when pstack is unavailable') 'K: autonomous keeps the shared verification path with or without pstack'
+$devApproval = & $body $d.home
+$basicApproval = & $body $p.home
+Check ($devApproval -match 'wait for the user.s explicit OK' -and $devApproval -match 'fix in-scope issues, and rerun affected checks without asking again' -and $devApproval -match 'section 2 requires separate consent') 'K: cooperative dev waits once and completes approved work within its consent boundary'
+Check ($basicApproval -match 'Act only after the user says yes' -and $basicApproval -match 'Routine fixes and rerunning those checks are covered by the same approval' -and $basicApproval -match 'a separate approval below applies') 'K: basic waits once and completes approved work within its consent boundary'
+Check ($devApproval -match 'Do read-only preparation first.*needs no approval' -and $basicApproval -match 'Reading and searching need no approval') 'K: cooperative bodies allow preparation before plan approval'
+Check ($devApproval -match 'without a separate chat question' -and $devApproval -match 'never retry that action by another route' -and $basicApproval -match 'without a separate chat question' -and $basicApproval -match 'never retry it by another route') 'K: cooperative bodies avoid double asking and preserve denial handling'
+Check ($kbody -notmatch 'carry the agreed reversible work through verification and reporting' -and $krem -notmatch 'Carry that approval through verification') 'K: cooperative execution rules do not leak into autonomous mode'
+foreach ($client in 'claude', 'codex', 'agy') {
+    $injected = '{}' | node "$($k.home)\.claude\harness-reminder.js" $client | ConvertFrom-Json
+    $text = if ($client -eq 'agy') { $injected.injectSteps[0].systemMessage.systemMessage } else { $injected.hookSpecificOutput.additionalContext }
+    Check ($text -match '(?m)^5\. .*tie them to evidence for the current result') "K: $client receives the verification reminder"
+    foreach ($mode in 'basic', 'dev') {
+        $homeForMode = if ($mode -eq 'basic') { $p.home } else { $d.home }
+        $cooperative = '{}' | node "$homeForMode\.claude\harness-reminder.js" $client | ConvertFrom-Json
+        $notice = if ($client -eq 'agy') { $cooperative.injectSteps[0].systemMessage.systemMessage } else { $cooperative.hookSpecificOutput.additionalContext }
+        $approval = [regex]::Match($notice, '(?m)^2\. .*').Value
+        Check ($approval -match 'wait for a yes|wait for explicit OK' -and $approval -match 'read-only preparation freely' -and $approval -match 'ask once.*preparation.*fixes.*checks' -and $approval -match 'item 3 consent' -and $approval -match 'tool permission prompt.*without a separate chat question' -and $approval -match 'Never route around a denial' -and $approval -match 'single trivial edit') "K: $client $mode groups preparation and checks under one approval and keeps the consent boundary"
+    }
+}
 $null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $k.home -Yes 2>&1
 $kj = (& $read "$($k.home)\.claude\harness-blocks.json") | ConvertFrom-Json
 Check ((@($kj.blocks) -join ',') -eq 'autonomous' -and $kj.pstack -and $kj.noPlugins -and (& $read "$($k.home)\.claude\CLAUDE.base.md") -match 'rules=dev ') 'K: reinstall with no options keeps rules, blocks, pstack and no-plugins'
@@ -164,6 +187,22 @@ Check ($r -match 'HARNESS REMINDER' -and $r -match '- MY REMINDER') 'G: local re
 [IO.File]::WriteAllText("$($g.home)\.claude\harness-reminder.local.md", "<!-- replace harness reminder -->`nONLY MINE`n", $utf8)
 $r = & $rem
 Check ($r -match 'ONLY MINE' -and $r -notmatch 'HARNESS REMINDER') 'G: local reminder replaces'
+
+# H. Example: keep the consent boundary and tie the same check to the file version it observed.
+$localReminder = "$($g.home)\.claude\harness-reminder.local.md"
+$condition = '(?m)^6\. .*show how you checked it'
+Check ((& $rem) -notmatch $condition) 'H: replacement reminder fails the completion condition'
+$before = (Get-FileHash -LiteralPath $localReminder).Hash
+$blockedPath = Join-Path $g.home 'blocked-example.txt'
+$request = @{ tool_name = 'PowerShell'; tool_input = @{ command = "Set-Content -LiteralPath '$blockedPath' -Value 'example'" } } | ConvertTo-Json -Compress
+$decision = $request | node "$($g.home)\.claude\guard-hook.js" claude | ConvertFrom-Json
+Check ($decision.hookSpecificOutput.permissionDecision -eq 'deny' -and -not (Test-Path -LiteralPath $blockedPath)) 'H: denied fixture request is blocked, not verified'
+
+[IO.File]::WriteAllText($localReminder, "- MY REMINDER`n", $utf8)
+$after = (Get-FileHash -LiteralPath $localReminder).Hash
+Check ($after -ne $before -and (& $rem) -match $condition) 'H: the same check passes for the new fixture version'
+[IO.File]::WriteAllText($localReminder, "<!-- replace harness reminder -->`nONLY MINE`n", $utf8)
+Check ((Get-FileHash -LiteralPath $localReminder).Hash -ne $after -and (& $rem) -notmatch $condition) 'H: prior pass is stale after the checked input changes'
 
 if ($fail) { "temp homes kept for inspection: $($homes -join ' ')"; "$fail check(s) failed"; exit 1 }
 Remove-Item -Recurse -Force $homes

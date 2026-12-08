@@ -30,6 +30,14 @@ param(
     [switch]$Pstack
 )
 $ErrorActionPreference = 'Stop'
+$backupReady = $false
+trap {
+    if ($backupReady) {
+        try { Save-CreatedFiles } catch { Write-Warning "새 파일 기록 실패: $_" }
+        Write-Warning "설치가 중단됐습니다. 되돌리기에서 이 백업을 선택하세요: $backup"
+    }
+    break
+}
 $pkg = $PSScriptRoot
 . (Join-Path $pkg 'tools\install-checks.ps1')
 . (Join-Path $pkg 'install-ui.ps1')  # Get-PreviousChoice only (dot-sourcing opens no window)
@@ -238,6 +246,9 @@ $targets = @('.claude\CLAUDE.md', '.claude\CLAUDE.base.md', '.claude\harness-rem
     '.claude\guard-hook.js', '.claude\guard-hook.test.js', '.claude\check-codex-hooks.js', '.claude\harness-strict.json', '.claude\harness-blocks.json',
     '.claude\settings.json', '.codex\hooks.json', '.codex\AGENTS.md',
     '.gemini\GEMINI.md', '.gemini\config\hooks.json', '.gemini\antigravity-cli\settings.json')
+if ($realHome -and $has.codex -and ($selectedPlugins -contains 'ponytail' -or $selectedPlugins -contains 'caveman') -and (Get-Command codex -ErrorAction SilentlyContinue)) {
+    $targets += '.codex\config.toml'
+}
 $n = 0
 foreach ($rel in $targets) {
     $src = Join-Path $HomeDir $rel
@@ -249,8 +260,19 @@ foreach ($rel in $targets) {
     }
     $n++
 }
-# Remembered so step 5 can list only the files this install really created (new-files.txt).
 $existed = @($targets | Where-Object { Test-Path (Join-Path $HomeDir $_) })
+function Save-CreatedFiles {
+    if ($dry) { return }
+    $created = @($targets | Where-Object { $existed -notcontains $_ -and (Test-Path -LiteralPath (Join-Path $HomeDir $_) -PathType Leaf) })
+    if (-not $created.Count) { return }
+    [void][IO.Directory]::CreateDirectory($backup)
+    $list = Join-Path $backup 'new-files.txt'
+    $pending = $list + '.pending'
+    [IO.File]::WriteAllLines($pending, [string[]](@('# created by install') + $created))
+    if ([IO.File]::Exists($list)) { [IO.File]::Replace($pending, $list, [System.Management.Automation.Language.NullString]::Value) }
+    else { [IO.File]::Move($pending, $list) }
+}
+$backupReady = -not $dry
 "  파일 $n 개 -> $backup"
 
 # 2. Harness files
@@ -320,6 +342,7 @@ foreach ($f in 'harness-reminder.js', 'sync-harness.ps1', 'guard-hook.js', 'guar
     }
     "  $f"
 }
+Save-CreatedFiles
 
 # 3. Reminder hooks (appended next to existing hooks, never duplicated)
 Step '3/5 알림 훅, 안전 훅 등록'
@@ -345,6 +368,7 @@ if ($AgyDefaults) {
     Step 'agy 기본값'
     if ($has.agy) { Merge agy-defaults $p.agySettings } else { '  건너뜀: agy 없음' }
 }
+Save-CreatedFiles
 
 # 4. Plugins (use the CLIs, so only against the real home)
 Step '4/5 플러그인 설치'
@@ -390,6 +414,7 @@ elseif ($PSCmdlet.ShouldProcess(($selectedPlugins -join ', '), 'install plugins'
     }
     if ($unpinned) { Write-Host "  참고: 이미 설치된 플러그인($($unpinned -join ', '))은 버전 고정 없이 그대로 둡니다. 고정하는 방법은 README의 '플러그인 버전 고정'을 보세요." -ForegroundColor Yellow }
 }
+Save-CreatedFiles
 
 # 5. Sync harness copies
 Step '5/5 Codex, agy에 규칙 복사'
@@ -399,14 +424,7 @@ if ($PSCmdlet.ShouldProcess('AGENTS.md, GEMINI.md', 'sync')) {
     }
     & (Join-Path $p.claudeDir 'sync-harness.ps1') -HomeDir $HomeDir -Rebuild -NoUpdateCheck:$NoPlugins | ForEach-Object { "  $_" }
 }
-# Only after a finished install: files that did not exist before and do now. restore.ps1 moves exactly these away,
-# so an undo leaves no hooks or strict mode behind and never touches files the install did not make.
-$created = @($targets | Where-Object { $existed -notcontains $_ -and (Test-Path (Join-Path $HomeDir $_)) })
-if ($created.Count -and $PSCmdlet.ShouldProcess($backup, 'write new-files.txt')) {
-    New-Item -ItemType Directory -Force $backup | Out-Null
-    # The header marks a list written after the install (1.4.1/1.5.0 wrote every missing target first; restore ignores those).
-    [IO.File]::WriteAllLines((Join-Path $backup 'new-files.txt'), [string[]](@('# created by install') + $created))
-}
+Save-CreatedFiles
 
 Step '설치 완료. 이제 할 일'
 '  1. 열려 있는 Claude(또는 Codex, agy) 창을 모두 닫고 다시 엽니다. 새 설정은 새로 열 때 적용됩니다.'
