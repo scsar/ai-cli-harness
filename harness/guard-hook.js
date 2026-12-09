@@ -538,14 +538,18 @@ function unitySceneChange(input, host) {
   return action + ' / ' + (args.scene_path || args.path || args.scene_name || args.name || 'verify the active scene');
 }
 
+// Rules that stay off unless harness-local.json lists them under "on" (mostly false alarms in normal work).
+// guard-settings.ps1 keeps the same list; tests/guard-settings.test.ps1 checks they match.
+const DEFAULT_OFF = ['outside-project-write'];
+
 function decide(input, host = 'claude', opts = {}) {
   const n = normalize(input, host);
   // only Claude has a working "ask" prompt; elsewhere the user runs it themselves
   const prompt = host === 'claude' && !opts.strict && !NO_PROMPT_MODES.has(input.permission_mode);
   const ask = prompt ? 'ask' : 'deny';
   const self = prompt ? '' : ' No approval prompt is available here: if the user wants it, they run it themselves.';
-  // harness-local.json (the user's own file): rules turned off, and commands or paths always allowed.
-  const on = (rule) => !(opts.off || []).includes(rule);
+  // harness-local.json (the user's own file): rules turned off (or on, for DEFAULT_OFF), and commands or paths always allowed.
+  const on = (rule) => (DEFAULT_OFF.includes(rule) ? (opts.on || []).includes(rule) : !(opts.off || []).includes(rule));
   const targets = [n.cmd, ...(n.writePaths || []), ...(n.readPaths || [])].filter(Boolean);
   if ((opts.allow || []).some((re) => targets.some((s) => re.test(s)))) return null;
   // Hard denies first: an approval for one part of a command must not let a forbidden part through.
@@ -677,9 +681,16 @@ function summarize(lines, now = new Date(), days = 7) {
   }
   if (!total) return [`guard log (last ${days} days): nothing blocked`];
   const top = [...groups.values()].sort((a, b) => b.n - a.n).slice(0, 5);
+  const perRule = new Map();
+  for (const g of groups.values()) perRule.set(g.rule, (perRule.get(g.rule) || 0) + g.n);
+  // harness-self is never suggested: switching off the guard's own protection should not look routine.
+  const frequent = [...perRule].filter(([rule, n]) => n >= FREQUENT && rule !== 'harness-self');
   return [`guard log (last ${days} days): ${total} blocked or asked`, ...top.map((g) =>
-    `  ${String(g.rule).padEnd(12)} ${String(g.decision).padEnd(5)} ${String(g.n).padStart(3)}  (${Object.entries(g.cli).map(([c, n]) => `${c} ${n}`).join(', ')})`)];
+    `  ${String(g.rule).padEnd(12)} ${String(g.decision).padEnd(5)} ${String(g.n).padStart(3)}  (${Object.entries(g.cli).map(([c, n]) => `${c} ${n}`).join(', ')})`),
+    ...frequent.map(([rule, n]) => `  hint: ${rule} stopped ${n} calls. If it only gets in the way, turn it off in 안전장치-설정하기.bat.`)];
 }
+// Blocks in the summary window at which a rule gets the "turn it off" hint (also used by guard-settings.ps1).
+const FREQUENT = 5;
 
 if (require.main === module && process.argv.includes('--summary')) {
   // For sync-harness.ps1 (점검하기.bat). No log yet: print nothing.
@@ -707,10 +718,11 @@ if (require.main === module && process.argv.includes('--summary')) {
     try { blocks = [].concat(JSON.parse(fs.readFileSync(here('harness-blocks.json'), 'utf8').replace(/^﻿/, '')).blocks || []); }
     catch (e) { if (e.code !== 'ENOENT') process.stderr.write(`guard-hook: harness-blocks.json unreadable, legacy rules used: ${e.message}\n`); }
     // The user's own overrides; a broken file is ignored (default protection stays) and reported.
-    let off = [], allow = [], protectedFolders = [];
+    let off = [], on = [], allow = [], protectedFolders = [];
     try {
       const l = JSON.parse(fs.readFileSync(here('harness-local.json'), 'utf8').replace(/^﻿/, ''));
       off = [].concat(l.off || []).map(String);
+      on = [].concat(l.on || []).map(String);
       if (Array.isArray(l.protectedFolders)) protectedFolders = l.protectedFolders;
       for (const s of [].concat(l.allow || [])) {
         try { allow.push(new RegExp(String(s), 'i')); } catch (e) { process.stderr.write(`guard-hook: harness-local.json allow pattern skipped: ${e.message}
@@ -718,7 +730,7 @@ if (require.main === module && process.argv.includes('--summary')) {
       }
     } catch (e) { if (e.code !== 'ENOENT') process.stderr.write(`guard-hook: harness-local.json unreadable, ignored: ${e.message}
 `); }
-    const d = input ? decide(input, host, { strict: fs.existsSync(here('harness-strict.json')), blocks, off, allow, protectedFolders }) : null;
+    const d = input ? decide(input, host, { strict: fs.existsSync(here('harness-strict.json')), blocks, off, on, allow, protectedFolders }) : null;
     if (d) {
       try {
         const log = require('path').join(__dirname, 'guard-log.jsonl');
@@ -733,4 +745,4 @@ if (require.main === module && process.argv.includes('--summary')) {
   process.stdout.write(JSON.stringify(out));
 }
 
-module.exports = { decide, logEntry, summarize };
+module.exports = { decide, logEntry, summarize, DEFAULT_OFF };

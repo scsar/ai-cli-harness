@@ -21,6 +21,12 @@ $null = & $gs @('-Off', 'sed-inplace')
 Check (@((& $cfg).off).Count -eq 2) '-Off twice adds no duplicate'
 $null = & $gs @('-On', 'sed-inplace')
 Check ((@((& $cfg).off) -join ',') -eq 'office-binary') '-On removes the rule'
+$list = & (Join-Path $Pkg 'guard-settings.ps1') -HomeDir $h -List
+Check (-not ($list | Where-Object Name -eq 'outside-project-write').Enabled) 'default-off rule listed as off'
+$null = & $gs @('-On', 'outside-project-write')
+Check ((@((& $cfg).on) -join ',') -eq 'outside-project-write' -and (@((& $cfg).off) -join ',') -eq 'office-binary') '-On on a default-off rule writes the on list'
+$null = & $gs @('-Off', 'outside-project-write')
+Check (@((& $cfg).on).Count -eq 0 -and (@((& $cfg).off) -join ',') -eq 'office-binary') '-Off on a default-off rule empties the on list only'
 $before = [IO.File]::ReadAllText($file)
 $out = & $gs @('-Off', 'nosuchrule')
 Check ($LASTEXITCODE -ne 0 -and $out -match 'nosuchrule' -and [IO.File]::ReadAllText($file) -eq $before) 'unknown rule stops, file unchanged'
@@ -40,6 +46,9 @@ Check ($LASTEXITCODE -ne 0 -and [IO.File]::ReadAllText($file) -eq '{broken') 'br
 $names = [regex]::Matches([IO.File]::ReadAllText((Join-Path $Pkg 'guard-settings.ps1')), "(?m)^\s+'([a-z-]+)'\s+=") | ForEach-Object { $_.Groups[1].Value }
 $guard = [IO.File]::ReadAllText((Join-Path $Pkg 'harness\guard-hook.js'))
 Check ($names.Count -eq 16 -and -not ($names | Where-Object { $guard -notmatch "on\('$_'\)" })) 'rule names match the guard'
+$jsOff = [regex]::Match($guard, "DEFAULT_OFF = \[([^\]]*)\]").Groups[1].Value
+$psOff = [regex]::Match([IO.File]::ReadAllText((Join-Path $Pkg 'guard-settings.ps1')), '\$defaultOff = @\(([^)]*)\)').Groups[1].Value
+Check ($jsOff -and $jsOff -eq $psOff) 'default-off list matches the guard'
 
 if ($fail) { "temp home kept for inspection: $h"; "$fail check(s) failed"; exit 1 }
 Remove-Item -Recurse -Force $h
