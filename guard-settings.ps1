@@ -44,8 +44,20 @@ if (Test-Path $file) {
     foreach ($p in $j.PSObject.Properties) { $cfg[$p.Name] = $p.Value }  # keep allow and anything else the user wrote
 }
 $offSet = [Collections.Generic.List[string]]@(@($cfg.off) | Where-Object { $_ } | ForEach-Object { [string]$_ })
+# Same list as DEFAULT_OFF in guard-hook.js: off unless listed under "on".
+$defaultOff = @('outside-project-write')
+$onSet = [Collections.Generic.List[string]]@(@($cfg.on) | Where-Object { $_ } | ForEach-Object { [string]$_ })
+function Test-On($n) { if ($defaultOff -contains $n) { $onSet.Contains($n) } else { -not $offSet.Contains($n) } }
+function Set-Rule($n, [bool]$enable) {
+    $list = $offSet
+    if ($defaultOff -contains $n) { $list = $onSet; $enable = -not $enable }
+    if ($enable) { [void]$list.Remove($n) } elseif (-not $list.Contains($n)) { $list.Add($n) }
+}
+function Get-OffNames { @($names | Where-Object { -not (Test-On $_) }) }
+$names = @($rules.Keys)
 function Save {
     $cfg.off = @($offSet)
+    if ($onSet.Count -or $cfg.Contains('on')) { $cfg.on = @($onSet) }
     New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
     [IO.File]::WriteAllText($file, (ConvertTo-Json $cfg -Depth 5) + "`n", $utf8)
 }
@@ -64,10 +76,11 @@ if ($Off -or $On -or $PSBoundParameters.ContainsKey('ProtectedFolders')) {
     foreach ($n in @($Off -split '[,\s]+') + @($On -split '[,\s]+') | Where-Object { $_ }) {
         if (-not $rules.Contains($n)) { Stop-Settings "없는 규칙 이름입니다: $n (있는 이름: $($rules.Keys -join ', '))" }
     }
-    foreach ($n in $Off -split '[,\s]+' | Where-Object { $_ }) { if (-not $offSet.Contains($n)) { $offSet.Add($n) } }
-    foreach ($n in $On -split '[,\s]+' | Where-Object { $_ }) { [void]$offSet.Remove($n) }
+    foreach ($n in $Off -split '[,\s]+' | Where-Object { $_ }) { Set-Rule $n $false }
+    foreach ($n in $On -split '[,\s]+' | Where-Object { $_ }) { Set-Rule $n $true }
     Save
-    "꺼진 안전장치: $(if ($offSet.Count) { $offSet -join ', ' } else { '없음' })"
+    $offNames = Get-OffNames
+    "꺼진 안전장치: $(if ($offNames.Count) { $offNames -join ', ' } else { '없음' })"
     exit 0
 }
 
@@ -82,11 +95,10 @@ foreach ($name in 'guard-log.1.jsonl', 'guard-log.jsonl') {
     }
 }
 
-$names = @($rules.Keys)
 if ($List) {
     foreach ($n in $names) {
         $group, $title, $description, $domain = $rules[$n]
-        [pscustomobject]@{ Name = $n; Group = $group; Title = $title; Description = $description; Domain = $domain; Enabled = -not $offSet.Contains($n); Recent = [int]$counts[$n]; ProtectedFolders = @($cfg.protectedFolders) }
+        [pscustomobject]@{ Name = $n; Group = $group; Title = $title; Description = $description; Domain = $domain; Enabled = [bool](Test-On $n); Recent = [int]$counts[$n]; ProtectedFolders = @($cfg.protectedFolders) }
     }
     return
 }
@@ -94,21 +106,24 @@ while ($true) {
     Write-Host "`n== 안전장치 설정 (번호를 입력하면 켜짐/꺼짐이 바뀝니다. Enter = 저장하고 끝)" -ForegroundColor Cyan
     for ($i = 0; $i -lt $names.Count; $i++) {
         $n = $names[$i]
-        $state = if ($offSet.Contains($n)) { '꺼짐' } else { '켜짐' }
+        $state = if (Test-On $n) { '켜짐' } else { '꺼짐' }
         $recent = if ($counts[$n]) { "  (최근 7일 $($counts[$n])번 막음)" } else { '' }
+        # Same threshold as FREQUENT in guard-hook.js; harness-self is never suggested.
+        if ($counts[$n] -ge 5 -and $n -ne 'harness-self' -and (Test-On $n)) { $recent += ' - 일만 방해한다면 꺼도 됩니다' }
         "  [$($i + 1)] $state  $n - $($rules[$n][1])$recent"
     }
     $answer = Read-Host '번호'
     if (-not $answer) { break }
     if ($answer -notmatch '^\d+$' -or [int]$answer -lt 1 -or [int]$answer -gt $names.Count) { Write-Host "  잘못된 번호입니다: $answer"; continue }
     $n = $names[[int]$answer - 1]
-    if ($offSet.Contains($n)) { [void]$offSet.Remove($n) }
+    if (-not (Test-On $n)) { Set-Rule $n $true }
     else {
         Write-Host "  주의: '$n'을 끄면 더 이상 막아 주지 않습니다. 무엇을 막는지 모르겠다면 끄지 마세요." -ForegroundColor Yellow
-        if ((Read-Host '  끌까요? (y/N)') -match '^[yY]') { $offSet.Add($n) }
+        if ((Read-Host '  끌까요? (y/N)') -match '^[yY]') { Set-Rule $n $false }
     }
 }
 Save
 "저장했습니다: $file"
-"꺼진 안전장치: $(if ($offSet.Count) { $offSet -join ', ' } else { '없음' })"
+$offNames = Get-OffNames
+"꺼진 안전장치: $(if ($offNames.Count) { $offNames -join ', ' } else { '없음' })"
 '다음 AI 호출부터 바로 적용됩니다.'

@@ -269,7 +269,9 @@ function Refresh-Settings {
         $page.Controls.Add($panel)
         $ruleTabs.TabPages.Add($page)
         foreach ($rule in $group.Group) {
-            $script:ruleBoxes[$rule.Name] = Add-Box $panel ('{0} · 최근 7일 {1}회' -f $rule.Title, $rule.Recent) $rule.Enabled
+            # Same threshold as FREQUENT in guard-hook.js; harness-self is never suggested.
+            $hint = if ($rule.Recent -ge 5 -and $rule.Enabled -and $rule.Name -ne 'harness-self') { ' · 일만 방해한다면 꺼도 됩니다' } else { '' }
+            $script:ruleBoxes[$rule.Name] = Add-Box $panel ('{0} · 최근 7일 {1}회{2}' -f $rule.Title, $rule.Recent, $hint) $rule.Enabled
             Add-Label $panel $rule.Description
         }
     }
