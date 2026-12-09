@@ -404,6 +404,8 @@ for (const host of ['claude', 'agy']) {
   assert.deepStrictEqual(JSON.parse(out), host === 'agy' ? { decision: 'allow' } : {}, `missing module allows (${host})`);
 }
 assert.ok(fs.readFileSync(path.join(bareDir, 'guard-log.jsonl'), 'utf8').trim().split('\n').every((l) => /"rule":"guard-error".*"target":"guard-file-missing"/.test(l)), 'missing module logged');
+const bareSum = execFileSync('node', [path.join(bareDir, 'guard-hook.js'), '--summary'], { stdio: ['pipe', 'pipe', 'ignore'] }).toString();
+assert.ok(/cannot load its files .*failed 2 times/.test(bareSum), `summary without modules still counts failures: ${bareSum}`);
 fs.rmSync(bareDir, { recursive: true, force: true });
 assert.deepStrictEqual(require('./guard-hook').summarize([JSON.stringify({ time: new Date().toISOString(), cli: 'claude', rule: 'guard-error', decision: 'allow' })]).length, 2, 'errors alone: nothing blocked + warning');
 fs.rmSync(path.join(tmp, 'guard-log.jsonl')); fs.mkdirSync(path.join(tmp, 'guard-log.jsonl')); // append now fails

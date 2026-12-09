@@ -338,8 +338,9 @@ if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($
 }
 "  CLAUDE.base.md, harness-reminder.md, harness-blocks.json ($Rules$blockStamp $HarnessVersion)"
 if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'guard'), 'create folder')) { New-Item -ItemType Directory -Force (Join-Path $p.claudeDir 'guard') | Out-Null }
-foreach ($f in 'harness-reminder.js', 'sync-harness.ps1', 'guard-hook.js', 'guard-hook.test.js', 'check-codex-hooks.js',
-    'guard\config.json', 'guard\settings.js', 'guard\shell.js', 'guard\checks.js', 'guard\decide.js', 'guard\log.js') {
+# guard-hook.js last: hooks already registered run it at once, so its modules must be in place first.
+foreach ($f in 'harness-reminder.js', 'sync-harness.ps1', 'guard-hook.test.js', 'check-codex-hooks.js',
+    'guard\config.json', 'guard\settings.js', 'guard\shell.js', 'guard\checks.js', 'guard\decide.js', 'guard\log.js', 'guard-hook.js') {
     if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir $f), 'copy')) {
         Copy-Item (Join-Path $h $f) (Join-Path $p.claudeDir $f) -Force
     }

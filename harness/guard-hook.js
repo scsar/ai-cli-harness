@@ -7,12 +7,19 @@ const LOG_MAX = 1024 * 1024;
 
 if (require.main === module && process.argv.includes('--summary')) {
   // For sync-harness.ps1 (점검하기.bat). No log yet: print nothing.
-  const { summarize } = guard('log');
   const fs = require('fs'), path = require('path');
   const files = ['guard-log.1.jsonl', 'guard-log.jsonl'].map((f) => path.join(__dirname, f)).filter((f) => fs.existsSync(f));
+  const lines = files.flatMap((f) => fs.readFileSync(f, 'utf8').split(/\r?\n/));
   let local = {};
   try { local = JSON.parse(fs.readFileSync(path.join(__dirname, 'harness-local.json'), 'utf8').replace(/^﻿/, '')); } catch { }
-  if (files.length) console.log(summarize(files.flatMap((f) => fs.readFileSync(f, 'utf8').split(/\r?\n/)), new Date(), 7,
+  let summarize;
+  try { ({ summarize } = guard('log')); } catch (e) {
+    // The guard cannot load its own files: still report how many calls went through unchecked.
+    const since = Date.now() - 7 * 864e5;
+    const failed = lines.filter((l) => { try { const e = JSON.parse(l); return e.rule === 'guard-error' && Date.parse(e.time) >= since; } catch { return false; } }).length;
+    console.log(`guard log: WARN the guard cannot load its files (${e.code || e.name}); it failed ${failed} times in the last 7 days and let those calls through. Reinstall the harness.`);
+  }
+  if (summarize && files.length) console.log(summarize(lines, new Date(), 7,
     { on: [].concat(local.on || []), off: [].concat(local.off || []) }).join('\n'));
 } else if (require.main === module) {
   const host = process.argv.slice(2).find((a) => !a.startsWith('--')) || 'claude';  // --probe may come first
