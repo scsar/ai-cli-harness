@@ -498,6 +498,10 @@ const often = summarize([...Array(5)].map((_, i) => ent(i, 'sed-inplace', i % 2 
   .concat([...Array(6)].map(() => ent(1, 'harness-self', 'deny', 'claude'))), now);
 assert.ok(often.some((l) => /hint: sed-inplace stopped 5 calls/.test(l)), 'hint counts ask and deny together');
 assert.ok(!often.some((l) => /hint: harness-self/.test(l)), 'harness-self never hinted');
+const offNow = summarize([...Array(5)].map((_, i) => ent(i, 'outside-project-write', 'ask', 'claude')), now);
+assert.ok(/outside-project-write/.test(offNow[1]) && !offNow.some((l) => l.includes('hint:')), 'count kept, no hint for a rule already off');
+assert.ok(summarize([...Array(5)].map((_, i) => ent(i, 'sed-inplace', 'deny', 'claude')), now, 7, { off: ['sed-inplace'] })
+  .every((l) => !l.includes('hint:')), 'no hint for a rule the user turned off');
 // Default-off rules: allowed unless listed under "on"; "off" cannot turn them on.
 const { DEFAULT_OFF } = require('./guard-hook');
 const outsideWrite = { cwd: __dirname, project_dir: __dirname, tool_name: 'Write', tool_input: { file_path: 'C:/harness-test-outside/x.txt' } };

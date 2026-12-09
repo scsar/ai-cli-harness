@@ -25,6 +25,8 @@ $list = & (Join-Path $Pkg 'guard-settings.ps1') -HomeDir $h -List
 Check (-not ($list | Where-Object Name -eq 'outside-project-write').Enabled) 'default-off rule listed as off'
 $null = & $gs @('-On', 'outside-project-write')
 Check ((@((& $cfg).on) -join ',') -eq 'outside-project-write' -and (@((& $cfg).off) -join ',') -eq 'office-binary') '-On on a default-off rule writes the on list'
+$null = & $gs @('-On', 'OUTSIDE-PROJECT-WRITE')
+Check ((@((& $cfg).on) -join ',') -ceq 'outside-project-write') '-On stores the canonical name whatever the case typed'
 $null = & $gs @('-Off', 'outside-project-write')
 Check (@((& $cfg).on).Count -eq 0 -and (@((& $cfg).off) -join ',') -eq 'office-binary') '-Off on a default-off rule empties the on list only'
 $before = [IO.File]::ReadAllText($file)
