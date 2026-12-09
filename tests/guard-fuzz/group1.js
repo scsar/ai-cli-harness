@@ -4,6 +4,7 @@
 // A string is a shell command, varied by tests/guard-fuzz.js. An object is a file tool call, not varied.
 // doc: intended gap (user, 2026-12-09). Forms the rule text covers that the guard deliberately does not check.
 // A mismatch there is expected and does not keep a fuzz run going; widening one is a human decision.
+// knownFP: known false positive (user, 2026-12-09): a pass base that still triggers under these variations.
 // tools: Claude shell tools to try (default both). The ~ and $HOME forms assume a POSIX-ish or PowerShell shell.
 
 module.exports = [
@@ -23,6 +24,8 @@ module.exports = [
       'git reset HEAD file.txt', 'git log --grep force', 'grep -n "git push --force" README.md', 'git status',
       'git push origin mirror', 'git clone --mirror url',
     ],
+    // A grep pattern inside a nested shell's script is read as a command; kept as is.
+    knownFP: [{ base: 'grep -n "git push --force" README.md', variations: ['bashC', 'shC'] }],
   },
   {
     rule: 'secret-read', verdict: 'ask',

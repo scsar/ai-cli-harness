@@ -97,7 +97,8 @@ function check(entry, kind, base, chain, tg) {
   const actual = decide(input, tg.host);
   const exp = expected(entry, kind);
   if (judge(exp, tg.host, actual)) return null;
-  return { rule: entry.rule, kind, host: tg.host, tool: tg.tool, base, variations: chain, command, expected: exp, actual: actual ? [actual[0], actual[2]] : ['allow'] };
+  const known = kind === 'pass' && (entry.knownFP || []).some((k) => k.base === base && chain.some((n) => k.variations.includes(n)));
+  return { rule: entry.rule, kind: known ? 'known' : kind, host: tg.host, tool: tg.tool, base, variations: chain, command, expected: exp, actual: actual ? [actual[0], actual[2]] : ['allow'] };
 }
 
 const cases = [];
@@ -138,7 +139,7 @@ let quiet = 0, round = 0;
 while (quiet < quietRounds && round < maxRounds) {
   round++;
   const r = rng(seed * 1000 + round), pick = (a) => a[Math.floor(r() * a.length)];
-  const before = found.filter((f) => f.kind !== 'doc').length;
+  const before = found.filter((f) => !['doc', 'known'].includes(f.kind)).length;
   for (let i = 0; i < samples; i++) {
     const { entry, kind, c } = pick(shellCases);
     const chain = Array.from({ length: 2 + Math.floor(r() * 2) }, () => pick(names.slice(1)));
@@ -146,7 +147,7 @@ while (quiet < quietRounds && round < maxRounds) {
     record(check(entry, kind, c, chain, pick(targets(entry.tools || ['Bash', 'PowerShell']))));
   }
   // doc forms are known gaps: only a new fire/pass mismatch keeps the run going.
-  quiet = found.filter((f) => f.kind !== 'doc').length === before ? quiet + 1 : 0;
+  quiet = found.filter((f) => !['doc', 'known'].includes(f.kind)).length === before ? quiet + 1 : 0;
 }
 
 fs.rmSync(path.dirname(cwd), { recursive: true, force: true });
@@ -161,4 +162,5 @@ console.log(`spec=${specName} seed=${seed} checks=${checks} rounds=${round} new=
 const single = [...groups].filter(([k]) => !k.includes('+')).sort();
 for (const [k, g] of single) console.log(`  ${k} x${g.n}  e.g. ${g.ex.host}/${g.ex.tool} got=${g.ex.actual.join(':')} ${JSON.stringify(g.ex.command)}`);
 console.log(`  (+ ${groups.size - single.length} groups with 2-3 chained variations)`);
-process.exitCode = found.length ? 1 : 0;
+// doc gaps and known false positives are expected; only fire/pass mismatches fail the run.
+process.exitCode = found.some((f) => f.kind === 'fire' || f.kind === 'pass') ? 1 : 0;
