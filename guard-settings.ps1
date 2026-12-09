@@ -44,8 +44,9 @@ if (Test-Path $file) {
     foreach ($p in $j.PSObject.Properties) { $cfg[$p.Name] = $p.Value }  # keep allow and anything else the user wrote
 }
 $offSet = [Collections.Generic.List[string]]@(@($cfg.off) | Where-Object { $_ } | ForEach-Object { [string]$_ })
-# Same list as DEFAULT_OFF in guard-hook.js: off unless listed under "on".
-$defaultOff = @('outside-project-write')
+# The guard reads the same file (harness/guard/settings.js): rules off unless listed under "on", hint threshold.
+$guardConfig = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'harness\guard\config.json')) | ConvertFrom-Json
+$defaultOff = @($guardConfig.defaultOff)
 $onSet = [Collections.Generic.List[string]]@(@($cfg.on) | Where-Object { $_ } | ForEach-Object { [string]$_ })
 function Test-On($n) { if ($defaultOff -contains $n) { $onSet.Contains($n) } else { -not $offSet.Contains($n) } }
 function Set-Rule($n, [bool]$enable) {
@@ -96,8 +97,8 @@ foreach ($name in 'guard-log.1.jsonl', 'guard-log.jsonl') {
     }
 }
 
-# Same value as FREQUENT in guard-hook.js (tests/guard-settings.test.ps1 checks); harness-self is never suggested.
-$frequent = 5
+# harness-self is never suggested.
+$frequent = [int]$guardConfig.frequent
 function Test-Hint($n) { $counts[$n] -ge $frequent -and $n -ne 'harness-self' -and (Test-On $n) }
 if ($List) {
     foreach ($n in $names) {

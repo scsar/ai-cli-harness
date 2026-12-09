@@ -244,6 +244,7 @@ $backup = Join-Path $HomeDir ".claude\backups\harness-install-$stamp"
 for ($i = 2; Test-Path $backup; $i++) { $backup = Join-Path $HomeDir ".claude\backups\harness-install-$stamp-$i" }  # same-second reinstall
 $targets = @('.claude\CLAUDE.md', '.claude\CLAUDE.base.md', '.claude\harness-reminder.md', '.claude\harness-reminder.js', '.claude\sync-harness.ps1',
     '.claude\guard-hook.js', '.claude\guard-hook.test.js', '.claude\check-codex-hooks.js', '.claude\harness-strict.json', '.claude\harness-blocks.json',
+    '.claude\guard\config.json', '.claude\guard\settings.js', '.claude\guard\shell.js', '.claude\guard\checks.js', '.claude\guard\decide.js', '.claude\guard\log.js',
     '.claude\settings.json', '.codex\hooks.json', '.codex\AGENTS.md',
     '.gemini\GEMINI.md', '.gemini\config\hooks.json', '.gemini\antigravity-cli\settings.json')
 if ($realHome -and $has.codex -and ($selectedPlugins -contains 'ponytail' -or $selectedPlugins -contains 'caveman') -and (Get-Command codex -ErrorAction SilentlyContinue)) {
@@ -336,7 +337,10 @@ if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($
     [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-blocks.json'), (ConvertTo-Json @{ blocks = @($blocks); pstack = [bool]$Pstack; noPlugins = [bool]$NoPlugins; plugins = $pluginChoice } -Compress) + "`n", $utf8)
 }
 "  CLAUDE.base.md, harness-reminder.md, harness-blocks.json ($Rules$blockStamp $HarnessVersion)"
-foreach ($f in 'harness-reminder.js', 'sync-harness.ps1', 'guard-hook.js', 'guard-hook.test.js', 'check-codex-hooks.js') {
+if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'guard'), 'create folder')) { New-Item -ItemType Directory -Force (Join-Path $p.claudeDir 'guard') | Out-Null }
+# guard-hook.js last: hooks already registered run it at once, so its modules must be in place first.
+foreach ($f in 'harness-reminder.js', 'sync-harness.ps1', 'guard-hook.test.js', 'check-codex-hooks.js',
+    'guard\config.json', 'guard\settings.js', 'guard\shell.js', 'guard\checks.js', 'guard\decide.js', 'guard\log.js', 'guard-hook.js') {
     if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir $f), 'copy')) {
         Copy-Item (Join-Path $h $f) (Join-Path $p.claudeDir $f) -Force
     }

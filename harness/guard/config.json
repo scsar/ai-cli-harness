@@ -1,0 +1,4 @@
+{
+  "defaultOff": ["outside-project-write"],
+  "frequent": 5
+}

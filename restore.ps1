@@ -25,6 +25,7 @@ function Get-RelFiles($dir) {
 # Keep in sync with $targets in install.ps1: every file the install may create or change.
 $installTargets = @('.claude\CLAUDE.md', '.claude\CLAUDE.base.md', '.claude\harness-reminder.md', '.claude\harness-reminder.js', '.claude\sync-harness.ps1',
     '.claude\guard-hook.js', '.claude\guard-hook.test.js', '.claude\check-codex-hooks.js', '.claude\harness-strict.json', '.claude\harness-blocks.json',
+    '.claude\guard\config.json', '.claude\guard\settings.js', '.claude\guard\shell.js', '.claude\guard\checks.js', '.claude\guard\decide.js', '.claude\guard\log.js',
     '.claude\settings.json', '.codex\hooks.json', '.codex\AGENTS.md', '.codex\config.toml',
     '.gemini\GEMINI.md', '.gemini\config\hooks.json', '.gemini\antigravity-cli\settings.json')
 
