@@ -689,7 +689,7 @@ function summarize(lines, now = new Date(), days = 7, opts = {}) {
   const frequent = [...perRule].filter(([rule, n]) => n >= FREQUENT && rule !== 'harness-self' && ruleOn(rule, opts));
   return [`guard log (last ${days} days): ${total} blocked or asked`, ...top.map((g) =>
     `  ${String(g.rule).padEnd(12)} ${String(g.decision).padEnd(5)} ${String(g.n).padStart(3)}  (${Object.entries(g.cli).map(([c, n]) => `${c} ${n}`).join(', ')})`),
-    ...frequent.map(([rule, n]) => `  hint: ${rule} stopped ${n} calls. If it only gets in the way, turn it off in 안전장치-설정하기.bat.`)];
+    ...frequent.map(([rule, n]) => `  hint: ${rule} stopped ${n} calls. If it only gets in the way, turn it off in the guard settings (guard-settings.ps1).`)];
 }
 // Blocks in the summary window at which a rule gets the "turn it off" hint (also used by guard-settings.ps1).
 const FREQUENT = 5;
