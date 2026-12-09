@@ -16,12 +16,8 @@ It installs one shared set of working rules into all three tools, and enforces t
 | `git push --force`, `reset --hard` or `--no-verify` without asking | Claude asks you first; Codex and agy block it |
 | The AI edits or deletes the harness's own hook settings or rule files and **switches the guard off** | Claude asks you first; Codex and agy block it |
 | The AI reads `.env` or an SSH key and **the secret ends up in the chat** | Claude asks you first; Codex and agy block it |
-| The AI changes, deletes or sends things without asking | The rules make it show a plan and wait for your approval, and move files to a backup instead of deleting them |
-| Rules live only in Claude, so Codex and agy do as they please | One rule source is copied to all three tools, and a check warns you about missing hooks |
 
-There are two rule sets: `basic` for non-developers (plain Korean) and `dev` for developers (git, encoding,
-debugging, verification, review). On top of that you can pick domain blocks, each adding rules and guard checks
-for its field:
+Pick `basic` (non-developers) or `dev` (developers), then add domain blocks; each adds rules and guard checks for its field:
 
 | Block | For | Guard |
 |---|---|---|
