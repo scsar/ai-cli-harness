@@ -43,6 +43,7 @@ The user is not a developer. Assume they do not know code or command lines.
 - Ask again when the result or scope changes, the user must make a new decision, or a separate approval below applies.
 - If a tool needs permission, use the tool's approval prompt for that action without a separate chat question. If blocked, continue other approved work that does not depend on it. Report a denied action as blocked and never retry it by another route. The same-problem retry limit still applies.
 - Exception: a single tiny edit the user asked for directly (e.g. one typo) can run right away.
+- After checking or reviewing something, list the most important problems first, then end with what you would fix and ask whether to go ahead. Do not stop at the list.
 
 ### Ask separately, even inside an approved plan
 - Deleting files or data. Offer to move them to a backup folder instead.
