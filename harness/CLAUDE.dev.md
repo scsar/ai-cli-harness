@@ -71,6 +71,8 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Ask again if the goal or scope would change, approved assumptions no longer hold and require a user decision, or section 2 requires separate consent.
 - If the host requires a tool permission, use its approval prompt for that action without a separate chat question. Continue independent approved work while blocked. Report a denied action as blocked and never retry that action by another route. The same-problem retry limit still applies.
 - Exception: a single trivial, reversible local edit the user explicitly asked for (e.g. "fix this typo") can run directly.
+- After a review, verification or investigation: rank findings by impact, list items outside the asked scope separately in one line each, then end with a fix plan (what, files, checks) and ask whether to proceed. Do not stop at the findings list.
+- Running as a dispatched worker or reviewer for another agent: end with the fix plan; the calling agent asks the user.
 
 ### Scope
 - Change only what the task needs. No unrelated refactors, reformatting or renames. Report other problems you notice; do not fix them unasked.
