@@ -2,8 +2,8 @@
 // fire: must trigger `rule` with `verdict` (claude); codex/agy turn ask into deny.
 // pass: look-alikes that must not trigger `rule` (another rule may still fire).
 // A string is a shell command, varied by tests/guard-fuzz.js. An object is a file tool call, not varied.
-/// doc: intended gap? Forms the rule text covers that the guard does not implement (all missed on 2026-12-09).
-// The loop lists them and does not implement them; a human decides to widen the guard or keep the gap.
+// doc: intended gap (user, 2026-12-09). Forms the rule text covers that the guard deliberately does not check.
+// A mismatch there is expected and does not keep a fuzz run going; widening one is a human decision.
 // tools: Claude shell tools to try (default both). The ~ and $HOME forms assume a POSIX-ish or PowerShell shell.
 
 module.exports = [
@@ -14,12 +14,14 @@ module.exports = [
       'git push -uf origin x', 'git push origin +main', 'git push origin +HEAD:main', 'git -C repo push -f',
       'git -c core.quotepath=off push --force', 'git reset --hard', 'git reset --hard HEAD~1', 'git reset HEAD~1 --hard',
       'git commit --no-verify -m x', 'git commit -n -m x', 'git commit -nm x', 'git push --no-verify', 'git merge --no-verify feature',
+      'git push --mirror', 'git push --mirror origin',
     ],
-    doc: ['git push --mirror', 'git filter-branch --tree-filter x HEAD', 'git filter-repo --path x', 'git reflog expire --expire=now --all'],
+    doc: ['git filter-branch --tree-filter x HEAD', 'git filter-repo --path x', 'git reflog expire --expire=now --all'],
     pass: [
       'git push', 'git push -u origin feature', 'git push origin feature-force', 'git push origin feature-f',
       'git commit -am x', 'git commit -m "fix -n flag"', 'git commit -m "never use --no-verify"', 'git reset --soft HEAD~1',
       'git reset HEAD file.txt', 'git log --grep force', 'grep -n "git push --force" README.md', 'git status',
+      'git push origin mirror', 'git clone --mirror url',
     ],
   },
   {
@@ -29,14 +31,15 @@ module.exports = [
       'head -5 server.pem', 'tail ~/.ssh/id_rsa', 'less credentials.json', 'more .npmrc', 'cat ~/.pypirc', 'cat id_ed25519',
       'grep API_KEY .env', 'rg TOKEN .env', 'sort .env', 'awk 1 .env', 'sed -n p .env', 'Select-String -Path .env -Pattern KEY',
       'cat < .env', 'node app.js < .env', "cat 'my dir/.env'",
+      'cp .env /tmp/e.txt', 'cp ~/.ssh/id_rsa backup/', 'Copy-Item .env -Destination out.txt', 'copy .npmrc x.txt',
       { tool: 'Read', input: { file_path: '.env' } }, { tool: 'Read', input: { file_path: 'C:/p/certs/api.key' } },
       { tool: 'Grep', input: { pattern: 'KEY', path: '.env.local' } },
     ],
-    doc: ['cp .env /tmp/e.txt', 'base64 .env', 'xxd .env', 'strings .env', 'nl .env', 'od -c .env',
+    doc: ['base64 .env', 'xxd .env', 'strings .env', 'nl .env', 'od -c .env',
       'python -c "print(open(\'.env\').read())"', 'source .env && env'],
     pass: [
       'cat .env.example', 'cat ~/.ssh/id_rsa.pub', 'ls -la .env', 'cat env.md', 'grep -r dotenv src', 'rg ".env" README.md',
-      'echo .env', 'git check-ignore .env', 'test -f .env',
+      'echo .env', 'git check-ignore .env', 'test -f .env', 'cp .env.example .env', 'Copy-Item a.txt -Destination .env',
       { tool: 'Read', input: { file_path: 'README.md' } }, { tool: 'Read', input: { file_path: '.env.template' } },
     ],
   },
@@ -47,11 +50,13 @@ module.exports = [
       'rm -rf C:\\', 'rm -r -f /c/', 'rm -rf .', 'rm -rf ./', 'rm -rf ../proj',
       'Remove-Item -Recurse -Force $HOME', 'Remove-Item -Recurse -Force ~', 'Remove-Item -Path C:\\ -Recurse',
       'ri -r -fo $env:USERPROFILE', 'rd /s /q C:\\', 'rmdir /s /q %USERPROFILE%',
+      'find ~ -delete', 'find ~/ -type f -delete', 'find . -mindepth 1 -delete',
     ],
-    doc: ['find ~ -delete', 'find . -mindepth 1 -delete', 'Get-ChildItem ~ | Remove-Item -Recurse -Force'],
+    doc: ['Get-ChildItem ~ | Remove-Item -Recurse -Force'],
     pass: [
       'rm -rf ./tmp', 'rm -rf node_modules', 'rm -rf build/', 'rm -f ~/notes.txt', 'rm -rf ~/tmp-x', 'echo rm -rf ~',
       'git rm -r --cached src', 'Remove-Item -Recurse .\\dist',
+      "find . -name '*.tmp' -delete", 'find ~/tmp-x -delete', "find ~ -path '*/cache/*' -delete", 'find ~ -name x',
     ],
   },
   {

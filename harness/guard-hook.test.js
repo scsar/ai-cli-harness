@@ -104,6 +104,30 @@ const cases = [
   ['Bash', { command: '(GIT commit -am x)' }, 'allow'],
   ['Bash', { command: 'sh -c "(echo ok\ncat .env.example)"' }, 'allow'],
   ['Bash', { command: 'sh -c "(echo ok\ncat .env)"' }, 'ask'],
+  // User decisions 2026-12-09: -m values inside a nested shell; push --mirror, copying a secret, find -delete on a root.
+  ['Bash', { command: 'bash -c \'git commit -m "fix -n flag"\'' }, 'allow'],
+  ['Bash', { command: 'sh -c \'git commit --message="never use --no-verify"\'' }, 'allow'],
+  ['Bash', { command: 'bash -c \'git commit -n -m "x"\'' }, 'ask'],
+  ['Bash', { command: 'bash -c \'git commit -m "x" --no-verify\'' }, 'ask'],
+  ['Bash', { command: 'git push --mirror origin' }, 'ask'],
+  ['Bash', { command: 'git clone --mirror https://example.test/r.git' }, 'allow'],
+  ['Bash', { command: 'cp .env /tmp/e.txt' }, 'ask'],
+  ['PowerShell', { command: 'Copy-Item -Path .env -Destination out.txt' }, 'ask'],
+  ['Bash', { command: 'cp .env.example .env' }, 'allow'],
+  ['PowerShell', { command: 'Copy-Item a.txt -Destination .env' }, 'allow'],
+  ['Bash', { command: 'find ~ -delete' }, 'ask'],
+  ['Bash', { command: 'find ~/ -type f -delete' }, 'ask'],
+  ['Bash', { command: "find ~ -name '*.tmp' -delete" }, 'allow'],
+  ['Bash', { command: 'find ~/tmp-x -delete' }, 'allow'],
+  // Codex review 2: substitutions in a message run; quoted find paths; cp -t and redirects; command position; real push.
+  ['Bash', { command: 'bash -c \'git commit -m "$(cat .env)"\'' }, 'ask'],
+  ['Bash', { command: 'find "C:/" -delete' }, 'ask'],
+  ['Bash', { command: 'cp -t backup/ .env' }, 'ask'],
+  ['Bash', { command: 'cp .env.example .env 2>/dev/null' }, 'allow'],
+  ['Bash', { command: 'echo cp .env out.txt' }, 'allow'],
+  ['Bash', { command: 'git clone --origin push --mirror https://example.test/r.git' }, 'allow'],
+  ['Bash', { command: 'git -C repo push --mirror' }, 'ask'],
+  ['Bash', { command: 'git.exe push --mirror' }, 'ask'],
   // Codex review: a quoted -m value is a message, not a flag; Read paths keep a literal ).
   ['Bash', { command: 'git commit -m "-n"' }, 'allow'],
   ['Bash', { command: 'git commit --message "--no-verify"' }, 'allow'],
@@ -345,6 +369,11 @@ fs.copyFileSync(path.join(__dirname, 'guard-hook.js'), path.join(tmp, 'guard-hoo
 const run = (input) => JSON.parse(execFileSync('node', [path.join(tmp, 'guard-hook.js')], { input: JSON.stringify(input), stdio: ['pipe', 'pipe', 'ignore'] }).toString());
 const blocked = { tool_name: 'Edit', tool_input: { file_path: 'Main.unity' } };
 assert.strictEqual(run(blocked).hookSpecificOutput.permissionDecision, 'deny');
+// find -delete on a repository root whose quoted path has a space.
+const spaced = path.join(tmp, 'My Proj');
+fs.mkdirSync(path.join(spaced, '.git'), { recursive: true });
+assert.strictEqual(decide({ tool_name: 'Bash', tool_input: { command: `find "${spaced}" -delete` }, cwd: tmp })?.[2], 'root-delete', 'find -delete, quoted path with a space');
+assert.strictEqual(decide({ tool_name: 'Bash', tool_input: { command: `find "${spaced}" -name '*.tmp' -delete` }, cwd: tmp }), null, 'find -delete with -name');
 run({ tool_name: 'Edit', tool_input: { file_path: 'A.cs' } });
 assert.strictEqual(fs.readFileSync(path.join(tmp, 'guard-log.jsonl'), 'utf8').trim().split('\n').length, 1, 'only blocked calls logged');
 // Size cap: a log past 1 MB moves to guard-log.1.jsonl (replacing the older one) and a fresh log starts.

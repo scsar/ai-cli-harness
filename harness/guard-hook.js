@@ -25,6 +25,8 @@ const GIT_RISKY = [
   // [^|;&\n]: stay inside one command; the next line is another command.
   // -f may sit in a short-flag cluster (-uf); the shell drops quotes around a flag ('--force').
   [/\bgit\b[^|;&\n]*\bpush\b[^|;&\n]*\s['"]?((--force(-with-lease)?|-[a-zA-Z]*f[a-zA-Z]*)['"]?(\s|=|$)|\+\S)/m, 'git push --force'],
+  // --mirror force-updates and deletes every remote ref.
+  [/\bgit(?:\.exe)?(?:\s+(?:-[Cc]\s+\S+|-\S+))*\s+push\b[^|;&\n]*\s--mirror\b/, 'git push --mirror'],
   [/\bgit\b[^|;&\n]*\breset\b[^|;&\n]*\s--hard\b/, 'git reset --hard'],
   [/\bgit\b[^|;&\n]*\s(--no-verify|--no-gpg-sign)\b/, 'git --no-verify / --no-gpg-sign'],
   // git commit -n is --no-verify.
@@ -69,7 +71,22 @@ const readArgs = (tool, args) => {
 const INPUT_REDIRECT = /(?<!<)<(?!<)\s*['"]?([^\s'"|;&<>]+)/g; // node app.js < .env (not <<< or <<EOF)
 // Line continuations (bash \, PowerShell `) keep the reader's arguments on one logical line.
 const readsSecret = (c) => [...c.replace(/[\\`]\r?\n/g, ' ').matchAll(READER)].some((m) => readArgs(m[1], m[2]).some((a) => isSecret(a.replace(/[)'"]+$/, '')))) // (cat .env) in a quoted script
-  || [...stripQuoted(c).matchAll(INPUT_REDIRECT)].some((m) => isSecret(m[1]));
+  || [...stripQuoted(c).matchAll(INPUT_REDIRECT)].some((m) => isSecret(m[1]))
+  || [...c.matchAll(COPIER)].some((m) => copySources(m[1]).some(isSecret));
+// Copying a secret file reads it; the destination (cp .env.example .env) is not read.
+// Command position only: `echo cp .env out.txt` copies nothing.
+const COPIER = /(?:^|[;&|(\n])\s*(?:cp|copy|cpi|Copy-Item)(?:\.exe)?\s+([^;&|\r\n]*)/gi;
+const copySources = (body) => {
+  const t = words(body.replace(/(?:^|\s)\d*>>?\s*\S+/g, ' ')), out = []; // redirects (2>/dev/null) are no arguments
+  let dest = false;
+  for (let i = 0; i < t.length; i++) {
+    // -Destination (PowerShell) and -t/--target-directory (GNU cp) name the target; the rest are sources.
+    if (/^(?:-Destination|--target-directory)(?:[:=]|$)/i.test(t[i]) || t[i] === '-t') { dest = true; if (!/[:=]/.test(t[i])) i++; continue; }
+    const a = t[i].replace(/^-(?:Path|LiteralPath):/i, '');
+    if (!a.startsWith('-')) out.push(a);
+  }
+  return dest ? out : out.slice(0, -1);
+};
 // Scripts handed to a nested shell (bash -c "...", powershell -Command "...") are commands, not prose.
 const NESTED_SHELL = /(?:^|[\s;&|(])(?:bash|sh|zsh|powershell|pwsh|cmd)(?:\.exe)?\s+[-/]/i;
 // Test the command without quoted prose, plus each quoted part when a nested shell runs it.
@@ -157,7 +174,10 @@ const normalizeCmd = (cmd) => splitOps(commandWords(unquoteFlags(joinLines(cmd))
 const allowText = (cmd) => dropComments(dropHeredocs(String(cmd || '')));
 const clean = (cmd) => normalizeCmd(allowText(cmd));
 // A script inside a nested shell's quotes gets the same treatment.
-const inner = (q) => normalizeCmd(dropComments(q));
+// Its quoted -m/--message value is message text, as at the top level (where quoted prose is dropped).
+const MESSAGE_VALUE = /((?:^|\s)(?:-[a-zA-Z]*m|--message)(?:\s+|=))(["'])(?:(?!\2)[\s\S])*\2/g;
+// A value with $( or ` runs a command, so it stays.
+const inner = (q) => normalizeCmd(dropComments(q).replace(MESSAGE_VALUE, (m, pre) => (/[$`]/.test(m.slice(pre.length)) ? m : `${pre}""`)));
 
 // Map each host's PreToolUse input to { ps, cmd, writePaths, readPaths }.
 // Codex runs PowerShell through a tool named "Bash"; agy's run_command shell is unknown: check the PowerShell rules too.
@@ -217,8 +237,13 @@ function deletesRoot(command, input) {
   const normalizePath = p => path.resolve(cwd, p).replace(/[\\]+$/, '').toLowerCase();
   const roots = [home, path.join(home, 'Documents'), process.env.OneDrive && path.join(process.env.OneDrive, 'Documents'),
     process.env.CLAUDE_PROJECT_DIR, input.project_dir].filter(Boolean).map(normalizePath);
-  for (const match of command.matchAll(remove)) {
-    for (let arg of words(match[1])) {
+  // find PATH ... -delete empties PATH the same way, unless a test picks only some files (-name '*.tmp').
+  const findDelete = /(?:^|[;&|(\n])\s*find(?:\.exe)?\s+("[^"]*"|'[^']*'|\S+)([^;&|\n]*)\s-delete\b/gi;
+  const picks = /\s-(?:i?name|i?path|i?wholename|i?regex|newer\w*|[acm]time|[acm]min|size|user|group|perm|empty|links|inum)\b/i;
+  const finds = [...command.matchAll(findDelete)].filter(m => !picks.test(m[2])).map(m => words(m[1]));
+  const lists = [...[...command.matchAll(remove)].map(m => words(m[1])), ...finds];
+  for (const list of lists) {
+    for (let arg of list) {
       arg = arg.replace(/^-(?:LiteralPath|Path):/i, '');
       if (/^-|^\/[sqfp]$/i.test(arg)) continue;
       if (arg === '*') arg = '.';
