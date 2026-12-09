@@ -366,6 +366,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs'), os = require('os'), path = require('path');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-test-'));
 fs.copyFileSync(path.join(__dirname, 'guard-hook.js'), path.join(tmp, 'guard-hook.js'));
+fs.cpSync(path.join(__dirname, 'guard'), path.join(tmp, 'guard'), { recursive: true });
 const run = (input) => JSON.parse(execFileSync('node', [path.join(tmp, 'guard-hook.js')], { input: JSON.stringify(input), stdio: ['pipe', 'pipe', 'ignore'] }).toString());
 const blocked = { tool_name: 'Edit', tool_input: { file_path: 'Main.unity' } };
 assert.strictEqual(run(blocked).hookSpecificOutput.permissionDecision, 'deny');
