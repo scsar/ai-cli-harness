@@ -76,8 +76,9 @@ if ($Off -or $On -or $PSBoundParameters.ContainsKey('ProtectedFolders')) {
     foreach ($n in @($Off -split '[,\s]+') + @($On -split '[,\s]+') | Where-Object { $_ }) {
         if (-not $rules.Contains($n)) { Stop-Settings "없는 규칙 이름입니다: $n (있는 이름: $($rules.Keys -join ', '))" }
     }
-    foreach ($n in $Off -split '[,\s]+' | Where-Object { $_ }) { Set-Rule $n $false }
-    foreach ($n in $On -split '[,\s]+' | Where-Object { $_ }) { Set-Rule $n $true }
+    # The guard compares names case-sensitively: store the canonical key, not what was typed.
+    foreach ($n in $Off -split '[,\s]+' | Where-Object { $_ }) { Set-Rule ($names | Where-Object { $_ -eq $n }) $false }
+    foreach ($n in $On -split '[,\s]+' | Where-Object { $_ }) { Set-Rule ($names | Where-Object { $_ -eq $n }) $true }
     Save
     $offNames = Get-OffNames
     "꺼진 안전장치: $(if ($offNames.Count) { $offNames -join ', ' } else { '없음' })"

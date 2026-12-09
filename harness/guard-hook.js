@@ -541,6 +541,7 @@ function unitySceneChange(input, host) {
 // Rules that stay off unless harness-local.json lists them under "on" (mostly false alarms in normal work).
 // guard-settings.ps1 keeps the same list; tests/guard-settings.test.ps1 checks they match.
 const DEFAULT_OFF = ['outside-project-write'];
+const ruleOn = (rule, opts) => (DEFAULT_OFF.includes(rule) ? (opts.on || []).includes(rule) : !(opts.off || []).includes(rule));
 
 function decide(input, host = 'claude', opts = {}) {
   const n = normalize(input, host);
@@ -549,7 +550,7 @@ function decide(input, host = 'claude', opts = {}) {
   const ask = prompt ? 'ask' : 'deny';
   const self = prompt ? '' : ' No approval prompt is available here: if the user wants it, they run it themselves.';
   // harness-local.json (the user's own file): rules turned off (or on, for DEFAULT_OFF), and commands or paths always allowed.
-  const on = (rule) => (DEFAULT_OFF.includes(rule) ? (opts.on || []).includes(rule) : !(opts.off || []).includes(rule));
+  const on = (rule) => ruleOn(rule, opts);
   const targets = [n.cmd, ...(n.writePaths || []), ...(n.readPaths || [])].filter(Boolean);
   if ((opts.allow || []).some((re) => targets.some((s) => re.test(s)))) return null;
   // Hard denies first: an approval for one part of a command must not let a forbidden part through.
@@ -666,7 +667,8 @@ function logEntry(input, host, d, now = new Date()) {
 const LOG_MAX = 1024 * 1024;
 
 // Counts of blocked/asked calls in the last `days` days, top 5 rules; broken lines are skipped.
-function summarize(lines, now = new Date(), days = 7) {
+// opts: the current on/off lists, so a rule that is already off gets no hint.
+function summarize(lines, now = new Date(), days = 7, opts = {}) {
   const since = now.getTime() - days * 864e5, groups = new Map();
   let total = 0;
   for (const line of lines) {
@@ -684,10 +686,10 @@ function summarize(lines, now = new Date(), days = 7) {
   const perRule = new Map();
   for (const g of groups.values()) perRule.set(g.rule, (perRule.get(g.rule) || 0) + g.n);
   // harness-self is never suggested: switching off the guard's own protection should not look routine.
-  const frequent = [...perRule].filter(([rule, n]) => n >= FREQUENT && rule !== 'harness-self');
+  const frequent = [...perRule].filter(([rule, n]) => n >= FREQUENT && rule !== 'harness-self' && ruleOn(rule, opts));
   return [`guard log (last ${days} days): ${total} blocked or asked`, ...top.map((g) =>
     `  ${String(g.rule).padEnd(12)} ${String(g.decision).padEnd(5)} ${String(g.n).padStart(3)}  (${Object.entries(g.cli).map(([c, n]) => `${c} ${n}`).join(', ')})`),
-    ...frequent.map(([rule, n]) => `  hint: ${rule} stopped ${n} calls. If it only gets in the way, turn it off in 안전장치-설정하기.bat.`)];
+    ...frequent.map(([rule, n]) => `  hint: ${rule} stopped ${n} calls. If it only gets in the way, turn it off in the guard settings (guard-settings.ps1).`)];
 }
 // Blocks in the summary window at which a rule gets the "turn it off" hint (also used by guard-settings.ps1).
 const FREQUENT = 5;
@@ -696,7 +698,10 @@ if (require.main === module && process.argv.includes('--summary')) {
   // For sync-harness.ps1 (점검하기.bat). No log yet: print nothing.
   const fs = require('fs'), path = require('path');
   const files = ['guard-log.1.jsonl', 'guard-log.jsonl'].map((f) => path.join(__dirname, f)).filter((f) => fs.existsSync(f));
-  if (files.length) console.log(summarize(files.flatMap((f) => fs.readFileSync(f, 'utf8').split(/\r?\n/))).join('\n'));
+  let local = {};
+  try { local = JSON.parse(fs.readFileSync(path.join(__dirname, 'harness-local.json'), 'utf8').replace(/^﻿/, '')); } catch { }
+  if (files.length) console.log(summarize(files.flatMap((f) => fs.readFileSync(f, 'utf8').split(/\r?\n/)), new Date(), 7,
+    { on: [].concat(local.on || []), off: [].concat(local.off || []) }).join('\n'));
 } else if (require.main === module) {
   const host = process.argv.slice(2).find((a) => !a.startsWith('--')) || 'claude';  // --probe may come first
   // agy treats a reply without "decision" as deny, so allow must be explicit there.
