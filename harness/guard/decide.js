@@ -1,5 +1,5 @@
 const { ruleOn } = require('./settings');
-const { UNITY_EXT, PS_WRITE, SED_INPLACE, GIT_RISKY, patchPaths, PATCH_REPLACES, isSecret, glueQuoted, readsSecret, scan, dropProseKeepPaths, RUNS_GUARD_SWITCH, isHarnessFile, normalize } = require('./shell');
+const { UNITY_EXT, PS_WRITE, SED_INPLACE, GIT_RISKY, patchPaths, PATCH_REPLACES, isSecret, glueQuoted, readsSecret, scan, dropProse, dropProseKeepPaths, RUNS_GUARD_SWITCH, isHarnessFile, normalize } = require('./shell');
 const { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, DEPLOY, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange } = require('./checks');
 const { maskSecrets } = require('./log');
 
@@ -22,7 +22,7 @@ function decide(input, host = 'claude', opts = {}) {
     if (on('ps-write') && n.ps && PS_WRITE.test(n.cmd))
       return ['deny', 'Harness: never write code/text files through PowerShell (Set-Content/Out-File/>) - it corrupts Korean text (PowerShell 5.1 > writes UTF-16). Use the Edit/Write tools, or run the program through cmd so the bytes stay as they are: cmd /c "python gen.py > out.csv".', 'ps-write'];
     // every shell: Git's sed is on PATH for PowerShell too
-    if (on('sed-inplace') && scan(n.cmd, (c) => SED_INPLACE.test(c)))
+    if (on('sed-inplace') && scan(n.cmd, (c) => SED_INPLACE.test(dropProse(c, true))))
       return ['deny', 'Harness: no `sed -i` - it converts CRLF files to LF. Use the Edit tool (or Python with explicit binary/newline handling).', 'sed-inplace'];
   }
   if (on('office-binary') && blockOn(opts, 'office') && (n.writePaths || []).some((p) => OFFICE_BINARY.test(p)))
@@ -43,7 +43,7 @@ function decide(input, host = 'claude', opts = {}) {
   }
   if (on('git-risky') && n.cmd) {
     for (const [re, name] of GIT_RISKY) {
-      if (scan(n.cmd, (c) => re.test(c))) return [ask, `Harness: ${name} needs explicit user approval for this specific action.${self}`, 'git-risky'];
+      if (scan(n.cmd, (c) => re.test(dropProse(c, true)))) return [ask, `Harness: ${name} needs explicit user approval for this specific action.${self}`, 'git-risky'];
     }
   }
   if (on('harness-self') && ((n.writePaths || []).some(isHarnessFile) || (n.cmd && scan(n.cmd, (c) => writeTargets(c, true).some(isHarnessFile) || RUNS_GUARD_SWITCH.test(c), dropProseKeepPaths))))
@@ -51,7 +51,7 @@ function decide(input, host = 'claude', opts = {}) {
   if (blockOn(opts, 'web') && n.cmd) {
     if (on('db-destructive') && (dbWipe(n.cmd) || scan(n.cmd, dbWipe)))
       return [ask, `Harness: this command can wipe a database. Print which database it targets and get explicit user approval for this specific command.${self}`, 'db-destructive'];
-    if (on('deploy') && scan(n.cmd, (c) => DEPLOY.test(c)))
+    if (on('deploy') && scan(n.cmd, (c) => DEPLOY.test(dropProse(c, true))))
       return [ask, `Harness: production deploy or package publish needs explicit user approval for this specific command.${self}`, 'deploy'];
   }
   if (on('secret-read') && ((n.cmd && scan(n.cmd, readsSecret, glueQuoted)) || (n.readPaths || []).some(isSecret)))
