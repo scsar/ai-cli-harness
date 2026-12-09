@@ -798,7 +798,9 @@ if (require.main === module && process.argv.includes('--summary')) {
     else if (d) out = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: d[0], permissionDecisionReason: d[1] } };
   } catch (e) {
     process.stderr.write(`guard-hook: ${e.message}\n`);
-    try { appendLog({ time: new Date().toISOString(), cli: host, tool: '', rule: GUARD_ERROR, decision: 'allow', target: maskSecrets(String(e.message)).slice(0, 200) }); } catch { }
+    // Only an error kind: messages can quote the hook input (file contents, secrets). --probe never decides, so its I/O errors are not guard failures.
+    const kind = e instanceof SyntaxError ? 'invalid-hook-json' : String(e.name || 'Error');
+    if (!process.argv.includes('--probe')) try { appendLog({ time: new Date().toISOString(), cli: host, tool: '', rule: GUARD_ERROR, decision: 'allow', target: kind }); } catch { }
   }
   process.stdout.write(JSON.stringify(out));
 }
