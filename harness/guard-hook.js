@@ -13,18 +13,20 @@ const PS_REDIRECT = new RegExp(`(^|[^0-9&]|\\s1)>>?\\s*['"]?[^\\s'"|;]*${CODE_TA
 // Drop quoted strings (e.g. a search pattern "> a.txt") unless they are the redirect target itself.
 const stripQuoted = (cmd) => cmd.replace(/((?:<|>>?)\s*)?(["'])(?:(?!\2).)*\2/g, (m, redir) => (redir ? m : '""'));
 // Nested PowerShell (powershell -Command "echo x > a.cs"): the script sits inside quotes, so check each quoted part too.
-const quotedParts = (cmd) => [...cmd.matchAll(/(["'])((?:(?!\1).)*)\1/g)].map((m) => m[2]);
+const quotedParts = (cmd) => [...cmd.matchAll(/(["'])((?:(?!\1)[\s\S])*)\1/g)].map((m) => m[2]);
 const PS_WRITE = {
   test: (cmd) => PS_CMDLET.test(cmd) || PS_REDIRECT.test(stripQuoted(cmd))
     || (NESTED_PS.test(dropProse(cmd)) && quotedParts(cmd).some((q) => PS_CMDLET.test(q) || PS_REDIRECT.test(stripQuoted(q)))),
 };
 // sed in command position (also after xargs/sudo/env or find -exec), so `rg sed -i README.md` is a search.
-const SED_INPLACE = /(?:^|[;&|(]|-exec)\s*(?:(?:xargs|sudo|env|command)\s+(?:-\S+\s+)*)?sed(?:\.exe)?(?:\s[^|;&\n]*?)?\s(-[a-zA-Z]*i[a-zA-Z.]*|--in-place)(\s|=|$|['"])/m;
+const SED_INPLACE = /(?:^|[;&|(]|-exec)\s*(?:(?:xargs|sudo|env|command)(?:\.exe)?\s+(?:-\S+\s+)*)?sed(?:\.exe)?(?:\s[^|;&\n]*?)?\s(-[a-zA-Z]*i[a-zA-Z.]*|--in-place)(\s|=|$|['"])/m;
 const GIT_RISKY = [
   // `+ref` in a push refspec forces that ref too (also when quoted: "+main").
   // [^|;&\n]: stay inside one command; the next line is another command.
   // -f may sit in a short-flag cluster (-uf); the shell drops quotes around a flag ('--force').
   [/\bgit\b[^|;&\n]*\bpush\b[^|;&\n]*\s['"]?((--force(-with-lease)?|-[a-zA-Z]*f[a-zA-Z]*)['"]?(\s|=|$)|\+\S)/m, 'git push --force'],
+  // --mirror force-updates and deletes every remote ref.
+  [/\bgit(?:\.exe)?(?:\s+(?:-[Cc]\s+\S+|-\S+))*\s+push\b[^|;&\n]*\s--mirror\b/, 'git push --mirror'],
   [/\bgit\b[^|;&\n]*\breset\b[^|;&\n]*\s--hard\b/, 'git reset --hard'],
   [/\bgit\b[^|;&\n]*\s(--no-verify|--no-gpg-sign)\b/, 'git --no-verify / --no-gpg-sign'],
   // git commit -n is --no-verify.
@@ -68,14 +70,32 @@ const readArgs = (tool, args) => {
 };
 const INPUT_REDIRECT = /(?<!<)<(?!<)\s*['"]?([^\s'"|;&<>]+)/g; // node app.js < .env (not <<< or <<EOF)
 // Line continuations (bash \, PowerShell `) keep the reader's arguments on one logical line.
-const readsSecret = (c) => [...c.replace(/[\\`]\r?\n/g, ' ').matchAll(READER)].some((m) => readArgs(m[1], m[2]).some(isSecret))
-  || [...stripQuoted(c).matchAll(INPUT_REDIRECT)].some((m) => isSecret(m[1]));
+const readsSecret = (c) => [...c.replace(/[\\`]\r?\n/g, ' ').matchAll(READER)].some((m) => readArgs(m[1], m[2]).some((a) => isSecret(a.replace(/[)'"]+$/, '')))) // (cat .env) in a quoted script
+  || [...stripQuoted(c).matchAll(INPUT_REDIRECT)].some((m) => isSecret(m[1]))
+  || [...c.matchAll(COPIER)].some((m) => copySources(m[1]).some(isSecret));
+// Copying a secret file reads it; the destination (cp .env.example .env) is not read.
+// Command position only: `echo cp .env out.txt` copies nothing.
+const COPIER = /(?:^|[;&|(\n])\s*(?:cp|copy|cpi|Copy-Item)(?:\.exe)?\s+([^;&|\r\n]*)/gi;
+const copySources = (body) => {
+  const t = words(body.replace(/(?:^|\s)\d*>>?\s*\S+/g, ' ')), out = []; // redirects (2>/dev/null) are no arguments
+  let dest = false;
+  for (let i = 0; i < t.length; i++) {
+    // -Destination (PowerShell) and -t/--target-directory (GNU cp) name the target; the rest are sources.
+    if (/^(?:-Destination|--target-directory)(?:[:=]|$)/i.test(t[i]) || t[i] === '-t') { dest = true; if (!/[:=]/.test(t[i])) i++; continue; }
+    const a = t[i].replace(/^-(?:Path|LiteralPath):/i, '');
+    if (!a.startsWith('-')) out.push(a);
+  }
+  return dest ? out : out.slice(0, -1);
+};
 // Scripts handed to a nested shell (bash -c "...", powershell -Command "...") are commands, not prose.
 const NESTED_SHELL = /(?:^|[\s;&|(])(?:bash|sh|zsh|powershell|pwsh|cmd)(?:\.exe)?\s+[-/]/i;
 // Test the command without quoted prose, plus each quoted part when a nested shell runs it.
 // shortcut: quoted positional args after the script (bash -c '...' -- 'cat .env') are checked as scripts too; rare, ask only.
 const scan = (cmd, test, drop = dropProse) => test(drop(cmd))
-  || (NESTED_SHELL.test(drop(cmd)) && quotedParts(cmd).some((q) => test(dropComments(q))));
+  || (NESTED_SHELL.test(drop(cmd)) && quotedParts(cmd).some((q) => test(inner(q)) || scanNested(inner(q), test, drop)));
+// Shells nested deeper (bash -c 'sh -c "rm -rf ~"'): only their own quoted parts, a few levels at most.
+const scanNested = (cmd, test, drop, depth = 3) => depth > 0 && NESTED_SHELL.test(drop(cmd))
+  && quotedParts(cmd).some((q) => test(inner(q)) || scanNested(inner(q), test, drop, depth - 1));
 // For write checks: a quoted string with spaces that starts like a path ("C:/Users/John Doe/...", "~/...") is kept.
 // shortcut: a quoted relative path with spaces ("My Project/Assets/A.unity") is still dropped as prose.
 const PATHLIKE = /^["'](?:[A-Za-z]:[\\/]|[~$%]|\.{0,2}[\\/])/;
@@ -137,14 +157,34 @@ const NESTED_PS = /(?:^|[\s;&|(])(?:powershell|pwsh)(?:\.exe)?\s+[-/]/i;
 const dropHeredocs = (cmd) => cmd.replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n[ \t]*\2[ \t]*(?=\n|$)/g, '<<heredoc');
 // ` # ...` comments (Bash and PowerShell) are not run; a # inside quotes is kept.
 const dropComments = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1|(^|[ \t])#[^\n]*/gm, (m, q, pre) => (q ? m : pre));
-const clean = (cmd) => dropComments(dropHeredocs(String(cmd || '')));
+// `git push --force;` and `(rm -rf ~)`: an operator glued to the last word still ends it. 2>&1 and >| stay whole.
+// A closing ) ends a command like ; so it is never read as the last argument (a copy target, a path).
+// Quoted text (python -c "f('a.csv')") is left as is.
+const splitOps = (cmd) => cmd.replace(/(["'])(?:(?!\1)[\s\S])*\1|([^\s<>&|)])(?=[;|&])|\)/g, (m, q, ch) => (q ? m : ch ? `${ch} ` : ' ;'));
+// Line continuations (bash \, PowerShell `) join one command; without this `rm -rf \<newline>~` hides the path.
+const joinLines = (cmd) => cmd.replace(/[\\`]\r?\n/g, ' ');
+// The shell drops quotes around a flag: git reset '--hard' is --hard.
+// Not a message value: git commit -m "-n" commits the text -n.
+const unquoteFlags = (cmd) => cmd.replace(/(?<!(?:^|\s)(?:-[a-zA-Z]*m|--message))(\s)(["'])(-[\w.=-]*)\2(?=[\s;&|)]|$|['"])/g, '$1$3');
+// Command words: `LC_ALL=C rm -rf ~` runs rm, and Windows finds GIT or Sed as git and sed.
+const CMD_START = /((?:^|[;&|(\n])\s*)((?:[A-Za-z_]\w*=(?:'[^']*'|"[^"]*"|[^\s;&|'"]*)\s+)*)([^\s;&|'"(]+)/g;
+const commandWords = (cmd) => cmd.replace(CMD_START, (m, pre, env, word) => pre + (/^[a-z]+(?:\.exe)?$/i.test(word) ? word.toLowerCase() : word));
+const normalizeCmd = (cmd) => splitOps(commandWords(unquoteFlags(joinLines(cmd))));
+// harness-local.json "allow" patterns were written against this text; the normalized form is for rule checks only.
+const allowText = (cmd) => dropComments(dropHeredocs(String(cmd || '')));
+const clean = (cmd) => normalizeCmd(allowText(cmd));
+// A script inside a nested shell's quotes gets the same treatment.
+// Its quoted -m/--message value is message text, as at the top level (where quoted prose is dropped).
+const MESSAGE_VALUE = /((?:^|\s)(?:-[a-zA-Z]*m|--message)(?:\s+|=))(["'])(?:(?!\2)[\s\S])*\2/g;
+// A value with $( or ` runs a command, so it stays.
+const inner = (q) => normalizeCmd(dropComments(q).replace(MESSAGE_VALUE, (m, pre) => (/[$`]/.test(m.slice(pre.length)) ? m : `${pre}""`)));
 
 // Map each host's PreToolUse input to { ps, cmd, writePaths, readPaths }.
 // Codex runs PowerShell through a tool named "Bash"; agy's run_command shell is unknown: check the PowerShell rules too.
 function normalize(input, host) {
   if (host === 'agy') {
     const tc = input.toolCall || {}, a = tc.args || {}, name = tc.name || '';
-    if (name === 'run_command') return { ps: true, cmd: clean(a.CommandLine) };
+    if (name === 'run_command') return { ps: true, cmd: clean(a.CommandLine), allowCmd: allowText(a.CommandLine) };
     const p = String(a.Path || a.TargetFile || a.AbsolutePath || '');
     if (/^read_|^view_/.test(name)) return { readPaths: [p] };
     // Only file-writing tools: MCP tools (e.g. unityMCP, which the unity rules ask for) pass a Path without hand-editing it.
@@ -157,7 +197,7 @@ function normalize(input, host) {
   const writePaths = host === 'codex' ? patchPaths(ti) : [];
   if (tool === 'Bash' || tool === 'PowerShell') {
     const cmd = clean(ti.command);
-    return { ps: tool === 'PowerShell' || host === 'codex' || NESTED_PS.test(dropProse(cmd)), cmd, writePaths };
+    return { ps: tool === 'PowerShell' || host === 'codex' || NESTED_PS.test(dropProse(cmd)), cmd, allowCmd: allowText(ti.command), writePaths };
   }
   if (['Edit', 'Write', 'MultiEdit'].includes(tool)) writePaths.push(String(ti.file_path || ''));
   if (tool === 'Read') return { writePaths, readPaths: [String(ti.file_path || '')] };
@@ -197,8 +237,13 @@ function deletesRoot(command, input) {
   const normalizePath = p => path.resolve(cwd, p).replace(/[\\]+$/, '').toLowerCase();
   const roots = [home, path.join(home, 'Documents'), process.env.OneDrive && path.join(process.env.OneDrive, 'Documents'),
     process.env.CLAUDE_PROJECT_DIR, input.project_dir].filter(Boolean).map(normalizePath);
-  for (const match of command.matchAll(remove)) {
-    for (let arg of words(match[1])) {
+  // find PATH ... -delete empties PATH the same way, unless a test picks only some files (-name '*.tmp').
+  const findDelete = /(?:^|[;&|(\n])\s*find(?:\.exe)?\s+("[^"]*"|'[^']*'|\S+)([^;&|\n]*)\s-delete\b/gi;
+  const picks = /\s-(?:i?name|i?path|i?wholename|i?regex|newer\w*|[acm]time|[acm]min|size|user|group|perm|empty|links|inum)\b/i;
+  const finds = [...command.matchAll(findDelete)].filter(m => !picks.test(m[2])).map(m => words(m[1]));
+  const lists = [...[...command.matchAll(remove)].map(m => words(m[1])), ...finds];
+  for (const list of lists) {
+    for (let arg of list) {
       arg = arg.replace(/^-(?:LiteralPath|Path):/i, '');
       if (/^-|^\/[sqfp]$/i.test(arg)) continue;
       if (arg === '*') arg = '.';
@@ -551,7 +596,7 @@ function decide(input, host = 'claude', opts = {}) {
   const self = prompt ? '' : ' No approval prompt is available here: if the user wants it, they run it themselves.';
   // harness-local.json (the user's own file): rules turned off (or on, for DEFAULT_OFF), and commands or paths always allowed.
   const on = (rule) => ruleOn(rule, opts);
-  const targets = [n.cmd, ...(n.writePaths || []), ...(n.readPaths || [])].filter(Boolean);
+  const targets = [n.allowCmd, ...(n.writePaths || []), ...(n.readPaths || [])].filter(Boolean);
   if ((opts.allow || []).some((re) => targets.some((s) => re.test(s)))) return null;
   // Hard denies first: an approval for one part of a command must not let a forbidden part through.
   if (n.cmd) {

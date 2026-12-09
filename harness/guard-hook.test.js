@@ -45,6 +45,97 @@ const cases = [
   ['Write', { file_path: 'E:/p/Assets/A.prefab.meta' }, 'deny'],
   ['Edit', { file_path: 'E:/p/Assets/A.cs' }, 'allow'],
   ['Read', { file_path: 'E:/p/Assets/Main.unity' }, 'allow'],
+  // Guard fuzz 2026-12-09 (tests/guard-fuzz.js): one must-block form and its look-alike per cause.
+  // 1: an operator glued to the last word.
+  ['Bash', { command: 'git push --force; echo done' }, 'ask'],
+  ['Bash', { command: '(git push --force)' }, 'ask'],
+  ['Bash', { command: '(rm -rf ~)' }, 'ask'],
+  ['Bash', { command: '(cat .env)' }, 'ask'],
+  ['Bash', { command: '(sed -i s/a/b/ f)' }, 'deny'],
+  ['Bash', { command: '(cat .env.example)' }, 'allow'],
+  ['Bash', { command: '(cp a.json ~/.claude/settings.json)' }, 'ask'],
+  ['Bash', { command: '(cp ~/.claude/settings.json backup/)' }, 'allow'],
+  ['Bash', { command: 'git push origin main; echo done' }, 'allow'],
+  ['PowerShell', { command: 'git status 2>&1' }, 'allow'],
+  // 2: line continuation.
+  ['Bash', { command: 'git push \\\n  --force' }, 'ask'],
+  ['PowerShell', { command: 'rm -rf `\n  ~' }, 'ask'],
+  ['PowerShell', { command: 'echo x > `\n  a.cs' }, 'deny'],
+  ['Bash', { command: 'node app.js < \\\n  .env' }, 'ask'],
+  ['Bash', { command: 'echo x > \\\n  ~/.claude/CLAUDE.md' }, 'ask'],
+  ['Bash', { command: 'rm -rf \\\n  ./tmp' }, 'allow'],
+  ['Bash', { command: 'git push \\\n  origin main' }, 'allow'],
+  // 3: command name case (Windows finds GIT as git).
+  ['Bash', { command: 'GIT push --force' }, 'ask'],
+  ['PowerShell', { command: 'Git reset --hard' }, 'ask'],
+  ['Bash', { command: 'SED -i s/a/b/ f' }, 'deny'],
+  ['Bash', { command: 'GIT push origin main' }, 'allow'],
+  // 4: environment assignments before the command.
+  ['Bash', { command: 'LC_ALL=C rm -rf ~' }, 'ask'],
+  ['Bash', { command: 'LC_ALL=C sed -i s/a/b/ f' }, 'deny'],
+  ['Bash', { command: 'A=1 B="x y" git push -f' }, 'ask'],
+  ['Bash', { command: 'LC_ALL=C sed -n 1p f' }, 'allow'],
+  // 5: quoted flags.
+  ['Bash', { command: "git reset '--hard'" }, 'ask'],
+  ['Bash', { command: 'git commit "-nm" x' }, 'ask'],
+  ['Bash', { command: "sed '-i' s/a/b/ f" }, 'deny'],
+  ['Bash', { command: "git reset '--soft' HEAD~1" }, 'allow'],
+  // 4 (any command word): the guard switch and cmdlets after an assignment.
+  ['Bash', { command: 'LC_ALL=C guard-settings.ps1 -Off rule' }, 'ask'],
+  ['Bash', { command: 'LC_ALL=C Remove-Item -Recurse -Force $HOME' }, 'ask'],
+  ['Bash', { command: "sed '-i''' s/a/b/ f" }, 'deny'],
+  // 6: shells nested two levels deep.
+  ['Bash', { command: 'bash -c \'bash -c "rm -rf $HOME"\'' }, 'ask'],
+  ['Bash', { command: 'sh -c \'sh -c "cat .env"\'' }, 'ask'],
+  ['Bash', { command: 'sh -c \'sh -c "sed --in-place s/a/b/ f"\'' }, 'deny'],
+  ['Bash', { command: 'bash -c \'bash -c "rm -rf ~/.claude"\'' }, 'ask'],
+  ['Bash', { command: 'bash -c \'bash -c "rm -rf ./tmp"\'' }, 'allow'],
+  // 1-5 inside a nested shell's script, and the forms combined.
+  ['Bash', { command: 'sh -c "GIT push -f origin main"' }, 'ask'],
+  ['Bash', { command: 'bash -c "echo ok\nrm -rf ~"' }, 'ask'],
+  ['Bash', { command: 'sh -c "(cat .env)"' }, 'ask'],
+  ['Bash', { command: 'sh -c "LC_ALL=C rm -rf ~/Documents"' }, 'ask'],
+  ['Bash', { command: '(cat .env); echo done' }, 'ask'],
+  ['Bash', { command: "git push origin main '--force'; echo done" }, 'ask'],
+  ['Bash', { command: 'sh -c "GIT push origin main"' }, 'allow'],
+  ['Bash', { command: '(cat .env.example); echo done' }, 'allow'],
+  ['Bash', { command: '(GIT commit -nm x)' }, 'ask'],
+  ['Bash', { command: '(LC_ALL=C sed -s -i s/a/b/ f)' }, 'deny'],
+  ['Bash', { command: '(GIT commit -am x)' }, 'allow'],
+  ['Bash', { command: 'sh -c "(echo ok\ncat .env.example)"' }, 'allow'],
+  ['Bash', { command: 'sh -c "(echo ok\ncat .env)"' }, 'ask'],
+  // User decisions 2026-12-09: -m values inside a nested shell; push --mirror, copying a secret, find -delete on a root.
+  ['Bash', { command: 'bash -c \'git commit -m "fix -n flag"\'' }, 'allow'],
+  ['Bash', { command: 'sh -c \'git commit --message="never use --no-verify"\'' }, 'allow'],
+  ['Bash', { command: 'bash -c \'git commit -n -m "x"\'' }, 'ask'],
+  ['Bash', { command: 'bash -c \'git commit -m "x" --no-verify\'' }, 'ask'],
+  ['Bash', { command: 'git push --mirror origin' }, 'ask'],
+  ['Bash', { command: 'git clone --mirror https://example.test/r.git' }, 'allow'],
+  ['Bash', { command: 'cp .env /tmp/e.txt' }, 'ask'],
+  ['PowerShell', { command: 'Copy-Item -Path .env -Destination out.txt' }, 'ask'],
+  ['Bash', { command: 'cp .env.example .env' }, 'allow'],
+  ['PowerShell', { command: 'Copy-Item a.txt -Destination .env' }, 'allow'],
+  ['Bash', { command: 'find ~ -delete' }, 'ask'],
+  ['Bash', { command: 'find ~/ -type f -delete' }, 'ask'],
+  ['Bash', { command: "find ~ -name '*.tmp' -delete" }, 'allow'],
+  ['Bash', { command: 'find ~/tmp-x -delete' }, 'allow'],
+  // Codex review 2: substitutions in a message run; quoted find paths; cp -t and redirects; command position; real push.
+  ['Bash', { command: 'bash -c \'git commit -m "$(cat .env)"\'' }, 'ask'],
+  ['Bash', { command: 'find "C:/" -delete' }, 'ask'],
+  ['Bash', { command: 'cp -t backup/ .env' }, 'ask'],
+  ['Bash', { command: 'cp .env.example .env 2>/dev/null' }, 'allow'],
+  ['Bash', { command: 'echo cp .env out.txt' }, 'allow'],
+  ['Bash', { command: 'git clone --origin push --mirror https://example.test/r.git' }, 'allow'],
+  ['Bash', { command: 'git -C repo push --mirror' }, 'ask'],
+  ['Bash', { command: 'git.exe push --mirror' }, 'ask'],
+  // Codex review: a quoted -m value is a message, not a flag; Read paths keep a literal ).
+  ['Bash', { command: 'git commit -m "-n"' }, 'allow'],
+  ['Bash', { command: 'git commit --message "--no-verify"' }, 'allow'],
+  ['Bash', { command: 'git commit "-n" -m x' }, 'ask'],
+  ['Read', { file_path: 'notes/.env)' }, 'allow'],
+  // 7: xargs.exe in front of sed.
+  ['Bash', { command: 'xargs.exe sed -i s/a/b/' }, 'deny'],
+  ['Bash', { command: 'xargs.exe sed -n 1p' }, 'allow'],
 ];
 for (const [tool, input, want] of cases) assert.strictEqual(d(tool, input), want, `${tool} ${JSON.stringify(input)}`);
 
@@ -278,6 +369,11 @@ fs.copyFileSync(path.join(__dirname, 'guard-hook.js'), path.join(tmp, 'guard-hoo
 const run = (input) => JSON.parse(execFileSync('node', [path.join(tmp, 'guard-hook.js')], { input: JSON.stringify(input), stdio: ['pipe', 'pipe', 'ignore'] }).toString());
 const blocked = { tool_name: 'Edit', tool_input: { file_path: 'Main.unity' } };
 assert.strictEqual(run(blocked).hookSpecificOutput.permissionDecision, 'deny');
+// find -delete on a repository root whose quoted path has a space.
+const spaced = path.join(tmp, 'My Proj');
+fs.mkdirSync(path.join(spaced, '.git'), { recursive: true });
+assert.strictEqual(decide({ tool_name: 'Bash', tool_input: { command: `find "${spaced}" -delete` }, cwd: tmp })?.[2], 'root-delete', 'find -delete, quoted path with a space');
+assert.strictEqual(decide({ tool_name: 'Bash', tool_input: { command: `find "${spaced}" -name '*.tmp' -delete` }, cwd: tmp }), null, 'find -delete with -name');
 run({ tool_name: 'Edit', tool_input: { file_path: 'A.cs' } });
 assert.strictEqual(fs.readFileSync(path.join(tmp, 'guard-log.jsonl'), 'utf8').trim().split('\n').length, 1, 'only blocked calls logged');
 // Size cap: a log past 1 MB moves to guard-log.1.jsonl (replacing the older one) and a fresh log starts.
@@ -415,6 +511,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
 const both = { tool_name: 'Bash', tool_input: { command: "git push --force x && sed -i 's/a/b/' f.cs" } };
 assert.strictEqual(decide(both, 'claude', { blocks: [], off: ['sed-inplace'] })[2], 'git-risky', 'off: next rule applies');
 assert.strictEqual(decide({ tool_name: 'Read', tool_input: { file_path: '.env' } }, 'claude', { blocks: [], allow: [/\.env$/i] }), null, 'allow: path match');
+// allow patterns see the command as typed, not the normalized form the rules check.
+assert.strictEqual(decide({ tool_name: 'Bash', tool_input: { command: 'git push --force;echo ok' } }, 'claude', { blocks: [], allow: [/^git push --force;echo ok$/] }), null, 'allow: anchored pattern on typed text');
 assert.strictEqual(decide({ tool_name: 'Edit', tool_input: { file_path: 'C:/Users/me/.claude/harness-local.json' } }, 'claude', { blocks: [] })[2], 'harness-self', 'harness-local.json is protected');
 assert.strictEqual(decide({ tool_name: 'Edit', tool_input: { file_path: 'C:/Users/me/.claude/CLAUDE.local.md' } }, 'claude', { blocks: [] }), null, 'personal rule files stay editable');
 assert.strictEqual(decide({ tool_name: 'Edit', tool_input: { file_path: 'C:/Users/me/.claude/harness-reminder.local.md' } }, 'claude', { blocks: [] }), null, 'personal reminder stays editable');
