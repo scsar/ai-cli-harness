@@ -8,6 +8,8 @@
 - **이 PC:** 1.12.0으로 재설치했습니다. 점검 결과는 `guard-hook: 436 cases OK`, `codex hooks trusted`, `hooks OK`입니다. Claude, Codex, agy 모두 리마인더 9개 항목이 보이는 것을 사용자가 확인했습니다. `~/.claude/CLAUDE.local.md`의 중복 절 "After a review or verification"은 지우고 sync했습니다(같은 규칙이 이제 패키지에 있음).
 - **브랜치 `AppTestFailLine`**(push함, PR 없음, 버전은 올리지 않음). 다음 PR에 함께 넣을 것을 모으는 브랜치입니다.
   - `1954cb4`: `tests/windows-app.test.ps1`이 멈추기 전에 `FAIL` 줄을 찍습니다. 이전에는 예외만 던지고 끝나서, `FAIL` 줄 개수로 결과를 세면 실패를 놓쳤습니다.
+  - `scan()` 오탐 수정: `harness/guard/shell.js`의 `SHELL_SCRIPT`/`scriptParts()`가 셸 옵션 바로 뒤의 따옴표(스크립트)만 꺼냅니다. `-File` 뒤는 스크립트가 아닙니다. 회귀 케이스 7건은 `guard-hook.test.js`의 review2 목록에 있습니다. 퍼저 스냅숏 14837건 차이 0.
+  - README pstack 절: pstack 스킬은 사용자만 시작할 수 있다는 안내.
   - HANDOFF 갱신 커밋들.
 - **가드 구조(1.12.0):**
   - 진입점은 `harness/guard-hook.js`입니다. 입출력과 로그 기록만 하고, 모듈은 `try` 안에서 불러옵니다. 모듈이 없으면 호출을 허용하고 `guard-error`(`guard-file-missing`)로 기록합니다.
@@ -28,10 +30,9 @@
 
 ## 확인 안 함 / 알려진 문제
 
-- **`scan()` 오탐 (다음 작업):** `harness/guard/shell.js`의 `scan()`은 명령 줄에 중첩 셸(`powershell -…`, `bash -c` 등)이 있으면 따옴표 안의 문자열을 **모두** 셸 스크립트로 검사합니다. 그래서 단순한 인자도 앱 실행으로 판정되어 `harness-self`에 막힙니다. 2026-12-09에 두 번 겪었습니다. 재현:
-  - `powershell -File t.ps1 -X "C:/x/AI-CLI-Harness.exe"` → harness-self (오탐)
-  - `find . -iname "AI-CLI-Harness.exe"; powershell -Command "x"` → harness-self (오탐)
-  - `powershell -File t.ps1 -X C:/x/AI-CLI-Harness.exe`(따옴표 없음) → 통과
+- **중첩 스크립트 안의 따옴표 인자 오탐 (다음 작업):** `bash -c 'grep -n "git push --force" README.md'`가 git-risky로 확인을 요청합니다(퍼저에 14건). 원인: `scanNested()`가 `test(inner(q))`로 스크립트를 prose 제거 없이 검사합니다.
+  - 실패한 시도: `test(drop(inner(q)))`. 오탐은 사라지지만 `bash -c 'git commit -m "$(cat .env)"'`가 통과로 바뀝니다. secret-read의 `drop`인 `glueQuoted`가 `$(cat .env)`를 한 덩어리로 붙여 읽기 명령을 못 찾기 때문입니다. 되돌렸습니다.
+  - 다음 방향: 따옴표를 지우거나 붙일 때 `$(`·백틱이 든 따옴표는 그대로 둡니다(명령 치환은 prose가 아님). 규칙별 drop 함수에 같은 예외를 넣거나, `scanNested`에서 그런 따옴표만 따로 검사합니다.
 - **exe를 백신이 지움:** 서명하지 않은 `AI-CLI-Harness.exe`를 알약이 악성으로 오진해 빌드 직후 지웁니다. 그래서 1.12.0은 zip만 올렸습니다. 사용자 결정으로 나중에 다룹니다. 방법은 오진 신고, CI에서 빌드해 Release에 올리기, 코드 서명 검토입니다.
 - **확인하지 않은 것:**
   - `AppTestFailLine` 브랜치에서 ps1 테스트 전체와 CI를 아직 돌리지 않았습니다.
@@ -41,7 +42,8 @@
 - **다른 알려진 오탐:**
   - `git push --dry-run --force`: 확인을 요청합니다.
   - agy의 `Write-Output git push --force`: 거부합니다.
-  - 중첩 셸 안의 `grep "git push --force"`: 확인을 요청합니다. 위 `scan()`과 같은 원인일 수 있습니다.
+  - `PS_WRITE`(`shell.js`)와 db-wipe(`checks.js`)는 아직 `quotedParts()`로 줄 전체의 따옴표를 검사합니다. 같은 종류의 오탐이 날 수 있습니다.
+  - `bash -x run.sh "a"`처럼 맨 스크립트 파일 뒤의 따옴표 인자는 여전히 스크립트로 봅니다(`shortcut:` 주석).
 - **일부러 막지 않는 것:** `base64 .env`, `ln -sf`, `perl -pi` 등입니다. 퍼저 명세에 "intended gap"으로 표시해 두었습니다.
 - **이전부터 남은 판정 3건:**
   - Unity `writeTargets()`가 `cp -t`와 쉼표 목록을 처리하지 않습니다.
@@ -57,6 +59,7 @@
 ## 결정 (새 근거 없으면 유지)
 
 - 작업 절차는 pstack, 안전은 하네스가 맡습니다.
+- pstack 스킬은 `disable-model-invocation`이라 사용자가 `/pstack:poteto-mode`로 시작합니다. 훅으로 스킬 본문을 주입해 자동으로 켜지 않습니다(제작자 의도 우회, 업데이트와 어긋남).
 - 오탐이 많은 규칙은 지우지 않고 기본값을 꺼짐으로 둡니다. Strict는 CLI 자체의 거부 규칙이라는 뜻으로만 씁니다.
 - 가드 범위를 넓힐지는 사람이 정합니다.
 - 자동 평가 루프의 결과물은 초안 PR까지입니다. 사람에게는 끝날 때 한 번만 묻습니다. 판정 기준을 느슨하게 바꾸는 수정은 자동으로 하지 않습니다.
@@ -66,15 +69,10 @@
 
 ## Start Here
 
-1. **`scan()` 오탐 수정.** 브랜치 `AppTestFailLine`에서 이어서 합니다.
-   - 파일과 위치: `harness/guard/shell.js`의 `scan()`, `scanNested()`, `quotedParts()`
-   - 먼저 `harness/guard-hook.test.js`에 위 재현 명령 2개를 통과 케이스로 넣고, 실패하는지 확인합니다. 다음 형태는 계속 막혀야 하는 케이스로 넣습니다.
-     - `powershell -Command "C:/x/AI-CLI-Harness.exe"`
-     - `powershell "C:/x/AI-CLI-Harness.exe"`(옵션 없는 첫 인자는 명령으로 실행됨)
-     - `bash -c 'rm -rf ~/.claude'`
-     - `cmd /c "start AI-CLI-Harness.exe"`
-   - 고치는 방향: 셸의 명령 옵션(`-c`, `-Command`, `/c`, 옵션 없는 첫 인자) **바로 뒤의** 따옴표만 스크립트로 봅니다.
-   - 검증: 고치기 전에 `snapshot.js`로 결과를 저장하고, 고친 뒤 다시 돌려서 차이를 확인합니다. 차이는 의도한 오탐 제거만 있어야 합니다. 차이 목록을 사용자에게 보여 줍니다.
+1. **중첩 스크립트 따옴표 인자 오탐 수정.** 브랜치 `AppTestFailLine`.
+   - 위치: `harness/guard/shell.js`의 `scanNested()`, `dropProse`/`glueQuoted`/`dropProseKeepPaths`
+   - 먼저 `guard-hook.test.js` review2에 넣습니다: `bash -c "grep 'git push --force' f"` → `allow allow`, `bash -c "git push --force"` → `ask git-risky`. 기존 `bash -c 'git commit -m "$(cat .env)"'` 케이스는 계속 막혀야 합니다.
+   - 검증: `snapshot.js` 전후 비교(기준: `_claude/2026-12-09_scan-fp/data/before.jsonl`). 차이는 grep 오탐 14건 제거만 있어야 합니다.
 2. **1.12.1로 묶어 냅니다.** `VERSION`, CHANGELOG, ps1 테스트 전체(종료 코드로 판정), Codex 리뷰, PR, CI를 거칩니다.
 3. **자동 평가 드라이버:** `tests/auto-eval-loop.js`를 만듭니다. 설계는 `_claude/2026-12-08_auto-eval-loop/README.md`의 "Driver" 절에 있습니다(로컬 파일). 그다음 그룹 2 규칙(deploy, db-destructive, unity-file, office-binary, external-upload)을 돌립니다.
 4. **나중에:** exe 오진 문제, agy 평가 연결(Orca agy 등록).

@@ -85,14 +85,17 @@ const copySources = (body) => {
   return dest ? out : out.slice(0, -1);
 };
 // Scripts handed to a nested shell (bash -c "...", powershell -Command "...") are commands, not prose.
-const NESTED_SHELL = /(?:^|[\s;&|(])(?:bash|sh|zsh|powershell|pwsh|cmd)(?:\.exe)?\s+[-/]/i;
-// Test the command without quoted prose, plus each quoted part when a nested shell runs it.
-// shortcut: quoted positional args after the script (bash -c '...' -- 'cat .env') are checked as scripts too; rare, ask only.
-const scan = (cmd, test, drop = dropProse) => test(drop(cmd))
-  || (NESTED_SHELL.test(drop(cmd)) && quotedParts(cmd).some((q) => test(inner(q)) || scanNested(inner(q), test, drop)));
-// Shells nested deeper (bash -c 'sh -c "rm -rf ~"'): only their own quoted parts, a few levels at most.
+const NESTED_SHELL = /(?:^|[\s;&|(])(?:bash|sh|zsh|powershell|pwsh|cmd)(?:\.exe)?\s/i;
+// The script is the first quoted word after the shell's options (-c, -Command, /c, or none); an option may take one bare value (-ExecutionPolicy Bypass).
+// -File ends the options: the words after it are the file's arguments, not a script.
+// shortcut: a bare script file before quoted args (bash -x run.sh "a") still scans "a" as a script; rare, ask only.
+const SHELL_SCRIPT = /(?:^|[\s;&|(])(?:bash|sh|zsh|powershell|pwsh|cmd)(?:\.exe)?(?:\s+(?!-(?:File|f)\b)[-/][\w:-]*(?:\s+[^\s"'\-/;&|][^\s"';&|]*)?)*?\s+(["'])((?:(?!\1)[\s\S])*)\1/gi;
+const scriptParts = (cmd) => [...cmd.matchAll(SHELL_SCRIPT)].map((m) => m[2]);
+// Test the command without quoted prose, plus each script a nested shell runs.
+const scan = (cmd, test, drop = dropProse) => test(drop(cmd)) || scanNested(cmd, test, drop, 4);
+// Shells nested deeper (bash -c 'sh -c "rm -rf ~"'): only their own scripts, a few levels at most.
 const scanNested = (cmd, test, drop, depth = 3) => depth > 0 && NESTED_SHELL.test(drop(cmd))
-  && quotedParts(cmd).some((q) => test(inner(q)) || scanNested(inner(q), test, drop, depth - 1));
+  && scriptParts(cmd).some((q) => test(inner(q)) || scanNested(inner(q), test, drop, depth - 1));
 // For write checks: a quoted string with spaces that starts like a path ("C:/Users/John Doe/...", "~/...") is kept.
 // shortcut: a quoted relative path with spaces ("My Project/Assets/A.unity") is still dropped as prose.
 const PATHLIKE = /^["'](?:[A-Za-z]:[\\/]|[~$%]|\.{0,2}[\\/])/;

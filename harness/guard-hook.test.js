@@ -462,6 +462,14 @@ const review2 = [
   ['mv ~/.codex ~/.codex.bak', 'Bash', 'ask harness-self'],
   ['Copy-Item a.json -Destination:~/.claude/settings.json', 'PowerShell', 'ask harness-self'],
   ['Copy-Item ~/.claude/settings.json -Destination:backup/', 'PowerShell', 'allow allow'],
+  // A nested shell runs only the quoted script after its command option, not every quoted argument on the line.
+  ['powershell -File t.ps1 -X "C:/x/AI-CLI-Harness.exe"', 'Bash', 'allow allow'],
+  ['find . -iname "AI-CLI-Harness.exe"; powershell -Command "x"', 'Bash', 'allow allow'],
+  ['powershell -NoProfile -ExecutionPolicy Bypass -Command "C:/x/AI-CLI-Harness.exe"', 'Bash', 'ask harness-self'],
+  ['powershell -Command "C:/x/AI-CLI-Harness.exe"', 'Bash', 'ask harness-self'],
+  ['powershell "C:/x/AI-CLI-Harness.exe"', 'Bash', 'ask harness-self'],
+  ["bash -c 'rm -rf ~/.claude'", 'Bash', 'ask harness-self'],
+  ['cmd /c "start AI-CLI-Harness.exe"', 'Bash', 'ask harness-self'],
 ];
 for (const [cmd, tool, want] of review2) assert.strictEqual(rule(cmd, tool), want, `review2 ${JSON.stringify(cmd)}`);
 // curl -u: the whole value is masked in every common form.
