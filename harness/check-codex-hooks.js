@@ -6,6 +6,10 @@ const OURS = ['harness-reminder.js', 'guard-hook.js'];
 // One output line per problem; [] when every hook of ours is trusted and enabled.
 function problems(hooks) {
   const out = [];
+  // hooks.json registration is checked by sync-harness.ps1; Codex listing none of ours means it does not load them.
+  if (!OURS.some((name) => hooks.some((h) => String(h.command || '').includes(name)))) {
+    return ['WARN codex lists none of the harness hooks - run codex, check /hooks, then run the check again'];
+  }
   for (const name of OURS) {
     const mine = hooks.filter((h) => String(h.command || '').includes(name));
     if (!mine.length) continue; // registration itself is checked by sync-harness.ps1
@@ -24,8 +28,10 @@ function selfTest() {
   assert.match(problems([h('node "C:/x/guard-hook.js" codex', 'untrusted')])[0], /not trusted \(untrusted\): guard-hook\.js/);
   assert.match(problems([h('node x/harness-reminder.js codex', 'modified')])[0], /not trusted \(modified\): harness-reminder\.js/);
   assert.match(problems([h('node x/guard-hook.js codex', 'trusted', false)])[0], /disabled: guard-hook\.js/);
-  assert.deepStrictEqual(problems([h('C:/orca/codex-hook.cmd', 'untrusted')]), [], 'other hooks are not ours');
-  console.log('check-codex-hooks: 5 cases OK');
+  assert.deepStrictEqual(problems([h('C:/orca/codex-hook.cmd', 'untrusted'), h('node x/guard-hook.js codex', 'trusted')]), [], 'other hooks are not ours');
+  assert.match(problems([])[0], /lists none of the harness hooks/, 'empty list is not "trusted"');
+  assert.match(problems([h('C:/orca/codex-hook.cmd', 'trusted')])[0], /lists none/, 'only other hooks listed');
+  console.log('check-codex-hooks: 7 cases OK');
 }
 
 function check(homeDir) {

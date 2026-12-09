@@ -715,18 +715,20 @@ const LOG_MAX = 1024 * 1024;
 // opts: the current on/off lists, so a rule that is already off gets no hint.
 function summarize(lines, now = new Date(), days = 7, opts = {}) {
   const since = now.getTime() - days * 864e5, groups = new Map();
-  let total = 0;
+  let total = 0, errors = 0;
   for (const line of lines) {
     let e;
     try { e = JSON.parse(line); } catch { continue; }
     if (!e || !(Date.parse(e.time) >= since)) continue;
+    if (e.rule === GUARD_ERROR) { errors++; continue; }
     total++;
     const key = `${e.rule} ${e.decision}`;
     const g = groups.get(key) || { rule: e.rule, decision: e.decision, n: 0, cli: {} };
     g.n++; g.cli[e.cli] = (g.cli[e.cli] || 0) + 1;
     groups.set(key, g);
   }
-  if (!total) return [`guard log (last ${days} days): nothing blocked`];
+  const failed = errors ? [`  warning: the guard failed ${errors} times and let those calls through. A CLI update may have changed its input; run the guard tests.`] : [];
+  if (!total) return [`guard log (last ${days} days): nothing blocked`, ...failed];
   const top = [...groups.values()].sort((a, b) => b.n - a.n).slice(0, 5);
   const perRule = new Map();
   for (const g of groups.values()) perRule.set(g.rule, (perRule.get(g.rule) || 0) + g.n);
@@ -734,8 +736,10 @@ function summarize(lines, now = new Date(), days = 7, opts = {}) {
   const frequent = [...perRule].filter(([rule, n]) => n >= FREQUENT && rule !== 'harness-self' && ruleOn(rule, opts));
   return [`guard log (last ${days} days): ${total} blocked or asked`, ...top.map((g) =>
     `  ${String(g.rule).padEnd(12)} ${String(g.decision).padEnd(5)} ${String(g.n).padStart(3)}  (${Object.entries(g.cli).map(([c, n]) => `${c} ${n}`).join(', ')})`),
-    ...frequent.map(([rule, n]) => `  hint: ${rule} stopped ${n} calls. If it only gets in the way, turn it off in the guard settings (guard-settings.ps1).`)];
+    ...frequent.map(([rule, n]) => `  hint: ${rule} stopped ${n} calls. If it only gets in the way, turn it off in the guard settings (guard-settings.ps1).`), ...failed];
 }
+// Log rule for a guard that threw: the call is still allowed (a guard bug must not stop all work), but it shows in the summary.
+const GUARD_ERROR = 'guard-error';
 // Blocks in the summary window at which a rule gets the "turn it off" hint (also used by guard-settings.ps1).
 const FREQUENT = 5;
 
@@ -751,8 +755,14 @@ if (require.main === module && process.argv.includes('--summary')) {
   const host = process.argv.slice(2).find((a) => !a.startsWith('--')) || 'claude';  // --probe may come first
   // agy treats a reply without "decision" as deny, so allow must be explicit there.
   let out = host === 'agy' ? { decision: 'allow' } : {};
+  const fs = require('fs');
+  const appendLog = (entry) => {
+    const log = require('path').join(__dirname, 'guard-log.jsonl');
+    // Size cap: past 1 MB the log becomes guard-log.1.jsonl (replacing the older one), so at most ~2 MB is kept.
+    if (fs.existsSync(log) && fs.statSync(log).size > LOG_MAX) fs.renameSync(log, log.replace(/\.jsonl$/, '.1.jsonl'));
+    fs.appendFileSync(log, JSON.stringify(entry) + '\n', 'utf8');
+  };
   try {
-    const fs = require('fs');
     const raw = fs.readFileSync(0, 'utf8').replace(/^﻿/, '');
     if (process.argv.includes('--probe')) {
       // Log-only mode: rerun after a CLI update to re-check its PreToolUse input shape.
@@ -782,16 +792,14 @@ if (require.main === module && process.argv.includes('--summary')) {
 `); }
     const d = input ? decide(input, host, { strict: fs.existsSync(here('harness-strict.json')), blocks, off, on, allow, protectedFolders }) : null;
     if (d) {
-      try {
-        const log = require('path').join(__dirname, 'guard-log.jsonl');
-        // Size cap: past 1 MB the log becomes guard-log.1.jsonl (replacing the older one), so at most ~2 MB is kept.
-        if (fs.existsSync(log) && fs.statSync(log).size > LOG_MAX) fs.renameSync(log, log.replace(/\.jsonl$/, '.1.jsonl'));
-        fs.appendFileSync(log, JSON.stringify(logEntry(input, host, d)) + '\n', 'utf8');
-      } catch (e) { process.stderr.write(`guard-hook: log failed: ${e.message}\n`); } // never let logging change the decision
+      try { appendLog(logEntry(input, host, d)); } catch (e) { process.stderr.write(`guard-hook: log failed: ${e.message}\n`); } // never let logging change the decision
     }
     if (d && host === 'agy') out = { decision: d[0], reason: d[1] };
     else if (d) out = { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: d[0], permissionDecisionReason: d[1] } };
-  } catch (e) { process.stderr.write(`guard-hook: ${e.message}\n`); }
+  } catch (e) {
+    process.stderr.write(`guard-hook: ${e.message}\n`);
+    try { appendLog({ time: new Date().toISOString(), cli: host, tool: '', rule: GUARD_ERROR, decision: 'allow', target: maskSecrets(String(e.message)).slice(0, 200) }); } catch { }
+  }
   process.stdout.write(JSON.stringify(out));
 }
 

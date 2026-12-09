@@ -41,6 +41,11 @@ Check (($list | Where-Object Name -eq 'root-delete').Recent -eq 1) '-List includ
 [IO.File]::WriteAllLines("$h\.claude\guard-log.jsonl", [string[]]@($recent), $utf8)
 $list = & (Join-Path $Pkg 'guard-settings.ps1') -HomeDir $h -List
 Check (($list | Where-Object Name -eq 'root-delete').Recent -eq 2) '-List combines both logs and skips old or malformed records'
+Check (-not ($list | Where-Object Name -eq 'root-delete').Hint) '-List: no hint under the threshold'
+$five = @(1..5 | ForEach-Object { @{ time = $now.AddHours(-$_).ToString('o'); rule = 'sed-inplace' } | ConvertTo-Json -Compress })
+[IO.File]::WriteAllLines("$h\.claude\guard-log.jsonl", [string[]]($five + @($recent)), $utf8)
+$list = & (Join-Path $Pkg 'guard-settings.ps1') -HomeDir $h -List
+Check (($list | Where-Object Name -eq 'sed-inplace').Hint) '-List: hint at the threshold for a rule that is on'
 [IO.File]::WriteAllText($file, '{broken', $utf8)
 $out = & $gs @('-Off', 'deploy')
 Check ($LASTEXITCODE -ne 0 -and [IO.File]::ReadAllText($file) -eq '{broken') 'broken file is not overwritten'
@@ -51,6 +56,9 @@ Check ($names.Count -eq 16 -and -not ($names | Where-Object { $guard -notmatch "
 $jsOff = [regex]::Match($guard, "DEFAULT_OFF = \[([^\]]*)\]").Groups[1].Value
 $psOff = [regex]::Match([IO.File]::ReadAllText((Join-Path $Pkg 'guard-settings.ps1')), '\$defaultOff = @\(([^)]*)\)').Groups[1].Value
 Check ($jsOff -and $jsOff -eq $psOff) 'default-off list matches the guard'
+$jsFreq = [regex]::Match($guard, 'const FREQUENT = (\d+);').Groups[1].Value
+$psFreq = [regex]::Match([IO.File]::ReadAllText((Join-Path $Pkg 'guard-settings.ps1')), '\$frequent = (\d+)').Groups[1].Value
+Check ($jsFreq -and $jsFreq -eq $psFreq) 'hint threshold matches the guard'
 
 if ($fail) { "temp home kept for inspection: $h"; "$fail check(s) failed"; exit 1 }
 Remove-Item -Recurse -Force $h

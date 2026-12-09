@@ -96,10 +96,13 @@ foreach ($name in 'guard-log.1.jsonl', 'guard-log.jsonl') {
     }
 }
 
+# Same value as FREQUENT in guard-hook.js (tests/guard-settings.test.ps1 checks); harness-self is never suggested.
+$frequent = 5
+function Test-Hint($n) { $counts[$n] -ge $frequent -and $n -ne 'harness-self' -and (Test-On $n) }
 if ($List) {
     foreach ($n in $names) {
         $group, $title, $description, $domain = $rules[$n]
-        [pscustomobject]@{ Name = $n; Group = $group; Title = $title; Description = $description; Domain = $domain; Enabled = [bool](Test-On $n); Recent = [int]$counts[$n]; ProtectedFolders = @($cfg.protectedFolders) }
+        [pscustomobject]@{ Name = $n; Group = $group; Title = $title; Description = $description; Domain = $domain; Enabled = [bool](Test-On $n); Recent = [int]$counts[$n]; Hint = [bool](Test-Hint $n); ProtectedFolders = @($cfg.protectedFolders) }
     }
     return
 }
@@ -109,8 +112,7 @@ while ($true) {
         $n = $names[$i]
         $state = if (Test-On $n) { '켜짐' } else { '꺼짐' }
         $recent = if ($counts[$n]) { "  (최근 7일 $($counts[$n])번 막음)" } else { '' }
-        # Same threshold as FREQUENT in guard-hook.js; harness-self is never suggested.
-        if ($counts[$n] -ge 5 -and $n -ne 'harness-self' -and (Test-On $n)) { $recent += ' - 일만 방해한다면 꺼도 됩니다' }
+        if (Test-Hint $n) { $recent += ' - 일만 방해한다면 꺼도 됩니다' }
         "  [$($i + 1)] $state  $n - $($rules[$n][1])$recent"
     }
     $answer = Read-Host '번호'
