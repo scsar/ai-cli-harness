@@ -48,7 +48,10 @@ const isSecret = (p) => {
 };
 // Quoted text with spaces (e.g. a prompt passed to another CLI) is prose, not a path: drop it before scanning.
 // Pair quotes left to right (a pattern that requires a space inside would pair one string's closing quote with the next one's opening quote).
-const dropProse = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => (/\s/.test(m) ? '""' : m));
+const dropProse = (cmd, keepSubstitutions = false) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m, quote) => {
+  if (keepSubstitutions && quote === '"' && /\$\(|`/.test(m)) return m;
+  return /\s/.test(m) ? '""' : m;
+});
 // For secret reads: keep quoted text but glue its spaces, so "my dir/.env" stays one argument and a reader inside quoted prose is no command.
 const glueQuoted = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => m.replace(/\s/g, '\0'));
 const READER = /(?:^|[\s;&|(])(cat|type|Get-Content|gc|more|less|head|tail|sort|grep|egrep|fgrep|rg|findstr|Select-String|sls|awk|sed)(?:\.exe)?\s+([^;&|\r\n]*)/gi;
@@ -84,24 +87,77 @@ const copySources = (body) => {
   }
   return dest ? out : out.slice(0, -1);
 };
-// Scripts handed to a nested shell (bash -c "...", powershell -Command "...") are commands, not prose.
-const NESTED_SHELL = /(?:^|[\s;&|(])(?:bash|sh|zsh|powershell|pwsh|cmd)(?:\.exe)?\s/i;
-// The script is the first quoted word after the shell's options (-c, -Command, /c, or none); an option may take one bare value (-ExecutionPolicy Bypass).
-// -File ends the options: the words after it are the file's arguments, not a script.
-// shortcut: a bare script file before quoted args (bash -x run.sh "a") still scans "a" as a script; rare, ask only.
-const SHELL_SCRIPT = /(?:^|[\s;&|(])(?:bash|sh|zsh|powershell|pwsh|cmd)(?:\.exe)?(?:\s+(?!-(?:File|f)\b)[-/][\w:-]*(?:\s+[^\s"'\-/;&|][^\s"';&|]*)?)*?\s+(["'])((?:(?!\1)[\s\S])*)\1/gi;
-const scriptParts = (cmd) => [...cmd.matchAll(SHELL_SCRIPT)].map((m) => m[2]);
+const QUOTED_WORD = String.raw`"[^"]*"|'[^']*'`;
+const OPTION_VALUE = String.raw`(?:${QUOTED_WORD}|[^\s;&|"']+)`;
+const ENV_OPTION = String.raw`(?:-i|--ignore-environment|--|(?:-u|-C|--unset|--chdir)\s+${OPTION_VALUE}|--(?:unset|chdir)=${OPTION_VALUE})`;
+const XARGS_VALUE_OPTION = String.raw`(?:-[aEdILnPs]|--(?:arg-file|eof|delimiter|replace|max-lines|max-args|max-procs|max-chars))`;
+// A value-taking option must consume its value. Overlapping branches backtrack on repeated options.
+const XARGS_OPTION = String.raw`(?:${XARGS_VALUE_OPTION}(?:\s+|=)${OPTION_VALUE}|(?!(?:${XARGS_VALUE_OPTION}|--)(?=\s|=|$))-[-\w]+)`;
+const TIMEOUT = String.raw`timeout(?:\.exe)?(?:\s+(?:--foreground|--preserve-status|-v|--verbose|(?:-k|-s|--kill-after|--signal)(?:\s+|=)${OPTION_VALUE}))*\s+\d+(?:\.\d+)?[smhd]?`;
+const SHELL_PREFIX = String.raw`(?:\{|if|then|elif|else|while|until|do|!|exec|start|call|nohup(?:\.exe)?|${TIMEOUT}|sudo(?:\s+(?:-E|-n|-[ug]\s+${OPTION_VALUE}))*|time(?:\s+-p)?|command(?:\s+-p)?(?:\s+--)?|xargs(?:\.exe)?(?:\s+${XARGS_OPTION})*(?:\s+--)?|env(?:\s+${ENV_OPTION})*)`;
+// Skip quoted arguments before looking for shells after a command boundary.
+const SHELL_AT = new RegExp(String.raw`(?:^|[;&|(\n])\s*(?:${SHELL_PREFIX}\s+|[A-Za-z_]\w*=(?:${QUOTED_WORD}|[^\s;&|"']*)\s+)*(?:[^\s;&|"']*[\\/])?(bash|sh|zsh|powershell|pwsh|cmd|find)(?:\.exe)?(?=\s)((?:\\[ \t]*;|[<>]&[\d-]+|[^;&|\n"']|${QUOTED_WORD})*)|${QUOTED_WORD}`, 'gi');
+// find accepts escaped or quoted semicolons and standalone plus signs as -exec terminators.
+const FIND_END = String.raw`(?:\\[ \t]*;|\s+(?:";"|';'|\+|"\+"|'\+')(?=\s|$))`;
+const FIND_EXEC = new RegExp(String.raw`${QUOTED_WORD}|(?:^|\s)-exec(?:dir)?\s+((?:(?!${FIND_END})(?:${QUOTED_WORD}|[^"']))*)`, 'gi');
+const SHELL_REDIRECT = new RegExp(String.raw`(${QUOTED_WORD})|(?:(?<!\S)\d+)?(?:>>?|<)(?:&[\d-]+|\s*(?:${QUOTED_WORD}|[^\s;&|<>"']+))`, 'g');
+// PowerShell options that take a value (-WorkingDirectory "C:/Program Files").
+const PS_VALUE_OPT = /^-(ExecutionPolicy|ep|ex|WorkingDirectory|wd|WindowStyle|w|OutputFormat|of|o|InputFormat|if|in|Version|v|ConfigurationName|config|SettingsFile|PSConsoleFile|CustomPipeName)$/i;
+const wordValue = ([raw, doubleQuoted, singleQuoted]) => doubleQuoted ?? singleQuoted ?? raw;
+// cmd strips the first and last double quotes when the command starts with a quote and has multiple pairs.
+const cmdScript = (args, first) => {
+  if (!first) return null;
+  const tail = args.slice(first.index).trimEnd();
+  const lastQuote = tail.lastIndexOf('"');
+  if (first[1] != null && lastQuote >= first[0].length) return tail.slice(1, lastQuote) + tail.slice(lastQuote + 1);
+  return wordValue(first) + args.slice(first.index + first[0].length).trimEnd();
+};
+const scriptOf = (shell, commandArgs) => {
+  const args = commandArgs.replace(SHELL_REDIRECT, (_, quoted) => quoted ?? ' ');
+  const tokens = [...args.matchAll(WORD)];
+  for (let i = 0; i < tokens.length; i++) {
+    const a = wordValue(tokens[i]);
+    if (shell === 'cmd') {
+      if (/^\/[ck]$/i.test(a)) return cmdScript(args, tokens[i + 1]);
+      continue;
+    }
+    if (shell === 'powershell' || shell === 'pwsh') {
+      if (shell === 'pwsh' && /^-(?:cwa|commandwithargs)$/i.test(a)) return tokens[i + 1] ? wordValue(tokens[i + 1]) : null;
+      if (/^-c(o(m(m(a(n(d)?)?)?)?)?)?$/i.test(a)) return tokens.slice(i + 1).map(wordValue).join(' ');
+      if (/^-f(i(le?)?)?$/i.test(a)) return null;
+      if (PS_VALUE_OPT.test(a)) { i++; continue; }
+      if (a.startsWith('-')) continue;
+      // Windows PowerShell defaults to -Command. pwsh defaults to -File.
+      return shell === 'powershell' ? tokens.slice(i).map(wordValue).join(' ') : null;
+    }
+    if (/^-[a-z]*c[a-z]*$/.test(a)) return tokens[i + 1] ? wordValue(tokens[i + 1]) : null;
+    if (/^(?:[-+][oO]|--rcfile|--init-file)$/.test(a)) { i++; continue; }
+    if (!/^[-+]/.test(a)) return null;
+  }
+  return null;
+};
+const scriptParts = (cmd, depth) => [...cmd.matchAll(SHELL_AT)].flatMap(([, shell, args]) => {
+  if (!shell) return [];
+  const name = shell.toLowerCase();
+  if (name === 'find') return depth > 1 ? [...args.matchAll(FIND_EXEC)]
+    .filter((m) => m[1]).flatMap((m) => scriptParts(m[1], depth - 1)) : [];
+  const script = scriptOf(name, args);
+  return script == null ? [] : [script];
+});
 // Test the command without quoted prose, plus each script a nested shell runs.
-const scan = (cmd, test, drop = dropProse) => test(drop(cmd)) || scanNested(cmd, test, drop, 4);
+const scan = (cmd, test, drop = dropProse) => test(drop(cmd)) || scanNested(cmd, test, 4);
 // Shells nested deeper (bash -c 'sh -c "rm -rf ~"'): only their own scripts, a few levels at most.
-const scanNested = (cmd, test, drop, depth = 3) => depth > 0 && NESTED_SHELL.test(drop(cmd))
-  && scriptParts(cmd).some((q) => test(inner(q)) || scanNested(inner(q), test, drop, depth - 1));
+const scanNested = (cmd, test, depth) => depth > 0 && scriptParts(cmd, depth).some((q) => {
+  const script = inner(q);
+  return test(script) || scanNested(script, test, depth - 1);
+});
 // For write checks: a quoted string with spaces that starts like a path ("C:/Users/John Doe/...", "~/...") is kept.
 // shortcut: a quoted relative path with spaces ("My Project/Assets/A.unity") is still dropped as prose.
 const PATHLIKE = /^["'](?:[A-Za-z]:[\\/]|[~$%]|\.{0,2}[\\/])/;
 const dropProseKeepPaths = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => (/\s/.test(m) && !PATHLIKE.test(m) ? '""' : m));
 // Shell words with quotes removed; a quoted word may contain spaces.
-const words = (s) => [...s.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
+const WORD = /"([^"]*)"|'([^']*)'|\S+/g;
+const words = (s) => [...s.matchAll(WORD)].map(wordValue);
 
 // Shell commands that write, copy or move onto Unity files (reading them, e.g. cat/grep, stays allowed).
 // [^;&|\n]: one command per line, so a `cat` on the next line is not an argument.
