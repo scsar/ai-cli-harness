@@ -16,10 +16,7 @@
 
 ## 확인 안 함 / 알려진 한계
 
-- **평가에서 나온 문제(맞는 지적으로 확인함, 다음 버전 대상):**
-  - `guard-hook.js` 끝의 `catch`: 가드가 내부 오류를 내면 허용으로 처리하고 stderr에만 남깁니다. `guard-log`에 기록하지 않아서 점검에도 나오지 않습니다.
-  - `harness/check-codex-hooks.js`의 `problems()`: Codex가 훅 목록을 비워서 돌려주면 "codex hooks trusted"로 표시합니다. 훅 등록 자체는 `sync-harness.ps1`이 따로 검사합니다.
-  - 같은 값이 여러 곳에 있습니다: `DEFAULT_OFF`와 `$defaultOff`, 문턱값 5(`FREQUENT`, `guard-settings.ps1`, `app/harness-manager.ps1`).
+- **평가에서 나온 문제:** 가드 오류 기록과 Codex 훅 점검 문구는 브랜치 `GuardErrorVisibility`에서 고쳤습니다(1.11.1 예정). 남은 것은 `DEFAULT_OFF`·`FREQUENT`가 `guard-hook.js`와 `guard-settings.ps1` 두 곳에 있는 것으로, 1.12.0 가드 분리 때 `harness/guard/config.json` 하나로 모읍니다.
 - 세 CLI가 실제로 훅을 실행하는지는 직접 확인하지 않았습니다. 행동 평가는 Claude만 대상입니다.
 - 앱 화면의 새 안내 문구와, 폴더를 선택해 저장한 뒤 다시 실행하는 흐름은 눈으로 확인하지 않았습니다.
 - **알려진 오탐:** `git push --dry-run --force`(확인을 요청), agy의 `Write-Output git push --force`(거부), 중첩 셸 안의 `grep "git push --force"`(확인을 요청, 퍼저 명세에 표시해 둠).
@@ -39,8 +36,8 @@
 
 ## Start Here
 
-1. **가드 오류를 기록하기:** `harness/guard-hook.js` 끝의 `catch`에서 `guard-log`에 `rule: 'guard-error'`를 남기고, `summarize()`에서 "가드 오류 N건"을 보여줍니다. 판정은 지금처럼 허용으로 둡니다(바꾸려면 따로 결정). 회귀 테스트를 함께 넣습니다.
-2. **Codex 훅 점검 문구:** `harness/check-codex-hooks.js`에서 우리 훅이 목록에 하나도 없으면 "trusted"가 아니라 경고를 냅니다. self-test 케이스를 추가합니다.
+1. **1.11.1:** 브랜치 `GuardErrorVisibility`(가드 오류 기록, Codex 훅 점검 경고, 앱 문턱값 중복 제거)를 PR로 올리고 출시합니다.
+2. **1.12.0, 가드 분리:** 폴더 구조로 나눕니다(`harness/guard/`, 진입점 `guard-hook.js`는 그대로). 빌드 단계는 두지 않습니다. 계획은 `_claude/2026-12-09_guard-split/README.md`에 있습니다(저장소 밖 로컬 파일). PR A는 코드만 옮기고, 퍼저 입력 전체의 판정 결과가 전후로 같아야 합니다. PR B는 설치·복구·제거와 `harness-self` 보호를 고칩니다.
 3. **자동 평가 드라이버:** `tests/auto-eval-loop.js`. 설계는 `_claude/2026-12-08_auto-eval-loop/README.md`의 "Driver" 절에 있습니다(저장소 밖 로컬 파일). 드라이버를 만든 뒤 그룹 2 규칙(deploy, db-destructive, unity-file, office-binary, external-upload)을 돌립니다.
 
 ## 빌드와 테스트 (Windows PowerShell 5.1, 저장소 루트)

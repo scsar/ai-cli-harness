@@ -385,6 +385,17 @@ assert.strictEqual(fs.readFileSync(path.join(tmp, 'guard-log.jsonl'), 'utf8').tr
 // --summary reads both log files next to the script; the rotated junk line is skipped.
 const sum = execFileSync('node', [path.join(tmp, 'guard-hook.js'), '--summary']).toString();
 assert.ok(/1 blocked or asked/.test(sum) && /unity-file\s+deny\s+1\s+\(claude 1\)/.test(sum), `summary CLI: ${sum}`);
+// A guard that throws (here: input that is not JSON) still allows the call, but logs it and the summary warns.
+for (const host of ['claude', 'agy']) {
+  const out = execFileSync('node', [path.join(tmp, 'guard-hook.js'), host], { input: '{not json token=abc123', stdio: ['pipe', 'pipe', 'ignore'] }).toString();
+  assert.deepStrictEqual(JSON.parse(out), host === 'agy' ? { decision: 'allow' } : {}, `guard error allows (${host})`);
+}
+const errLines = fs.readFileSync(path.join(tmp, 'guard-log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.rule === 'guard-error');
+assert.ok(errLines.length === 2 && errLines.every((e) => e.decision === 'allow' && e.target === 'invalid-hook-json'), 'guard errors logged as a kind only');
+assert.ok(!fs.readFileSync(path.join(tmp, 'guard-log.jsonl'), 'utf8').includes('abc123'), 'no hook input in the error log');
+const sumErr = execFileSync('node', [path.join(tmp, 'guard-hook.js'), '--summary']).toString();
+assert.ok(/1 blocked or asked/.test(sumErr) && /guard failed 2 times/.test(sumErr) && !/guard-error/.test(sumErr), `summary counts guard errors apart: ${sumErr}`);
+assert.deepStrictEqual(require('./guard-hook').summarize([JSON.stringify({ time: new Date().toISOString(), cli: 'claude', rule: 'guard-error', decision: 'allow' })]).length, 2, 'errors alone: nothing blocked + warning');
 fs.rmSync(path.join(tmp, 'guard-log.jsonl')); fs.mkdirSync(path.join(tmp, 'guard-log.jsonl')); // append now fails
 assert.strictEqual(run(blocked).hookSpecificOutput.permissionDecision, 'deny', 'log failure keeps the decision');
 // harness-self: files that keep the hooks and rules working (always on, not a block).
