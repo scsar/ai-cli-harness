@@ -51,14 +51,11 @@ $out = & $gs @('-Off', 'deploy')
 Check ($LASTEXITCODE -ne 0 -and [IO.File]::ReadAllText($file) -eq '{broken') 'broken file is not overwritten'
 # Every rule name the script offers is one the guard knows.
 $names = [regex]::Matches([IO.File]::ReadAllText((Join-Path $Pkg 'guard-settings.ps1')), "(?m)^\s+'([a-z-]+)'\s+=") | ForEach-Object { $_.Groups[1].Value }
-$guard = [IO.File]::ReadAllText((Join-Path $Pkg 'harness\guard-hook.js'))
+$guard = [IO.File]::ReadAllText((Join-Path $Pkg 'harness\guard\decide.js'))
 Check ($names.Count -eq 16 -and -not ($names | Where-Object { $guard -notmatch "on\('$_'\)" })) 'rule names match the guard'
-$jsOff = [regex]::Match($guard, "DEFAULT_OFF = \[([^\]]*)\]").Groups[1].Value
-$psOff = [regex]::Match([IO.File]::ReadAllText((Join-Path $Pkg 'guard-settings.ps1')), '\$defaultOff = @\(([^)]*)\)').Groups[1].Value
-Check ($jsOff -and $jsOff -eq $psOff) 'default-off list matches the guard'
-$jsFreq = [regex]::Match($guard, 'const FREQUENT = (\d+);').Groups[1].Value
-$psFreq = [regex]::Match([IO.File]::ReadAllText((Join-Path $Pkg 'guard-settings.ps1')), '\$frequent = (\d+)').Groups[1].Value
-Check ($jsFreq -and $jsFreq -eq $psFreq) 'hint threshold matches the guard'
+# Default-off list and hint threshold come from harness\guard\config.json, which the guard reads too.
+$cfgOff = @(([IO.File]::ReadAllText((Join-Path $Pkg 'harness\guard\config.json')) | ConvertFrom-Json).defaultOff)
+Check ($cfgOff.Count -gt 0 -and -not ($cfgOff | Where-Object { ($list | Where-Object Name -eq $_).Enabled })) 'default-off rules from config.json show as off'
 
 if ($fail) { "temp home kept for inspection: $h"; "$fail check(s) failed"; exit 1 }
 Remove-Item -Recurse -Force $h

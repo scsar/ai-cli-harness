@@ -1,12 +1,13 @@
 // PreToolUse guard: enforce harness rules that text reminders alone do not.
 // Usage (Claude Code): node guard-hook.js   (reads hook JSON on stdin)
 // Never fails the host: on any internal error it allows the call and logs to stderr.
-const { DEFAULT_OFF } = require('./guard/settings');
-const { decide } = require('./guard/decide');
-const { logEntry, LOG_MAX, summarize, GUARD_ERROR } = require('./guard/log');
+// The rules live in guard/; the hook loads them inside its try, so a missing module is logged and allowed like any other guard error.
+const guard = (m) => require(`./guard/${m}`);
+const LOG_MAX = 1024 * 1024;
 
 if (require.main === module && process.argv.includes('--summary')) {
   // For sync-harness.ps1 (점검하기.bat). No log yet: print nothing.
+  const { summarize } = guard('log');
   const fs = require('fs'), path = require('path');
   const files = ['guard-log.1.jsonl', 'guard-log.jsonl'].map((f) => path.join(__dirname, f)).filter((f) => fs.existsSync(f));
   let local = {};
@@ -35,6 +36,7 @@ if (require.main === module && process.argv.includes('--summary')) {
       return;
     }
     const input = raw.trim() ? JSON.parse(raw) : null;
+    const { decide } = guard('decide'), { logEntry } = guard('log');
     const here = (f) => require('path').join(__dirname, f);
     let blocks; // undefined when no harness-blocks.json (legacy install)
     try { blocks = [].concat(JSON.parse(fs.readFileSync(here('harness-blocks.json'), 'utf8').replace(/^﻿/, '')).blocks || []); }
@@ -61,10 +63,11 @@ if (require.main === module && process.argv.includes('--summary')) {
   } catch (e) {
     process.stderr.write(`guard-hook: ${e.message}\n`);
     // Only an error kind: messages can quote the hook input (file contents, secrets). --probe never decides, so its I/O errors are not guard failures.
-    const kind = e instanceof SyntaxError ? 'invalid-hook-json' : String(e.name || 'Error');
-    if (!process.argv.includes('--probe')) try { appendLog({ time: new Date().toISOString(), cli: host, tool: '', rule: GUARD_ERROR, decision: 'allow', target: kind }); } catch { }
+    const kind = e instanceof SyntaxError ? 'invalid-hook-json' : e.code === 'MODULE_NOT_FOUND' ? 'guard-file-missing' : String(e.name || 'Error');
+    if (!process.argv.includes('--probe')) try { appendLog({ time: new Date().toISOString(), cli: host, tool: '', rule: 'guard-error', decision: 'allow', target: kind }); } catch { }
   }
   process.stdout.write(JSON.stringify(out));
+} else {
+  const { logEntry, summarize } = guard('log');
+  module.exports = { decide: guard('decide').decide, logEntry, summarize, DEFAULT_OFF: guard('settings').DEFAULT_OFF };
 }
-
-module.exports = { decide, logEntry, summarize, DEFAULT_OFF };

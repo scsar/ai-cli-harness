@@ -14,7 +14,8 @@ try {
             'guard-settings.ps1', 'tools\merge-config.js', 'tools\install-checks.ps1', 'app\harness-manager.ps1', 'app\FolderPicker.cs',
             'harness\CLAUDE.basic.md', 'harness\CLAUDE.dev.md', 'harness\harness-reminder.basic.md',
             'harness\harness-reminder.dev.md', 'harness\harness-reminder.js', 'harness\sync-harness.ps1',
-            'harness\guard-hook.js', 'harness\guard-hook.test.js', 'harness\check-codex-hooks.js')
+            'harness\guard-hook.js', 'harness\guard-hook.test.js', 'harness\check-codex-hooks.js',
+            'harness\guard\config.json', 'harness\guard\settings.js', 'harness\guard\shell.js', 'harness\guard\checks.js', 'harness\guard\decide.js', 'harness\guard\log.js')
         $files += @(Get-ChildItem -LiteralPath (Join-Path $root 'harness\blocks') -Filter '*.md' -File | ForEach-Object {
             $_.FullName.Substring($root.Length + 1)
         })

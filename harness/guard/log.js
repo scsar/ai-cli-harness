@@ -26,8 +26,6 @@ function logEntry(input, host, d, now = new Date()) {
   return e;
 }
 
-const LOG_MAX = 1024 * 1024;
-
 // Counts of blocked/asked calls in the last `days` days, top 5 rules; broken lines are skipped.
 // opts: the current on/off lists, so a rule that is already off gets no hint.
 function summarize(lines, now = new Date(), days = 7, opts = {}) {
@@ -55,7 +53,7 @@ function summarize(lines, now = new Date(), days = 7, opts = {}) {
     `  ${String(g.rule).padEnd(12)} ${String(g.decision).padEnd(5)} ${String(g.n).padStart(3)}  (${Object.entries(g.cli).map(([c, n]) => `${c} ${n}`).join(', ')})`),
     ...frequent.map(([rule, n]) => `  hint: ${rule} stopped ${n} calls. If it only gets in the way, turn it off in the guard settings (guard-settings.ps1).`), ...failed];
 }
-// Log rule for a guard that threw: the call is still allowed (a guard bug must not stop all work), but it shows in the summary.
+// Log rule guard-hook.js writes when the guard threw (the call was allowed); kept as a literal there so it works with modules missing.
 const GUARD_ERROR = 'guard-error';
 
-module.exports = { maskSecrets, logEntry, LOG_MAX, summarize, GUARD_ERROR };
+module.exports = { maskSecrets, logEntry, summarize };

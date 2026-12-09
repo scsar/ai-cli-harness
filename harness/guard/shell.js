@@ -112,7 +112,7 @@ const DELETER = /(?:^|[\s;&|(])(?:rm|rmdir|del|erase|Remove-Item|ri|Clear-Conten
 // shortcut: relative paths from the home folder (.claude/guard-hook.js) and writes by node/python are not seen; not a sandbox.
 const HOOK_CONFIG = /(?:^|\/)\.claude\/settings(?:\.local)?\.json$|(?:^|\/)\.codex\/(?:hooks\.json|config\.toml)$|(?:^|\/)\.gemini\/(?:config\/hooks\.json|antigravity-cli\/settings\.json)$/i;
 const HOME = String.raw`(?:^(?:~|\$\{?home\}?|\$\{?env:userprofile\}?|\$\{?userprofile\}?|%userprofile%)|\/users\/[^/]+)\/`;
-const HOME_FILE = new RegExp(HOME + String.raw`(?:\.claude\/(?:guard-hook\.js|harness-reminder\.(?:js|md)|harness-(?:blocks|strict|local)\.json|claude(?:\.base)?\.md|sync-harness\.ps1|check-codex-hooks\.js)|\.codex\/agents\.md|\.gemini\/gemini\.md)$`, 'i');
+const HOME_FILE = new RegExp(HOME + String.raw`(?:\.claude\/(?:guard(?:\/[^\/]*)?|guard-hook\.js|harness-reminder\.(?:js|md)|harness-(?:blocks|strict|local)\.json|claude(?:\.base)?\.md|sync-harness\.ps1|check-codex-hooks\.js)|\.codex\/agents\.md|\.gemini\/gemini\.md)$`, 'i');
 // The whole folder (rm -rf ~/.claude, mv ~/.codex ...) or a hook folder.
 const HOME_DIR = new RegExp(HOME + String.raw`(?:\.claude|\.codex|\.gemini|\.gemini\/config)\/?$`, 'i');
 // Starting the app or guard switch needs the same approval as editing the protected settings.

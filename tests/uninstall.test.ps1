@@ -23,6 +23,7 @@ $h = New-Home
 # agy is only set up when it is installed; add the harness agy hooks directly so the check is the same everywhere.
 & node (Join-Path $Pkg 'tools\merge-config.js') agy-guard "$h\.gemini\config\hooks.json" "$h\.claude\guard-hook.js" agy | Out-Null
 Check ((& $read "$h\.claude\settings.json") -match 'guard-hook\.js') 'A: install added the guard hook'
+Check ((Get-ChildItem "$h\.claude\guard" -File).Count -eq 6) 'A: install copied the 6 guard module files'
 
 $before = & $hashes $h
 & $ps 'uninstall.ps1' $h @('-WhatIf') | Out-Null
@@ -39,6 +40,7 @@ Check ($g -notmatch 'harness-' -and $g -match 'mine\.js') 'A: agy harness hooks 
 Check (-not (Test-Path "$h\.claude\guard-hook.js") -and -not (Test-Path "$h\.claude\CLAUDE.base.md")) 'A: harness files gone'
 $bak = @(Get-ChildItem "$h\.claude\backups" -Directory -Filter 'harness-uninstall-*')
 Check ($bak.Count -eq 1 -and (Test-Path "$($bak[0].FullName)\.claude\guard-hook.js")) 'A: harness files moved to the backup'
+Check (-not (Test-Path "$h\.claude\guard") -and (Test-Path "$($bak[0].FullName)\.claude\guard\decide.js")) 'A: guard modules moved, empty guard folder removed'
 Check ((& $read "$($bak[0].FullName)\.claude\settings.json") -match 'guard-hook\.js') 'A: backup holds the settings with harness hooks'
 Check ((& $read "$h\.claude\CLAUDE.md") -eq "- my rule`n" -and (& $read "$h\.codex\AGENTS.md") -eq "- my rule`n") 'A: CLAUDE.md and AGENTS.md keep only CLAUDE.local.md'
 Check ((& $read "$h\.claude\CLAUDE.local.md") -eq "- my rule`n") 'A: CLAUDE.local.md untouched'

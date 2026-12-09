@@ -396,6 +396,15 @@ assert.ok(errLines.length === 2 && errLines.every((e) => e.decision === 'allow' 
 assert.ok(!fs.readFileSync(path.join(tmp, 'guard-log.jsonl'), 'utf8').includes('abc123'), 'no hook input in the error log');
 const sumErr = execFileSync('node', [path.join(tmp, 'guard-hook.js'), '--summary']).toString();
 assert.ok(/1 blocked or asked/.test(sumErr) && /guard failed 2 times/.test(sumErr) && !/guard-error/.test(sumErr), `summary counts guard errors apart: ${sumErr}`);
+// A missing guard module (partial install) is a guard error too: allowed, logged, not a crash.
+const bareDir = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-bareDir-'));
+fs.copyFileSync(path.join(__dirname, 'guard-hook.js'), path.join(bareDir, 'guard-hook.js'));
+for (const host of ['claude', 'agy']) {
+  const out = execFileSync('node', [path.join(bareDir, 'guard-hook.js'), host], { input: JSON.stringify(blocked), stdio: ['pipe', 'pipe', 'ignore'] }).toString();
+  assert.deepStrictEqual(JSON.parse(out), host === 'agy' ? { decision: 'allow' } : {}, `missing module allows (${host})`);
+}
+assert.ok(fs.readFileSync(path.join(bareDir, 'guard-log.jsonl'), 'utf8').trim().split('\n').every((l) => /"rule":"guard-error".*"target":"guard-file-missing"/.test(l)), 'missing module logged');
+fs.rmSync(bareDir, { recursive: true, force: true });
 assert.deepStrictEqual(require('./guard-hook').summarize([JSON.stringify({ time: new Date().toISOString(), cli: 'claude', rule: 'guard-error', decision: 'allow' })]).length, 2, 'errors alone: nothing blocked + warning');
 fs.rmSync(path.join(tmp, 'guard-log.jsonl')); fs.mkdirSync(path.join(tmp, 'guard-log.jsonl')); // append now fails
 assert.strictEqual(run(blocked).hookSpecificOutput.permissionDecision, 'deny', 'log failure keeps the decision');
@@ -414,6 +423,16 @@ const selfCases = [
   [{ tool_name: 'PowerShell', tool_input: { command: 'Remove-Item -Force "$env:USERPROFILE\\.claude\\harness-strict.json"' } }, 'claude', 'ask'],
   [{ tool_name: 'Bash', tool_input: { command: 'cat ~/.claude/settings.json' } }, 'claude', 'allow'],
   [{ tool_name: 'Bash', tool_input: { command: 'cp ~/.claude/settings.json backup/' } }, 'claude', 'allow'],
+  // The guard's modules under ~/.claude/guard/ switch it off just as well as guard-hook.js does.
+  [{ tool_name: 'Edit', tool_input: { file_path: 'C:/Users/me/.claude/guard/decide.js' } }, 'claude', 'ask'],
+  [{ tool_name: 'Write', tool_input: { file_path: 'C:\\Users\\me\\.claude\\guard\\config.json' } }, 'claude', 'ask'],
+  [{ toolCall: { name: 'write_file', args: { Path: 'C:\\Users\\me\\.claude\\guard\\shell.js' } } }, 'agy', 'deny'],
+  [{ tool_name: 'apply_patch', tool_input: { command: patch('*** Update File: C:/Users/me/.claude/guard/log.js', '@@', '-a', '+b') } }, 'codex', 'deny'],
+  [{ tool_name: 'Bash', tool_input: { command: 'rm -rf ~/.claude/guard' } }, 'claude', 'ask'],
+  [{ tool_name: 'Bash', tool_input: { command: 'echo {} > ~/.claude/guard/config.json' } }, 'claude', 'ask'],
+  [{ tool_name: 'PowerShell', tool_input: { command: 'Remove-Item -Recurse "$env:USERPROFILE\\.claude\\guard\\"' } }, 'claude', 'ask'],
+  [{ tool_name: 'Bash', tool_input: { command: 'cat ~/.claude/guard/decide.js' } }, 'claude', 'allow'],
+  [{ tool_name: 'Edit', tool_input: { file_path: 'C:/repo/ai-cli-harness/harness/guard/decide.js' } }, 'claude', 'allow'],
   [{ tool_name: 'Edit', tool_input: { file_path: 'C:/repo/ai-cli-harness/harness/guard-hook.js' } }, 'claude', 'allow'],
   [{ tool_name: 'Edit', tool_input: { file_path: 'C:/Users/me/.claude/CLAUDE.local.md' } }, 'claude', 'allow'],
   [{ tool_name: 'Edit', tool_input: { file_path: 'C:/proj/CLAUDE.md' } }, 'claude', 'allow'],
