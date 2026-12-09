@@ -13,7 +13,8 @@ $personal = Join-Path $claude 'CLAUDE.local.md'
 $utf8 = [Text.UTF8Encoding]::new($false)
 
 function Check($passed, $label) {
-    if (-not $passed) { throw $label }
+    # Later steps build on earlier ones, so stop at the first failure; print FAIL first like the other tests.
+    if (-not $passed) { Write-Output "FAIL $label"; throw $label }
     "OK $label"
 }
 
