@@ -640,6 +640,10 @@ const blockCases = [
   [['web'], sh('npm publish --access public'), 'agy', 'allow', 'none'], // agy host reads toolCall, not tool_name
   [['web'], { toolCall: { name: 'run_command', args: { CommandLine: 'npm publish' } } }, 'agy', 'deny', 'deploy'],
   [['web'], sh('npm publish --dry-run'), 'claude', 'allow', 'none'],
+  [['web'], sh('fly.exe deploy'), 'claude', 'ask', 'deploy'],
+  [['web'], sh('echo y | npm.exe  publish  --access  public'), 'claude', 'ask', 'deploy'],
+  [['web'], sh('fly.exe status'), 'claude', 'allow', 'none'],
+  [['web'], sh('npm.exe publish --dry-run'), 'claude', 'allow', 'none'],
   [['web'], sh('terraform apply -auto-approve'), 'claude', 'ask', 'deploy'],
   [['web'], sh('terraform plan'), 'claude', 'allow', 'none'],
   [['web'], sh('npm run build && vercel'), 'claude', 'allow', 'none'], // preview deploy, not --prod

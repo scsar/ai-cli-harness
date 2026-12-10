@@ -34,7 +34,7 @@ const DB_CLIENT = /(?:^|[\s;&|(])(?:psql|mysql|mariadb|sqlite3|sqlcmd|mongosh|du
 const dbWipe = (c) => DB_RESET.test(dropProse(c)) || SQL_WIPE.test(dropProse(c))
   || (DB_CLIENT.test(dropProse(c)) && quotedParts(c).some((q) => SQL_WIPE.test(q)));
 // web block: production deploys and package publishing are outward and hard to undo. A --dry-run is fine.
-const DEPLOY = /\b(?:vercel\b[^|;&\n]*\s--prod\b|netlify\s+deploy\b[^|;&\n]*\s--prod\b|wrangler\s+(?:deploy|publish)\b|fly(?:ctl)?\s+deploy\b|firebase\s+deploy\b|(?:npm|pnpm|yarn)\s+publish\b|terraform\s+(?:apply|destroy)\b|(?:cdk|serverless|sls)\s+deploy\b)(?![^|;&\n]*--dry-run)/i;
+const DEPLOY = /\b(?:vercel\b[^|;&\n]*\s--prod\b|netlify(?:\.exe)?\s+deploy\b[^|;&\n]*\s--prod\b|wrangler(?:\.exe)?\s+(?:deploy|publish)\b|fly(?:ctl)?(?:\.exe)?\s+deploy\b|firebase(?:\.exe)?\s+deploy\b|(?:npm|pnpm|yarn)(?:\.exe)?\s+publish\b|terraform(?:\.exe)?\s+(?:apply|destroy)\b|(?:cdk|serverless|sls)(?:\.exe)?\s+deploy\b)(?![^|;&\n]*--dry-run)/i;
 
 // Block rules run only for the domain blocks the user installed (harness-blocks.json next to this script).
 // No file (installed before blocks existed) = unity stays on, as it always was.
