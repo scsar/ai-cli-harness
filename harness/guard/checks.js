@@ -128,7 +128,8 @@ const NULL_DEVICE = /^(?:\/dev\/(?:null|stdout|stderr|tty)|nul:?|con:?)$/i;
 const unquote = value => value?.replace(/["']/g, '');
 const shellArgs = source => [...source.matchAll(/(?:[^ \t"']+|"[^"]*"|'[^']*')+/g)].map(match => unquote(match[0]));
 const commands = (command, names) => {
-  const invocation = new RegExp('^\\s*\\(?\\s*(' + names + ')(?:\\.exe)?\\s+([\\s\\S]+)$', 'i');
+  // `((curl ...))` and `LC_ALL=C (curl ...)` still run curl.
+  const invocation = new RegExp('^[\\s(]*(?:[A-Za-z_]\\w*=(?:\'[^\']*\'|"[^"]*"|\\S*)\\s+[\\s(]*)*(' + names + ')(?:\\.exe)?\\s+([\\s\\S]+)$', 'i');
   return [...command.matchAll(/(?:[^;&|\r\n"']|"[^"]*"|'[^']*')+/g)]
     .map(segment => segment[0].match(invocation)).filter(Boolean);
 };
