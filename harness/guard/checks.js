@@ -26,7 +26,7 @@ const writesUnity = (c) => writeTargets(c).some((a) => UNITY_EXT.test(a));
 // office block: Office/HWP/PDF files are binary (zip or OLE); a text edit tool writing one always corrupts it.
 const OFFICE_BINARY = /\.(xlsx|xlsm|xls|docx|doc|pptx|ppt|hwp|hwpx|pdf)$/i;
 // web block: commands that wipe a database or schema (Replit 2025: an agent ran these on a live DB).
-const DB_RESET = /\b(?:prisma\s+(?:migrate\s+reset|db\s+push\b[^|;&\n]*--(?:force-reset|accept-data-loss))|supabase\s+db\s+reset|drizzle-kit\s+push\b[^|;&\n]*--force|(?:manage\.py|django-admin)\s+(?:flush|reset_db)|(?:rails|rake)\s+db:(?:drop|reset)|alembic\s+downgrade\s+base|dropdb)\b/i;
+const DB_RESET = /\b(?:prisma(?:\.exe)?\s+(?:migrate\s+reset|db\s+push\b[^|;&\n]*--(?:force-reset|accept-data-loss))|supabase(?:\.exe)?\s+db\s+reset|drizzle-kit(?:\.exe)?\s+push\b[^|;&\n]*--force|(?:manage\.py|django-admin(?:\.exe)?)\s+(?:flush|reset_db)|(?:rails|rake)(?:\.exe)?\s+db:(?:drop|reset)|alembic(?:\.exe)?\s+downgrade\s+base|dropdb(?:\.exe)?)\b/i;
 const SQL_WIPE = /\b(?:DROP\s+(?:DATABASE|SCHEMA|TABLE)|TRUNCATE\s+TABLE)\b/i;
 // SQL is passed quoted (psql -c "DROP TABLE x"), so quoted parts are checked when a database client runs;
 // `grep "DROP TABLE" migrations/` has no client, so it stays a search.
