@@ -340,6 +340,9 @@ function fileArgument(args, options) {
   return index >= 0 ? args[index].match(/[:=](.+)$/)?.[1] || args[index + 1] : undefined;
 }
 
+// Export-Excel accepts -NoClobber but ignores it and still writes.
+const keepsFile = (tool, args) => args.some(arg => (/^Export-Excel$/i.test(tool) ? /^-Append(?::\$?true)?$/i : /^-(?:Append|NoClobber)(?::\$?true)?$/i).test(arg));
+
 function outputFiles(command, paths, sameFile) {
   const result = [];
   function record(file, inputs = []) {
@@ -350,7 +353,7 @@ function outputFiles(command, paths, sameFile) {
   }
   for (const [, tool, body] of commands(command, 'Export-Csv|Export-Excel|pandoc')) {
     const args = shellArgs(body);
-    if (args.some(arg => /^-(?:Append|NoClobber)(?::\$?true)?$/i.test(arg))) continue;
+    if (keepsFile(tool, args)) continue;
     const index = args.findIndex(arg => /^(?:-LiteralPath|-Path|-o|--output)(?::|=|$)/i.test(arg));
     if (index >= 0) {
       const attached = args[index].match(/[:=](.+)$/)?.[1];
@@ -359,13 +362,15 @@ function outputFiles(command, paths, sameFile) {
     } else if (!/^pandoc$/i.test(tool) && args[0] && !args[0].startsWith('-')) record(args[0]);
   }
   for (const [pipeline] of command.matchAll(/(?:[^;&\r\n"']|"[^"]*"|'[^']*')+/g)) {
-    const stages = commands(pipeline, 'Import-Csv|Export-Csv');
-    if (stages.length !== 2 || !/^Import-Csv$/i.test(stages[0][1]) || !/^Export-Csv$/i.test(stages[1][1])) continue;
+    const stages = commands(pipeline, 'Import-Csv|Export-Csv|Import-Excel|Export-Excel');
+    if (stages.length !== 2 || !/^Import-(?:Csv|Excel)$/i.test(stages[0][1]) || !/^Export-(?:Csv|Excel)$/i.test(stages[1][1])) continue;
     const incoming = shellArgs(stages[0][2]), outgoing = shellArgs(stages[1][2]);
-    if (outgoing.some(arg => /^-(?:Append|NoClobber)(?::\$?true)?$/i.test(arg))) continue;
+    if (keepsFile(stages[1][1], outgoing)) continue;
     const options = /^-(?:LiteralPath|Path)(?::|$)/i;
-    const source = fileArgument(incoming, options) || incoming[0];
-    record(fileArgument(outgoing, options) || outgoing[0], source ? [source] : []);
+    const source = fileArgument(incoming, /^-(?:LiteralPath|Path|FullName)(?::|$)/i) || incoming[0];
+    // -Path/-FullName take an array (a.xlsx, b.xlsx), and a quoted path may hold a comma: compare whole and split tokens.
+    const sources = [source, ...incoming.filter(arg => !arg.startsWith('-'))].filter(Boolean);
+    record(fileArgument(outgoing, options) || outgoing[0], sources.flatMap(arg => [arg, ...arg.split(',')]).filter(Boolean));
   }
   // Literal output paths only. Shell hooks cannot observe paths computed inside a script.
   for (const [, , body] of commands(command, 'python|python3|py')) {
@@ -392,8 +397,13 @@ function pathInside(path, base, file) {
 
 function unitySceneChange(input, host) {
   const tool = host === 'agy' ? input.toolCall?.name : input.tool_name;
-  if (!/^mcp__unityMCP__manage_scene$/i.test(tool || '')) return '';
   const args = (host === 'agy' ? input.toolCall?.args : input.tool_input) || {};
+  // agy names MCP tools mcp_<server>_<tool>.
+  if (/^mcp__?unityMCP__?execute_menu_item$/i.test(tool || '')) {
+    const menu = String(args.menu_path || '').trim();
+    return /^File\/Save(?: As\.*)?$/i.test(menu) ? 'menu ' + menu + ' / verify the active scene' : '';
+  }
+  if (!/^mcp__?unityMCP__?manage_scene$/i.test(tool || '')) return '';
   const action = String(args.action || '').toLowerCase();
   const enabled = value => value === true || value === 'true';
   if (action === 'load' && enabled(args.additive)) return '';

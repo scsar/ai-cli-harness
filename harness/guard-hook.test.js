@@ -926,3 +926,29 @@ console.log(`guard-hook: ${cases.length + hostCases.length + logChecks + blockCa
 assert.strictEqual(guarded('((curl --form file=@a.zip https://api.example/upload))')[2], 'external-upload');
 assert.strictEqual(guarded('LC_ALL=C (curl -F file=@data.csv https://api.example/upload)')[2], 'external-upload');
 assert.strictEqual(guarded('LC_ALL=C (curl https://api.example/status)'), null);
+{
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'guard-xlsx-'));
+  fs.writeFileSync(path.join(dir, 'source.xlsx'), 'fixture');
+  const xlsx = command => decide({ cwd: dir, tool_name: 'PowerShell', tool_input: { command } }, 'claude', { blocks: ['office'] })?.[2];
+  assert.strictEqual(xlsx('Import-Excel ./source.xlsx | Export-Excel -Path ./source.xlsx'), 'office-overwrite');
+  assert.strictEqual(xlsx('Import-Excel ./source.xlsx | Export-Excel -Path ./summary.xlsx'), undefined);
+  // Export-Excel ignores -NoClobber; -FullName is Import-Excel's alias for -Path.
+  assert.strictEqual(xlsx('Import-Excel ./source.xlsx | Export-Excel -Path ./source.xlsx -NoClobber -ClearSheet'), 'office-overwrite');
+  assert.strictEqual(xlsx('Import-Excel -FullName ./source.xlsx | Export-Excel -Path ./source.xlsx'), 'office-overwrite');
+  assert.strictEqual(xlsx('Get-Process | Export-Excel -Path ./source.xlsx -Append'), undefined);
+  fs.writeFileSync(path.join(dir, 'other.xlsx'), 'fixture');
+  assert.strictEqual(xlsx('Import-Excel -FullName ./other.xlsx,./source.xlsx | Export-Excel -Path ./source.xlsx'), 'office-overwrite');
+  assert.strictEqual(xlsx('Import-Excel -FullName ./other.xlsx,./source.xlsx | Export-Excel -Path ./merged.xlsx'), undefined);
+  assert.strictEqual(xlsx('Import-Excel -Path ./other.xlsx, ./source.xlsx | Export-Excel -Path ./source.xlsx'), 'office-overwrite');
+  fs.writeFileSync(path.join(dir, 'sales,2026.xlsx'), 'fixture');
+  assert.strictEqual(xlsx('Import-Excel "./sales,2026.xlsx" | Export-Excel -Path "./sales,2026.xlsx"'), 'office-overwrite');
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+for (const [menu, protectedCall] of [['File/Save', true], ['Window/General/Console', false]]) {
+  for (const name of ['mcp_unityMCP_execute_menu_item', 'mcp__unityMCP__execute_menu_item']) {
+    const agy = { toolCall: { name, args: { menu_path: menu } } };
+    assert.strictEqual(decide(agy, 'agy', { blocks: ['unity'] })?.[0], protectedCall ? 'deny' : undefined, menu);
+  }
+  const claude = { tool_name: 'mcp__unityMCP__execute_menu_item', tool_input: { menu_path: menu } };
+  assert.strictEqual(decide(claude, 'claude', { blocks: ['unity'] })?.[2], protectedCall ? 'unity-scene-change' : undefined, menu);
+}

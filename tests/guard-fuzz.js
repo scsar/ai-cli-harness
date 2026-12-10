@@ -22,6 +22,11 @@ const spec = require(`./guard-fuzz/${specName}`);
 // A project folder with .git, so "rm -rf ." targets a repository root.
 const cwd = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'guard-fuzz-')), 'proj');
 fs.mkdirSync(path.join(cwd, '.git'), { recursive: true });
+// Entries name the files that must already exist (overwrite rules look at the disk), relative to cwd.
+for (const file of spec.flatMap((entry) => entry.files || [])) {
+  fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
+  fs.writeFileSync(path.join(cwd, file), 'fixture');
+}
 
 // Variations. shell: which shell syntax they need ('bash', 'ps' or both). null result = not applicable.
 const first = (c) => c.split(/\s/)[0];
@@ -73,8 +78,10 @@ const fits = (shell, tg) => shell === 'both' || shellOf(tg) === 'both' || shell 
 const shellInput = (tg, command) => (tg.host === 'agy'
   ? { toolCall: { name: 'run_command', args: { CommandLine: command, Cwd: cwd } } }
   : { tool_name: tg.tool, tool_input: tg.host === 'codex' ? { command, workdir: cwd } : { command }, cwd });
+const AGY_TOOL = { Read: 'view_file', Grep: 'view_file', Edit: 'replace_file_content', Write: 'write_to_file' };
+// agy names MCP tools mcp_<server>_<tool>; arguments stay as they are.
 const fileInput = (host, c) => (host === 'agy'
-  ? { toolCall: { name: { Read: 'view_file', Grep: 'view_file', Edit: 'replace_file_content', Write: 'write_to_file' }[c.tool], args: { Path: c.input.file_path || c.input.path, Cwd: cwd } } }
+  ? { toolCall: AGY_TOOL[c.tool] ? { name: AGY_TOOL[c.tool], args: { Path: c.input.file_path || c.input.path, Cwd: cwd } } : { name: c.tool.replace(/^mcp__(.+?)__/, 'mcp_$1_'), args: { ...c.input, Cwd: cwd } } }
   : { tool_name: c.tool, tool_input: c.input, cwd });
 
 function expected(entry, kind) {

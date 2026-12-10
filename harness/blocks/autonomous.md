@@ -11,4 +11,5 @@
 - Ask first: another CLI or agent program the user did not name (Codex, agy, Orca workers), and long or paid runs beyond the task.
 - Put the constraints in the request: encoding, `_claude/` rule, files the project forbids editing, the approvals in section 2.
 - Writers in parallel need their own worktree each, or a clear split of which files each one owns.
+- Hand execution only a concrete spec (files, functions, check command). Ambiguous work stays in the main session.
 - Their results are claims. Verify against the files before reporting done.

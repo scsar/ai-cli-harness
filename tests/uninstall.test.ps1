@@ -23,6 +23,13 @@ $h = New-Home
 # agy is only set up when it is installed; add the harness agy hooks directly so the check is the same everywhere.
 & node (Join-Path $Pkg 'tools\merge-config.js') agy-guard "$h\.gemini\config\hooks.json" "$h\.claude\guard-hook.js" agy | Out-Null
 Check ((& $read "$h\.claude\settings.json") -match 'guard-hook\.js') 'A: install added the guard hook'
+# Claude only sends tools named in the matcher: menu saves must reach the hook on a fresh install and after an upgrade.
+Check ((& $read "$h\.claude\settings.json") -match 'mcp__unityMCP__execute_menu_item') 'A: install routes Unity menu saves to the hook'
+$old = Join-Path $h 'old-settings.json'
+[IO.File]::WriteAllText($old, '{"hooks":{"PreToolUse":[{"matcher":"Bash|PowerShell|Edit|Write|MultiEdit|Read|Grep|mcp__unityMCP__manage_scene","hooks":[{"type":"command","command":"node x/guard-hook.js claude"}]}]}}', $utf8)
+& node (Join-Path $Pkg 'tools\merge-config.js') guard-hook $old "$h\.claude\guard-hook.js" claude | Out-Null
+Check ((& $read $old) -match 'mcp__unityMCP__execute_menu_item') 'A: upgrade adds Unity menu saves to the previous default matcher'
+Remove-Item -LiteralPath $old
 Check ((Get-ChildItem "$h\.claude\guard" -File).Count -eq 6) 'A: install copied the 6 guard module files'
 
 $before = & $hashes $h
