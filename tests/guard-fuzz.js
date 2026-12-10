@@ -90,7 +90,10 @@ function judge(exp, host, actual) {
 
 // One check: a (case, chain of variations, target). Returns a finding or null.
 const seen = new Set();
+// Chains a shell never runs: `((x))` is bash arithmetic, not a subshell; `LC_ALL=C (x)` is a syntax error.
+const IMPOSSIBLE = /subshell,(subshell|envVar)(,|$)/;
 function check(entry, kind, base, chain, tg) {
+  if (IMPOSSIBLE.test(chain.join(','))) return null;
   let command = base;
   for (const n of chain) { if (!fits(T[n].shell, tg) || (entry.skip || []).includes(n)) return null; command = T[n].f(command); if (command == null) return null; }
   const input = shellInput(tg, command);
