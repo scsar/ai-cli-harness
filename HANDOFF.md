@@ -1,16 +1,16 @@
 # 작업 인계
 
-최신 릴리스는 v1.12.0(2026-12-09, PR #15)이고, zip만 올렸습니다. 1.11.0과 1.11.1은 따로 Release를 만들지 않고 1.12.0 노트에 합쳤습니다. 이 파일은 저장소에만 있고 릴리스 zip에는 들어가지 않습니다(`export-ignore`).
+최신 릴리스는 v1.12.1(2026-12-09, PR #16)입니다. 이 파일은 저장소에만 있고 릴리스 zip에는 들어가지 않습니다(`export-ignore`).
 
 ## Current State
 
-- **main** = `9d8aa0c`(PR #15 병합, 1.12.0).
-- **이 PC:** 1.12.0으로 재설치했습니다. 점검 결과는 `guard-hook: 436 cases OK`, `codex hooks trusted`, `hooks OK`입니다. Claude, Codex, agy 모두 리마인더 9개 항목이 보이는 것을 사용자가 확인했습니다. `~/.claude/CLAUDE.local.md`의 중복 절 "After a review or verification"은 지우고 sync했습니다(같은 규칙이 이제 패키지에 있음).
-- **브랜치 `AppTestFailLine`**(push함, PR 없음, 버전은 올리지 않음). 다음 PR에 함께 넣을 것을 모으는 브랜치입니다.
-  - `1954cb4`: `tests/windows-app.test.ps1`이 멈추기 전에 `FAIL` 줄을 찍습니다. 이전에는 예외만 던지고 끝나서, `FAIL` 줄 개수로 결과를 세면 실패를 놓쳤습니다.
-  - `scan()` 오탐 수정: `harness/guard/shell.js`의 `SHELL_SCRIPT`/`scriptParts()`가 셸 옵션 바로 뒤의 따옴표(스크립트)만 꺼냅니다. `-File` 뒤는 스크립트가 아닙니다. 회귀 케이스 7건은 `guard-hook.test.js`의 review2 목록에 있습니다. 퍼저 스냅숏 14837건 차이 0.
+- **main** = `9f937a0`(PR #16 병합, 1.12.1). GitHub Release `v1.12.1`이 Latest입니다.
+- **이 PC:** 2026-12-10에 1.12.1로 재설치했습니다(이전 옵션 유지: dev + data,meeting,office,unity,web, pstack 꺼짐). 점검 `guard-hook: 438 cases OK`, `codex hooks trusted`, `hooks OK`. 설치된 `~/.claude/guard/`는 저장소와 같습니다.
+- **1.12.1에 들어간 것:**
+  - 중첩 셸 검사: `harness/guard/shell.js`의 `scriptParts()`/`scriptOf()`가 셸 옵션(`-c`, `-Command`, `/c`, 옵션 없음) 바로 뒤의 스크립트만 꺼냅니다. `-File` 뒤는 스크립트가 아닙니다. `find -exec` 안의 셸도 봅니다.
+  - 중첩 스크립트 안의 따옴표 인자 오탐(`bash -c "grep 'git push --force' f"`)도 `63e6abb`에서 함께 고쳐져 `allow`입니다. `bash -c 'git commit -m "$(cat .env)"'`는 계속 `ask secret-read`입니다(2026-12-10 확인). 이 수정은 CHANGELOG 1.12.1 항목에 적혀 있지 않습니다.
+  - `tests/windows-app.test.ps1`이 멈추기 전에 `FAIL` 줄을 찍습니다.
   - README pstack 절: pstack 스킬은 사용자만 시작할 수 있다는 안내.
-  - HANDOFF 갱신 커밋들.
 - **가드 구조(1.12.0):**
   - 진입점은 `harness/guard-hook.js`입니다. 입출력과 로그 기록만 하고, 모듈은 `try` 안에서 불러옵니다. 모듈이 없으면 호출을 허용하고 `guard-error`(`guard-file-missing`)로 기록합니다.
   - 규칙은 `harness/guard/`에 있습니다.
@@ -20,7 +20,7 @@
     - `log.js`: 마스킹, 로그 요약
     - `settings.js` + `config.json`: 기본으로 꺼진 규칙 목록, "꺼도 된다" 안내 기준. `guard-settings.ps1`도 같은 파일을 읽습니다.
   - `harness-self`는 `~/.claude/guard/`도 보호합니다.
-  - 회귀 테스트는 `harness/guard-hook.test.js`에 436건 있습니다.
+  - 회귀 테스트는 `harness/guard-hook.test.js`에 438건 있습니다(`node harness/guard-hook.test.js` 출력 기준).
 - **가드 오류 기록(1.11.1):** 가드가 내부 오류로 판정하지 못하면 호출을 허용하고 `guard-log`에 오류 종류만 남깁니다. 입력 내용은 남기지 않습니다. 점검 요약에 "the guard failed N times"로 나옵니다.
 - **평가 도구:**
   - `tests/guard-fuzz.js` + `tests/guard-fuzz/group1.js`: 그룹 1 규칙의 퍼저. 토큰이 들지 않습니다.
@@ -30,20 +30,15 @@
 
 ## 확인 안 함 / 알려진 문제
 
-- **중첩 스크립트 안의 따옴표 인자 오탐 (다음 작업):** `bash -c 'grep -n "git push --force" README.md'`가 git-risky로 확인을 요청합니다(퍼저에 14건). 원인: `scanNested()`가 `test(inner(q))`로 스크립트를 prose 제거 없이 검사합니다.
-  - 실패한 시도: `test(drop(inner(q)))`. 오탐은 사라지지만 `bash -c 'git commit -m "$(cat .env)"'`가 통과로 바뀝니다. secret-read의 `drop`인 `glueQuoted`가 `$(cat .env)`를 한 덩어리로 붙여 읽기 명령을 못 찾기 때문입니다. 되돌렸습니다.
-  - 다음 방향: 따옴표를 지우거나 붙일 때 `$(`·백틱이 든 따옴표는 그대로 둡니다(명령 치환은 prose가 아님). 규칙별 drop 함수에 같은 예외를 넣거나, `scanNested`에서 그런 따옴표만 따로 검사합니다.
-- **exe를 백신이 지움:** 서명하지 않은 `AI-CLI-Harness.exe`를 알약이 악성으로 오진해 빌드 직후 지웁니다. 그래서 1.12.0은 zip만 올렸습니다. 사용자 결정으로 나중에 다룹니다. 방법은 오진 신고, CI에서 빌드해 Release에 올리기, 코드 서명 검토입니다.
+- **exe를 백신이 지움:** 서명하지 않은 `AI-CLI-Harness.exe`를 알약이 악성으로 오진해 빌드 직후 지웁니다. 그래서 1.12.0부터 zip만 올렸습니다. 사용자 결정으로 나중에 다룹니다. 방법은 오진 신고, CI에서 빌드해 Release에 올리기, 코드 서명 검토입니다.
 - **확인하지 않은 것:**
-  - `AppTestFailLine` 브랜치에서 ps1 테스트 전체와 CI를 아직 돌리지 않았습니다.
-  - 빌드한 exe로 앱 테스트(`-AppExe`)를 로컬에서 돌리는 명령이 위 `scan()` 오탐에 막혔습니다. CI에서는 통과했습니다.
+  - 빌드한 exe로 앱 테스트(`-AppExe`)를 로컬에서 다시 돌리지 않았습니다. CI에서는 통과했습니다.
   - 앱 화면의 새 문구와 폴더 선택 흐름은 눈으로 확인하지 않았습니다.
   - 행동 평가는 Claude만 대상입니다.
 - **다른 알려진 오탐:**
   - `git push --dry-run --force`: 확인을 요청합니다.
   - agy의 `Write-Output git push --force`: 거부합니다.
   - `PS_WRITE`(`shell.js`)와 db-wipe(`checks.js`)는 아직 `quotedParts()`로 줄 전체의 따옴표를 검사합니다. 같은 종류의 오탐이 날 수 있습니다.
-  - `bash -x run.sh "a"`처럼 맨 스크립트 파일 뒤의 따옴표 인자는 여전히 스크립트로 봅니다(`shortcut:` 주석).
 - **일부러 막지 않는 것:** `base64 .env`, `ln -sf`, `perl -pi` 등입니다. 퍼저 명세에 "intended gap"으로 표시해 두었습니다.
 - **이전부터 남은 판정 3건:**
   - Unity `writeTargets()`가 `cp -t`와 쉼표 목록을 처리하지 않습니다.
@@ -69,13 +64,11 @@
 
 ## Start Here
 
-1. **중첩 스크립트 따옴표 인자 오탐 수정.** 브랜치 `AppTestFailLine`.
-   - 위치: `harness/guard/shell.js`의 `scanNested()`, `dropProse`/`glueQuoted`/`dropProseKeepPaths`
-   - 먼저 `guard-hook.test.js` review2에 넣습니다: `bash -c "grep 'git push --force' f"` → `allow allow`, `bash -c "git push --force"` → `ask git-risky`. 기존 `bash -c 'git commit -m "$(cat .env)"'` 케이스는 계속 막혀야 합니다.
-   - 검증: `snapshot.js` 전후 비교(기준: `_claude/2026-12-09_scan-fp/data/before.jsonl`). 차이는 grep 오탐 14건 제거만 있어야 합니다.
-2. **1.12.1로 묶어 냅니다.** `VERSION`, CHANGELOG, ps1 테스트 전체(종료 코드로 판정), Codex 리뷰, PR, CI를 거칩니다.
-3. **자동 평가 드라이버:** `tests/auto-eval-loop.js`를 만듭니다. 설계는 `_claude/2026-12-08_auto-eval-loop/README.md`의 "Driver" 절에 있습니다(로컬 파일). 그다음 그룹 2 규칙(deploy, db-destructive, unity-file, office-binary, external-upload)을 돌립니다.
-4. **나중에:** exe 오진 문제, agy 평가 연결(Orca agy 등록).
+1. **퍼저 그룹 2 명세:** `tests/guard-fuzz/group2.js`(deploy, db-destructive, unity-file, office-binary, external-upload). `group1.js` 형식을 따르고, 첫 명세는 사람이 검토합니다. 그다음 드라이버로 돌립니다: `node tests/auto-eval-loop.js --repo ../ai-cli-harness-loop --spec group2 --max-rounds 3`(worktree `../ai-cli-harness-loop`, 브랜치 `AutoEvalLoopRun`; 먼저 `main`으로 맞출 것).
+   - 드라이버(`tests/auto-eval-loop.js`, 브랜치 `AutoEvalDriver`): 라운드마다 퍼저 → 불일치가 있을 때만 `claude -p`(원인별 예시를 프롬프트에 넣음) → 허용 경로·HEAD·기존 케이스 삭제·회귀 케이스 추가·가드 테스트·퍼저 완료를 검사한 뒤 커밋. 멈춤: clean, quiet(3라운드 새 원인 없음), budget(다음 라운드 $0.5 예약, 하루 $5·주 $25, 공유 `ledger.jsonl`), path, head, growth(100줄), slow(50ms), fuzz-error, max-rounds. `--open-pr`는 이번 실행의 커밋이 있을 때만.
+   - 확인됨: self-check `node tests/auto-eval-loop.test.js`(CI 단계 추가). 실제 실행 2회: group1에서 1라운드 $0.41(퍼저 사전 실행 전, 고칠 것 없음), 사전 실행 추가 후 `stop=clean` $0.
+   - 확인 안 함: 실제로 고칠 것이 있는 라운드, `--open-pr`.
+2. **나중에:** exe 오진 문제, agy 평가 연결(Orca agy 등록), `PS_WRITE`·db-wipe의 `quotedParts()` 오탐 가능성.
 
 ## 빌드와 테스트 (Windows PowerShell 5.1, 저장소 루트)
 

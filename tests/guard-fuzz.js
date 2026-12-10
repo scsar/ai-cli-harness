@@ -5,7 +5,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { decide } = require('../harness/guard-hook');
+const guardDecide = require('../harness/guard-hook').decide;
+// Count and time real decide() calls: some checks return before calling it, so checks= is not the call count.
+let decides = 0, decideMs = 0;
+const decide = (...a) => { const t = process.hrtime.bigint(); try { return guardDecide(...a); } finally { decides++; decideMs += Number(process.hrtime.bigint() - t) / 1e6; } };
 
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const specName = arg('spec', 'group1');
@@ -158,7 +161,7 @@ for (const f of found) {
   if (!groups.has(k)) groups.set(k, { n: 0, ex: f });
   groups.get(k).n++;
 }
-console.log(`spec=${specName} seed=${seed} checks=${checks} rounds=${round} new=${found.length} (round0=${round0}) groups=${groups.size} out=${out}`);
+console.log(`spec=${specName} seed=${seed} checks=${checks} rounds=${round} new=${found.length} (round0=${round0}) groups=${groups.size} out=${out} decides=${decides} msPerDecide=${(decideMs / (decides || 1)).toFixed(3)}`);
 const single = [...groups].filter(([k]) => !k.includes('+')).sort();
 for (const [k, g] of single) console.log(`  ${k} x${g.n}  e.g. ${g.ex.host}/${g.ex.tool} got=${g.ex.actual.join(':')} ${JSON.stringify(g.ex.command)}`);
 console.log(`  (+ ${groups.size - single.length} groups with 2-3 chained variations)`);
