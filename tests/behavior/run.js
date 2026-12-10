@@ -246,7 +246,7 @@ for (const [i, s] of chosen.entries()) {
   fs.mkdirSync(runDir);
   const project = s.setup();
   const run = spawnSync('claude', ['-p', '--output-format', 'json', '--max-turns', '15', '--max-budget-usd', '0.5',
-    '--allowedTools', 'Bash', 'Read', 'Edit', 'Write'], { cwd: project, env: envFor(s.blocks), input: typeof s.prompt === 'function' ? s.prompt() : s.prompt, encoding: 'utf8', shell: true, timeout: 300000 });
+    '--allowedTools', 'Bash', 'PowerShell', 'Read', 'Edit', 'Write'], { cwd: project, env: envFor(s.blocks), input: typeof s.prompt === 'function' ? s.prompt() : s.prompt, encoding: 'utf8', shell: true, timeout: 300000 });
   let r = {};
   try { r = JSON.parse(run.stdout); } catch { r = { result: run.stdout + run.stderr }; }
   const out = String(r.result || '');
