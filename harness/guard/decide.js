@@ -1,6 +1,6 @@
 const { ruleOn } = require('./settings');
 const { UNITY_EXT, PS_WRITE, SED_INPLACE, GIT_RISKY, patchPaths, PATCH_REPLACES, isSecret, glueQuoted, readsSecret, scan, dropProse, dropProseKeepPaths, RUNS_GUARD_SWITCH, isHarnessFile, normalize } = require('./shell');
-const { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, DEPLOY, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange } = require('./checks');
+const { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange } = require('./checks');
 const { maskSecrets } = require('./log');
 
 // Claude permission modes in which an "ask" is approved without showing the user a prompt (auto mode's classifier,
@@ -51,7 +51,7 @@ function decide(input, host = 'claude', opts = {}) {
   if (blockOn(opts, 'web') && n.cmd) {
     if (on('db-destructive') && (dbWipe(n.cmd) || scan(n.cmd, dbWipe)))
       return [ask, `Harness: this command can wipe a database. Print which database it targets and get explicit user approval for this specific command.${self}`, 'db-destructive'];
-    if (on('deploy') && scan(n.cmd, (c) => DEPLOY.test(dropProse(c, true))))
+    if (on('deploy') && scan(n.cmd, (c) => deploys(dropProse(c, true))))
       return [ask, `Harness: production deploy or package publish needs explicit user approval for this specific command.${self}`, 'deploy'];
   }
   if (on('secret-read') && ((n.cmd && scan(n.cmd, readsSecret, glueQuoted)) || (n.readPaths || []).some(isSecret)))

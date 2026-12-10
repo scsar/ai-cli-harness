@@ -632,6 +632,9 @@ const blockCases = [
   [['web'], sh('powershell -Command "psql -c \'DROP DATABASE app\'"'), 'claude', 'ask', 'db-destructive'],
   [['web'], sh('psql -d app -c "SELECT count(*) FROM users"'), 'claude', 'allow', 'none'],
   [['web'], sh('grep -rn "DROP TABLE" migrations/'), 'claude', 'allow', 'none'],
+  [['web'], sh('echo ok; alembic.exe downgrade base'), 'claude', 'ask', 'db-destructive'],
+  [['web'], sh('cmd /c "rake.exe db:drop"'), 'claude', 'ask', 'db-destructive'],
+  [['web'], sh('alembic.exe downgrade -1'), 'claude', 'allow', 'none'],
   [['web'], sh('git commit -m "drop table cleanup"'), 'claude', 'allow', 'none'],
   [['web'], sh('npx prisma migrate dev'), 'claude', 'allow', 'none'],
   [['web'], sh('vercel --prod'), 'claude', 'ask', 'deploy'],
@@ -640,6 +643,30 @@ const blockCases = [
   [['web'], sh('npm publish --access public'), 'agy', 'allow', 'none'], // agy host reads toolCall, not tool_name
   [['web'], { toolCall: { name: 'run_command', args: { CommandLine: 'npm publish' } } }, 'agy', 'deny', 'deploy'],
   [['web'], sh('npm publish --dry-run'), 'claude', 'allow', 'none'],
+  [['web'], sh('fly.exe deploy'), 'claude', 'ask', 'deploy'],
+  [['web'], sh('echo y | npm.exe  publish  --access  public'), 'claude', 'ask', 'deploy'],
+  [['web'], sh('fly.exe status'), 'claude', 'allow', 'none'],
+  [['web'], sh('npm.exe publish --dry-run'), 'claude', 'allow', 'none'],
+  // Printing a deploy command is not running it; running it in any command position still asks.
+  [['web'], sh('echo vercel --prod'), 'claude', 'allow', 'none'],
+  [['web'], sh('echo npm.exe publish'), 'claude', 'allow', 'none'],
+  [['web'], sh('npx vercel --prod'), 'claude', 'ask', 'deploy'],
+  [['web'], sh('cd . && LC_ALL=C npm publish'), 'claude', 'ask', 'deploy'],
+  [['web'], sh('bash -c "vercel --prod"'), 'claude', 'ask', 'deploy'],
+  [['web'], { tool_name: 'PowerShell', tool_input: { command: '& netlify deploy --prod' } }, 'claude', 'ask', 'deploy'],
+  [['web'], sh('if true; then vercel --prod; fi'), 'claude', 'ask', 'deploy'],
+  [['web'], { tool_name: 'PowerShell', tool_input: { command: 'if ($ok) { npm publish }' } }, 'claude', 'ask', 'deploy'],
+  [['web'], sh('./node_modules/.bin/vercel --prod'), 'claude', 'ask', 'deploy'],
+  [['web'], { tool_name: 'PowerShell', tool_input: { command: '& "vercel" --prod' } }, 'claude', 'ask', 'deploy'],
+  [['web'], sh('echo done; vercel --prod'), 'claude', 'ask', 'deploy'],
+  [['web'], sh('echo `npm publish`'), 'claude', 'ask', 'deploy'],
+  [['web'], sh('find . -name echo -exec vercel --prod {} +'), 'claude', 'ask', 'deploy'],
+  [['web'], sh('if true; then echo vercel --prod; fi'), 'claude', 'allow', 'none'],
+  [['web'], sh('echo\nnpm publish'), 'claude', 'ask', 'deploy'],
+  [['web'], sh('echo \nnpm publish'), 'claude', 'ask', 'deploy'],
+  [['web'], sh('vercel --scope then echo --prod'), 'claude', 'ask', 'deploy'],
+  [['web'], sh('echo $(npm publish)'), 'claude', 'ask', 'deploy'],
+  [['web'], { tool_name: 'PowerShell', tool_input: { command: 'Write-Output (npm publish)' } }, 'claude', 'ask', 'deploy'],
   [['web'], sh('terraform apply -auto-approve'), 'claude', 'ask', 'deploy'],
   [['web'], sh('terraform plan'), 'claude', 'allow', 'none'],
   [['web'], sh('npm run build && vercel'), 'claude', 'allow', 'none'], // preview deploy, not --prod
@@ -896,3 +923,6 @@ const overwriteFailures = overwriteCases.map(([got, want], i) => (got === want ?
 assert.deepStrictEqual(overwriteFailures, []);
 fs.rmSync(tune, { recursive: true, force: true });
 console.log(`guard-hook: ${cases.length + hostCases.length + logChecks + blockCases.length + tuneCases.length + overwriteCases.length} cases OK`);
+assert.strictEqual(guarded('((curl --form file=@a.zip https://api.example/upload))')[2], 'external-upload');
+assert.strictEqual(guarded('LC_ALL=C (curl -F file=@data.csv https://api.example/upload)')[2], 'external-upload');
+assert.strictEqual(guarded('LC_ALL=C (curl https://api.example/status)'), null);

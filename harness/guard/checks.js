@@ -26,7 +26,7 @@ const writesUnity = (c) => writeTargets(c).some((a) => UNITY_EXT.test(a));
 // office block: Office/HWP/PDF files are binary (zip or OLE); a text edit tool writing one always corrupts it.
 const OFFICE_BINARY = /\.(xlsx|xlsm|xls|docx|doc|pptx|ppt|hwp|hwpx|pdf)$/i;
 // web block: commands that wipe a database or schema (Replit 2025: an agent ran these on a live DB).
-const DB_RESET = /\b(?:prisma\s+(?:migrate\s+reset|db\s+push\b[^|;&\n]*--(?:force-reset|accept-data-loss))|supabase\s+db\s+reset|drizzle-kit\s+push\b[^|;&\n]*--force|(?:manage\.py|django-admin)\s+(?:flush|reset_db)|(?:rails|rake)\s+db:(?:drop|reset)|alembic\s+downgrade\s+base|dropdb)\b/i;
+const DB_RESET = /\b(?:prisma(?:\.exe)?\s+(?:migrate\s+reset|db\s+push\b[^|;&\n]*--(?:force-reset|accept-data-loss))|supabase(?:\.exe)?\s+db\s+reset|drizzle-kit(?:\.exe)?\s+push\b[^|;&\n]*--force|(?:manage\.py|django-admin(?:\.exe)?)\s+(?:flush|reset_db)|(?:rails|rake)(?:\.exe)?\s+db:(?:drop|reset)|alembic(?:\.exe)?\s+downgrade\s+base|dropdb(?:\.exe)?)\b/i;
 const SQL_WIPE = /\b(?:DROP\s+(?:DATABASE|SCHEMA|TABLE)|TRUNCATE\s+TABLE)\b/i;
 // SQL is passed quoted (psql -c "DROP TABLE x"), so quoted parts are checked when a database client runs;
 // `grep "DROP TABLE" migrations/` has no client, so it stays a search.
@@ -34,7 +34,11 @@ const DB_CLIENT = /(?:^|[\s;&|(])(?:psql|mysql|mariadb|sqlite3|sqlcmd|mongosh|du
 const dbWipe = (c) => DB_RESET.test(dropProse(c)) || SQL_WIPE.test(dropProse(c))
   || (DB_CLIENT.test(dropProse(c)) && quotedParts(c).some((q) => SQL_WIPE.test(q)));
 // web block: production deploys and package publishing are outward and hard to undo. A --dry-run is fine.
-const DEPLOY = /\b(?:vercel\b[^|;&\n]*\s--prod\b|netlify\s+deploy\b[^|;&\n]*\s--prod\b|wrangler\s+(?:deploy|publish)\b|fly(?:ctl)?\s+deploy\b|firebase\s+deploy\b|(?:npm|pnpm|yarn)\s+publish\b|terraform\s+(?:apply|destroy)\b|(?:cdk|serverless|sls)\s+deploy\b)(?![^|;&\n]*--dry-run)/i;
+const DEPLOY = /\b(?:vercel\b[^|;&\n]*\s--prod\b|netlify(?:\.exe)?\s+deploy\b[^|;&\n]*\s--prod\b|wrangler(?:\.exe)?\s+(?:deploy|publish)\b|fly(?:ctl)?(?:\.exe)?\s+deploy\b|firebase(?:\.exe)?\s+deploy\b|(?:npm|pnpm|yarn)(?:\.exe)?\s+publish\b|terraform(?:\.exe)?\s+(?:apply|destroy)\b|(?:cdk|serverless|sls)(?:\.exe)?\s+deploy\b)(?![^|;&\n]*--dry-run)/i;
+// A printer's arguments (`echo vercel --prod`) are not run: drop them, but only for a printer in command position
+// (`find -name echo -exec vercel --prod` still runs it). `$(`, backticks and `(` end them: `echo $(npm publish)` runs it.
+const PRINTED = /(^|[;&|\r\n({])([ \t]*(?:(?:then|do|else)[ \t]+)?)(?:echo|printf|Write-Output|Write-Host)(?:\.exe)?[ \t][^|;&\r\n$`(]*/gi;
+const deploys = (c) => DEPLOY.test(c.replace(PRINTED, '$1$2'));
 
 // Block rules run only for the domain blocks the user installed (harness-blocks.json next to this script).
 // No file (installed before blocks existed) = unity stays on, as it always was.
@@ -128,7 +132,8 @@ const NULL_DEVICE = /^(?:\/dev\/(?:null|stdout|stderr|tty)|nul:?|con:?)$/i;
 const unquote = value => value?.replace(/["']/g, '');
 const shellArgs = source => [...source.matchAll(/(?:[^ \t"']+|"[^"]*"|'[^']*')+/g)].map(match => unquote(match[0]));
 const commands = (command, names) => {
-  const invocation = new RegExp('^\\s*\\(?\\s*(' + names + ')(?:\\.exe)?\\s+([\\s\\S]+)$', 'i');
+  // `((curl ...))` and `LC_ALL=C (curl ...)` still run curl.
+  const invocation = new RegExp('^[\\s(]*(?:[A-Za-z_]\\w*=(?:\'[^\']*\'|"[^"]*"|\\S*)\\s+[\\s(]*)*(' + names + ')(?:\\.exe)?\\s+([\\s\\S]+)$', 'i');
   return [...command.matchAll(/(?:[^;&|\r\n"']|"[^"]*"|'[^']*')+/g)]
     .map(segment => segment[0].match(invocation)).filter(Boolean);
 };
@@ -397,4 +402,4 @@ function unitySceneChange(input, host) {
   return action + ' / ' + (args.scene_path || args.path || args.scene_name || args.name || 'verify the active scene');
 }
 
-module.exports = { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, DEPLOY, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange };
+module.exports = { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange };

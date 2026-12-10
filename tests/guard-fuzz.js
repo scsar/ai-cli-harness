@@ -5,7 +5,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { decide } = require('../harness/guard-hook');
+const guardDecide = require('../harness/guard-hook').decide;
+// Count and time real decide() calls: some checks return before calling it, so checks= is not the call count.
+let decides = 0, decideMs = 0;
+const decide = (...a) => { const t = process.hrtime.bigint(); try { return guardDecide(...a); } finally { decides++; decideMs += Number(process.hrtime.bigint() - t) / 1e6; } };
 
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const specName = arg('spec', 'group1');
@@ -87,14 +90,17 @@ function judge(exp, host, actual) {
 
 // One check: a (case, chain of variations, target). Returns a finding or null.
 const seen = new Set();
+// Chains a shell never runs: `((x))` is bash arithmetic, not a subshell; `LC_ALL=C (x)` is a syntax error.
+const IMPOSSIBLE = /subshell,(subshell|envVar)(,|$)/;
 function check(entry, kind, base, chain, tg) {
+  if (IMPOSSIBLE.test(chain.join(','))) return null;
   let command = base;
   for (const n of chain) { if (!fits(T[n].shell, tg) || (entry.skip || []).includes(n)) return null; command = T[n].f(command); if (command == null) return null; }
   const input = shellInput(tg, command);
   const key = JSON.stringify([tg.host, tg.tool, command]);
   if (seen.has(key)) return null;
   seen.add(key);
-  const actual = decide(input, tg.host);
+  const actual = decide(input, tg.host, entry.opts);
   const exp = expected(entry, kind);
   if (judge(exp, tg.host, actual)) return null;
   const known = kind === 'pass' && (entry.knownFP || []).some((k) => k.base === base && chain.some((n) => k.variations.includes(n)));
@@ -123,7 +129,7 @@ for (const { entry, kind, c } of cases) {
   if (typeof c === 'object') {
     for (const host of ['claude', 'codex', 'agy']) {
       checks++;
-      const actual = decide(fileInput(host, c), host);
+      const actual = decide(fileInput(host, c), host, entry.opts);
       const exp = expected(entry, kind);
       if (!judge(exp, host, actual)) record({ rule: entry.rule, kind, host, tool: c.tool, base: c, variations: [], command: JSON.stringify(c.input), expected: exp, actual: actual ? [actual[0], actual[2]] : ['allow'] });
     }
@@ -158,7 +164,7 @@ for (const f of found) {
   if (!groups.has(k)) groups.set(k, { n: 0, ex: f });
   groups.get(k).n++;
 }
-console.log(`spec=${specName} seed=${seed} checks=${checks} rounds=${round} new=${found.length} (round0=${round0}) groups=${groups.size} out=${out}`);
+console.log(`spec=${specName} seed=${seed} checks=${checks} rounds=${round} new=${found.length} (round0=${round0}) groups=${groups.size} out=${out} decides=${decides} msPerDecide=${(decideMs / (decides || 1)).toFixed(3)}`);
 const single = [...groups].filter(([k]) => !k.includes('+')).sort();
 for (const [k, g] of single) console.log(`  ${k} x${g.n}  e.g. ${g.ex.host}/${g.ex.tool} got=${g.ex.actual.join(':')} ${JSON.stringify(g.ex.command)}`);
 console.log(`  (+ ${groups.size - single.length} groups with 2-3 chained variations)`);
