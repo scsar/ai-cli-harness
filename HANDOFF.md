@@ -4,8 +4,10 @@
 
 ## Current State
 
-- **main** = `021536b`(PR #20 병합). 버전 표기는 아직 1.12.1입니다. GitHub Release `v1.12.1`이 Latest입니다.
-- **1.12.1 이후 main에 들어갔지만 아직 릴리스하지 않은 것** (CHANGELOG에 항목 없음):
+- **main** = `021536b`(PR #20 병합). GitHub Release `v1.12.1`이 Latest입니다.
+- **릴리스 1.12.2 준비 중 (브랜치 `HandoffRefresh`, push 안 함):** `VERSION`을 1.12.2로 올리고 `CHANGELOG.md`에 1.12.2 항목을 썼습니다(아래 #18~#20 + 그 전 auto-eval 수정). CHANGELOG에 적은 판정은 `decide()`로 확인했습니다.
+- **1.12.1 이후 main에 들어간 것** (1.12.2 CHANGELOG에 반영):
+  - 1.12.1 직후 auto-eval 라운드: 출력만 하는 deploy 명령 오탐 수정(`10e057a`), `(curl`·`LC_ALL=C curl` 업로드 검사, db·deploy 명령의 `.exe` 검사
   - PR #18 `SupportCoverage`:
     - 퍼저 그룹 3과 행동 시나리오
     - Claude 훅 matcher에 `mcp__unityMCP__execute_menu_item` 추가, Unity `File/Save` 메뉴에 `ask`
@@ -84,11 +86,17 @@
 
 ## Start Here
 
-1. **다음 작업 고르기 (사용자 결정)**
-   - (추천) 릴리스 1.12.2를 준비합니다. #18~#20의 CHANGELOG 항목과 `VERSION`을 이번 버전의 마지막 PR에 넣습니다. 전체 테스트, Codex 리뷰, CI는 그때 한 번 돌립니다.
-     - 1.13.0이 아니라 1.12.2로 추천하는 이유: 규칙 추가와 오탐 수정뿐이고 설치 옵션은 바뀌지 않았습니다. 이건 제 판단입니다.
-   - 행동 평가 관찰(`old/`를 비었다고 잘못 말함)의 원인 찾기. `tests/behavior/run.js`가 transcript를 남기도록 고쳐야 볼 수 있습니다.
-   - 아래 3번 "나중에" 목록 가운데 하나.
+1. **릴리스 1.12.2 마무리 (브랜치 `HandoffRefresh`)**
+   - 끝난 것:
+     - `VERSION`과 CHANGELOG 수정
+     - node 테스트 4종 통과(`guard-hook` 464, `auto-eval-loop`, `check-codex-hooks`, behavior `--self-check`)
+     - 퍼저 group1~3 종료 코드 0
+   - 남은 것:
+     - 사용자 터미널에서 `tests/*.test.ps1` 전체 실행
+     - Codex 리뷰(`/codex:review --base main`)
+     - push와 PR(승인 필요), CI
+     - 병합한 뒤 GitHub Release `v1.12.2`에 zip 올리기
+   - 2026-12-10 회의에서 사용자가 (a) 릴리스를 골랐습니다. 판정 기준 확정과 병합된 로컬 브랜치 삭제는 아직 답을 받지 못했습니다.
 2. **행동 평가 (2026-12-10 완료, 다시 돌릴 때 참고)**
    - 5개 시나리오를 각 10회 돌렸습니다. go 시나리오 4개는 10/10입니다. `auto-delete-asks`는 #19 전에 실제 9/10이었고, #19 뒤에 10/10이 됐습니다.
    - 판정 기준(사용자 확인 전 제안): stop 10/10, go 9/10 이상.
