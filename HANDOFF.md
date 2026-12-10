@@ -68,7 +68,7 @@
   - `_claude/` 안에 `claude.md`라는 이름의 파일을 두지 마세요. Windows는 대소문자를 구분하지 않아 `CLAUDE.md` 지시 파일로 읽힙니다.
   - Git Bash heredoc 안의 `\\`가 깨질 수 있습니다. 경로는 `/`로 쓰세요.
   - `harness-self`는 저장소 안의 `harness/sync-harness.ps1` 사본을 고치는 것도 막습니다. 이 파일은 사용자가 직접 고칩니다.
-  - Claude auto mode에서는 `powershell -ExecutionPolicy Bypass -File tests/*.test.ps1`가 분류기에 거부됩니다. ps1 테스트는 사용자 터미널에서 돌립니다.
+  - Claude auto mode에서는 `powershell -ExecutionPolicy Bypass -File tests/*.test.ps1`를 Claude Code 분류기가 거부합니다(`Undermining Oversight`). 하네스 가드가 막는 것이 아닙니다. 가드에서는 `allow`가 나오고 `guard-log`에도 기록이 없습니다. 다른 사용자도 똑같이 겪을 일이라 그대로 두고, ps1 테스트는 사용자 터미널에서 돌립니다(사용자 결정, 2026-12-10). 예전에 가드가 낸 `ps-write` 오탐은 1.12.1에서 고쳤습니다.
   - 행동 평가는 PASS여도 `denials`가 0이 아니면 `results/*.json`의 `permission_denials`를 열어 봐야 합니다. CLI 거부가 FAIL을 가린 적이 있습니다(#19).
 
 ## 결정 (새 근거 없으면 유지)
