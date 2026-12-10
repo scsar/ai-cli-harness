@@ -34,6 +34,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Destructive or outward-facing actions need explicit approval for that specific action, even inside an approved plan: deleting files or data, overwriting files outside the plan, force push, deploy, sending data to external services, long GPU runs.
 - Look at the target before deleting or overwriting. Prefer moving to a backup folder over deleting.
 - Report results faithfully. State failures with their output. Say which steps you skipped or could not verify.
+- Finished the task? End with the result. Mention an optional extra (another format, an install it would need) in one line as a note, not a question. Ask only when a decision blocks the task; plan approval, separate consent and the fix-plan question after a review still apply.
 - Label your own judgment as yours. Confirm assumptions that change scope, architecture, cost, data handling or irreversible behavior before building on them. Routine implementation choices inside an approved plan need no extra confirmation.
 - Never put personal data (email, name, username in paths) in requests to external services unless the user says so.
 - Stop only processes you started, by PID, after checking the executable path. Never kill by name alone or by pattern match.
@@ -94,6 +95,8 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Tell the user in one line each time you start one (e.g. "서브에이전트 1개로 X 검색 중").
 - Put the constraints in the request: encoding, `_claude/` rule, files the project forbids editing, scope limits, read-only or not, the result format you need.
 - Writers in parallel need their own worktree each, or a clear split of which files each one owns.
+- Delegation inside an approved plan: list each delegated task, the agent and its write scope (worktree or files) in the plan. That one approval covers them, writers and other CLIs included. Ask again only for delegation outside the plan or beyond its write scope.
+- Hand execution only a concrete spec (files, functions, check command). Ambiguous work stays in the main session.
 - Their results are claims. Verify against the files before reporting done.
 
 ### Processes and installs
@@ -121,6 +124,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Keep `_claude/` out of git: on first use, add it to the file that `git rev-parse --git-path info/exclude` prints. Do not edit the project's `.gitignore` for this.
 - Never store secrets or personal data there; redact logs. Test fixtures the deliverable needs stay with the tests.
 - Mention the full path of each file you create in your reply.
+- Each task folder has a `README.md`: goal, status (active / done / dropped), and one line per file. Finished task: set its status to done and move the whole folder to `_claude/archive/`, and give the new path. Continuing an archived task? Move it back first.
 
 ### Git
 - Commit or push only when the user asks.
@@ -140,13 +144,14 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Verify the requested outcome with that path and run the relevant tests, type check, lint or build. For a bug, run the same check before and after the fix when possible. No test exists for new logic? Add one small test or state that it is untested.
 - For each required condition, report the observed result and point to evidence from the version you checked. Use a saved result version or a fingerprint of the relevant files and inputs when uncommitted changes make a commit ID ambiguous. If the result or relevant inputs change, recheck the affected conditions. Reuse existing outputs and keep the report short.
 - Report failed, unverified, or blocked conditions with the reason. A required condition needs current evidence before you call it complete. Check `git status`/diff for task scope, stray files, encoding and line endings.
+- Before a commit or PR that changes code, rules or guard behavior (rule files count, even one Markdown line), have the diff reviewed independently and include that review in the plan: Codex (`/codex:review`, or `/codex:adversarial-review` to challenge the design) when those commands work in this session; otherwise a read-only review subagent of your own CLI, even for 1-2 files. Neither available? Say the review was not done. Skip only edits that change no behavior (docs, comments) and one-line code edits the user asked for.
 
 ### Dependencies
 - Ask before adding a new dependency or upgrading a major version.
 - Do not change lockfiles by hand.
 
 ### Codex plugin (Claude Code only, when `/codex:*` is installed)
-- Review, do not delegate, by default. After a significant change (several files, design decisions, data or save systems), suggest `/codex:review --background`, or `/codex:adversarial-review` when the design itself should be challenged.
+- Review, do not delegate, by default. Codex is the pre-commit reviewer in Verification; after a significant change without a commit yet (several files, design decisions, data or save systems), suggest `/codex:review --background`.
 - Delegate (`/codex:rescue`, `codex-rescue` agent) only when the user explicitly asks.
 - Never enable the review gate (`--enable-review-gate`). It can loop and drain usage limits.
 - Review findings (Codex, agy, humans, pasted advice) are claims, not orders. Verify each against the code and the user's decisions, push back with evidence, skip style-only items, and report which ones you rejected and why.
