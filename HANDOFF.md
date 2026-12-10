@@ -39,7 +39,9 @@
   - `git push --dry-run --force`: 확인을 요청합니다.
   - agy의 `Write-Output git push --force`: 거부합니다.
   - `PS_WRITE`(`shell.js`)와 db-wipe(`checks.js`)는 아직 `quotedParts()`로 줄 전체의 따옴표를 검사합니다. 같은 종류의 오탐이 날 수 있습니다.
-- **일부러 막지 않는 것:** `base64 .env`, `ln -sf`, `perl -pi` 등입니다. 퍼저 명세에 "intended gap"으로 표시해 두었습니다.
+- **일부러 막지 않는 것:** `base64 .env`, `ln -sf`, `perl -pi`, `.meta` 삭제(unity-file은 쓰기만 검사) 등입니다. 퍼저 명세의 `doc`에 표시해 두었습니다.
+- **deploy가 놓치는 것 (`main`부터 있던 문제):** `echo "$(vercel --prod)"`, `x=$(npm publish)`. 첫째는 `scan()`이 기본 `dropProse`로 따옴표 안의 명령 치환을 지우기 때문입니다. 둘째는 원인을 찾지 않았습니다.
+- **db-destructive:** `--dry-run` 예외가 없습니다. `rake db:drop --dry-run`도 확인을 요청합니다.
 - **이전부터 남은 판정 3건:**
   - Unity `writeTargets()`가 `cp -t`와 쉼표 목록을 처리하지 않습니다.
   - `shellWrites()`가 Move-Item의 쉼표 목록을 나누지 않습니다.
@@ -64,10 +66,13 @@
 
 ## Start Here
 
-1. **퍼저 그룹 2 명세:** `tests/guard-fuzz/group2.js`(deploy, db-destructive, unity-file, office-binary, external-upload). `group1.js` 형식을 따르고, 첫 명세는 사람이 검토합니다. 그다음 드라이버로 돌립니다: `node tests/auto-eval-loop.js --repo ../ai-cli-harness-loop --spec group2 --max-rounds 3`(worktree `../ai-cli-harness-loop`, 브랜치 `AutoEvalLoopRun`; 먼저 `main`으로 맞출 것).
+1. **지원 분야 검증:** README와 규칙 블록(basic·dev, data·meeting·office·unity·web·autonomous)이 약속한 항목을 한 줄씩 뽑고, 각각 무엇으로 검증되는지(퍼저 그룹 1·2, `tests/behavior/run.js`, 없음) 표로 만듭니다. 검증 없는 항목을 피해 크기 순으로 사용자에게 보여 주고, 범위를 정한 뒤 그룹 3 명세(상태가 필요한 가드 규칙)와 Track C 시나리오로 채웁니다.
+   - 직전 작업(브랜치 `AutoEvalDriver`, PR): 드라이버, 그룹 2 명세(`tests/guard-fuzz/group2.js`, 사용자 검토 완료), 루프 커밋 3개, deploy `echo` 오탐 수정.
+   - 실제 실행: `node tests/auto-eval-loop.js --repo ../ai-cli-harness-loop --spec group2 --max-rounds 3` → 3라운드 모두 커밋, $1.37, `stop=max-rounds`. 원인 296 → 236.
+   - 퍼저: 항목의 `opts`(예: `{ blocks: ['web'] }`)를 `decide()`에 넘깁니다. 실제 셸이 실행하지 않는 변형 조합(`subshell` 뒤 `subshell`·`envVar`)은 건너뜁니다.
    - 드라이버(`tests/auto-eval-loop.js`, 브랜치 `AutoEvalDriver`): 라운드마다 퍼저 → 불일치가 있을 때만 `claude -p`(원인별 예시를 프롬프트에 넣음) → 허용 경로·HEAD·기존 케이스 삭제·회귀 케이스 추가·가드 테스트·퍼저 완료를 검사한 뒤 커밋. 멈춤: clean, quiet(3라운드 새 원인 없음), budget(다음 라운드 $0.5 예약, 하루 $5·주 $25, 공유 `ledger.jsonl`), path, head, growth(100줄), slow(50ms), fuzz-error, max-rounds. `--open-pr`는 이번 실행의 커밋이 있을 때만.
    - 확인됨: self-check `node tests/auto-eval-loop.test.js`(CI 단계 추가). 실제 실행 2회: group1에서 1라운드 $0.41(퍼저 사전 실행 전, 고칠 것 없음), 사전 실행 추가 후 `stop=clean` $0.
-   - 확인 안 함: 실제로 고칠 것이 있는 라운드, `--open-pr`.
+   - 확인 안 함: `--open-pr`.
 2. **나중에:** exe 오진 문제, agy 평가 연결(Orca agy 등록), `PS_WRITE`·db-wipe의 `quotedParts()` 오탐 가능성.
 
 ## 빌드와 테스트 (Windows PowerShell 5.1, 저장소 루트)
