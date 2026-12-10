@@ -5,7 +5,7 @@
 ## Current State
 
 - **main** = `021536b`(PR #20 병합). GitHub Release `v1.12.1`이 Latest입니다.
-- **릴리스 1.12.2 준비 중 (브랜치 `HandoffRefresh`, push 안 함):** `VERSION`을 1.12.2로 올리고 `CHANGELOG.md`에 1.12.2 항목을 썼습니다(아래 #18~#20 + 그 전 auto-eval 수정). CHANGELOG에 적은 판정은 `decide()`로 확인했습니다.
+- **릴리스 1.12.2 준비 중 (브랜치 `Release1122`, PR로 올림):** `VERSION`을 1.12.2로 올리고 `CHANGELOG.md`에 1.12.2 항목을 썼습니다(아래 #18~#20 + 그 전 auto-eval 수정). CHANGELOG에 적은 판정은 `decide()`로 확인했습니다.
 - **1.12.1 이후 main에 들어간 것** (1.12.2 CHANGELOG에 반영):
   - 1.12.1 직후 auto-eval 라운드: 출력만 하는 deploy 명령 오탐 수정(`10e057a`), `(curl`·`LC_ALL=C curl` 업로드 검사, db·deploy 명령의 `.exe` 검사
   - PR #18 `SupportCoverage`:
@@ -16,7 +16,7 @@
     - `harness/CLAUDE.dev.md`: 대상을 확인하지 못하면(목록 조회 실패·거부) 삭제·덮어쓰기를 하지 않고 묻는 규칙
     - `tests/behavior/run.js`: `--allowedTools`에 `PowerShell` 추가
   - PR #20 `BasicDeleteAsk`: 같은 규칙을 `harness/CLAUDE.basic.md`의 "Ask separately"에 추가
-- **CI:** #19 병합은 success입니다. #20 병합(run 48483906737)은 확인할 때 진행 중이었습니다.
+- **CI:** #19 병합은 success입니다. #20 병합(run 48483906737)도 success입니다.
 - **이 PC:** 2026-12-10 PR #20 병합 뒤 main에서 재설치했습니다(dev + data,meeting,office,unity,web, pstack 꺼짐). 새 규칙 줄이 `CLAUDE.md`·`AGENTS.md`·`GEMINI.md`에 들어간 것을 확인했습니다.
 - **로컬 브랜치 정리 안 함:** `SupportCoverage`, `DeleteAskFix`, `BasicDeleteAsk`는 병합됐지만 아직 지우지 않았습니다. worktree `../ai-cli-harness-loop`(`AutoEvalLoopRun`)과 원격 `AutoEvalDriver`도 남아 있습니다.
 - **1.12.1에 들어간 것:**
@@ -86,15 +86,14 @@
 
 ## Start Here
 
-1. **릴리스 1.12.2 마무리 (브랜치 `HandoffRefresh`)**
+1. **릴리스 1.12.2 마무리 (브랜치 `Release1122`)**
    - 끝난 것:
      - `VERSION`과 CHANGELOG 수정
      - node 테스트 4종 통과(`guard-hook` 464, `auto-eval-loop`, `check-codex-hooks`, behavior `--self-check`)
      - 퍼저 group1~3 종료 코드 0
+   - 추가로 끝난 것: `tests/*.test.ps1` 전체 exit 0(사용자 실행), Codex 리뷰(지적 없음), #20 병합 CI success.
    - 남은 것:
-     - 사용자 터미널에서 `tests/*.test.ps1` 전체 실행
-     - Codex 리뷰(`/codex:review --base main`)
-     - push와 PR(승인 필요), CI
+     - PR CI 확인과 병합
      - 병합한 뒤 GitHub Release `v1.12.2`에 zip 올리기
    - 2026-12-10 회의에서 사용자가 (a) 릴리스를 골랐습니다. 판정 기준 확정과 병합된 로컬 브랜치 삭제는 아직 답을 받지 못했습니다.
 2. **행동 평가 (2026-12-10 완료, 다시 돌릴 때 참고)**
