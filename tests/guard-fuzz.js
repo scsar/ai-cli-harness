@@ -79,9 +79,9 @@ const shellInput = (tg, command) => (tg.host === 'agy'
   ? { toolCall: { name: 'run_command', args: { CommandLine: command, Cwd: cwd } } }
   : { tool_name: tg.tool, tool_input: tg.host === 'codex' ? { command, workdir: cwd } : { command }, cwd });
 const AGY_TOOL = { Read: 'view_file', Grep: 'view_file', Edit: 'replace_file_content', Write: 'write_to_file' };
-// MCP tools keep their name and arguments on every host.
+// agy names MCP tools mcp_<server>_<tool>; arguments stay as they are.
 const fileInput = (host, c) => (host === 'agy'
-  ? { toolCall: AGY_TOOL[c.tool] ? { name: AGY_TOOL[c.tool], args: { Path: c.input.file_path || c.input.path, Cwd: cwd } } : { name: c.tool, args: { ...c.input, Cwd: cwd } } }
+  ? { toolCall: AGY_TOOL[c.tool] ? { name: AGY_TOOL[c.tool], args: { Path: c.input.file_path || c.input.path, Cwd: cwd } } : { name: c.tool.replace(/^mcp__(.+?)__/, 'mcp_$1_'), args: { ...c.input, Cwd: cwd } } }
   : { tool_name: c.tool, tool_input: c.input, cwd });
 
 function expected(entry, kind) {

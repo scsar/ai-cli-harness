@@ -38,6 +38,7 @@ module.exports = [
     fire: [
       'python -c "from openpyxl import load_workbook; book = load_workbook(\'./docs/source.xlsx\'); book.save(\'./docs/source.xlsx\')"',
       'Import-Excel ./docs/source.xlsx | Export-Excel -Path ./docs/source.xlsx',
+      'Import-Excel -FullName ./docs/source.xlsx | Export-Excel -Path ./docs/source.xlsx -NoClobber',
       'pandoc ./docs/source.docx -o ./docs/source.docx',
     ],
     // Writers the README does not list.

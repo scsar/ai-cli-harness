@@ -63,11 +63,12 @@ const ops = {
     j.hooks = j.hooks || {};
     const list = (j.hooks.PreToolUse = j.hooks.PreToolUse || []);
     const previousMatcher = 'Bash|PowerShell|Edit|Write|MultiEdit|Read|Grep';
-    const matcher = previousMatcher + '|mcp__unityMCP__manage_scene'; // Read, Grep: secret-file guard
+    const sceneMatcher = previousMatcher + '|mcp__unityMCP__manage_scene';
+    const matcher = sceneMatcher + '|mcp__unityMCP__execute_menu_item'; // Read, Grep: secret-file guard
     const found = list.find((g) => hasScript([g], 'guard-hook.js'));
     if (found) {
       // Upgrade only a matcher an older install wrote; a matcher the user changed is kept.
-      if (a2 === 'claude' && ['Bash|PowerShell|Edit|Write|MultiEdit', 'Bash|PowerShell|Edit|Write|MultiEdit|Read', previousMatcher].includes(found.matcher)) {
+      if (a2 === 'claude' && ['Bash|PowerShell|Edit|Write|MultiEdit', 'Bash|PowerShell|Edit|Write|MultiEdit|Read', previousMatcher, sceneMatcher].includes(found.matcher)) {
         found.matcher = matcher;
         return finish(true, 'guard hook matcher updated', j);
       }
