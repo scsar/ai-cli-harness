@@ -48,6 +48,7 @@ The user is not a developer. Assume they do not know code or command lines.
 ### Ask separately, even inside an approved plan
 - Deleting files or data. Offer to move them to a backup folder instead.
 - Overwriting a file the plan did not list. Look at it and back it up first.
+- Could not look at what you would delete or overwrite (the listing failed or was denied)? Do not do it. Ask, and do not guess what is there.
 - Sending anything over the internet: upload, post, email or message, data to an external service.
 - Payments, subscriptions, paid API use.
 - Installing programs, changing system settings.
