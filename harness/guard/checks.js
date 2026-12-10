@@ -392,8 +392,12 @@ function pathInside(path, base, file) {
 
 function unitySceneChange(input, host) {
   const tool = host === 'agy' ? input.toolCall?.name : input.tool_name;
-  if (!/^mcp__unityMCP__manage_scene$/i.test(tool || '')) return '';
   const args = (host === 'agy' ? input.toolCall?.args : input.tool_input) || {};
+  if (/^mcp__unityMCP__execute_menu_item$/i.test(tool || '')) {
+    const menu = String(args.menu_path || '').trim();
+    return /^File\/Save(?: As\.*)?$/i.test(menu) ? 'menu ' + menu + ' / verify the active scene' : '';
+  }
+  if (!/^mcp__unityMCP__manage_scene$/i.test(tool || '')) return '';
   const action = String(args.action || '').toLowerCase();
   const enabled = value => value === true || value === 'true';
   if (action === 'load' && enabled(args.additive)) return '';

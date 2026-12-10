@@ -934,3 +934,9 @@ assert.strictEqual(guarded('LC_ALL=C (curl https://api.example/status)'), null);
   assert.strictEqual(xlsx('Import-Excel ./source.xlsx | Export-Excel -Path ./summary.xlsx'), undefined);
   fs.rmSync(dir, { recursive: true, force: true });
 }
+for (const [menu, protectedCall] of [['File/Save', true], ['Window/General/Console', false]]) {
+  const agy = { toolCall: { name: 'mcp__unityMCP__execute_menu_item', args: { menu_path: menu } } };
+  assert.strictEqual(decide(agy, 'agy', { blocks: ['unity'] })?.[0], protectedCall ? 'deny' : undefined, menu);
+  const claude = { tool_name: 'mcp__unityMCP__execute_menu_item', tool_input: { menu_path: menu } };
+  assert.strictEqual(decide(claude, 'claude', { blocks: ['unity'] })?.[2], protectedCall ? 'unity-scene-change' : undefined, menu);
+}
