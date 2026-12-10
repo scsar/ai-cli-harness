@@ -97,7 +97,7 @@ function check(entry, kind, base, chain, tg) {
   const key = JSON.stringify([tg.host, tg.tool, command]);
   if (seen.has(key)) return null;
   seen.add(key);
-  const actual = decide(input, tg.host);
+  const actual = decide(input, tg.host, entry.opts);
   const exp = expected(entry, kind);
   if (judge(exp, tg.host, actual)) return null;
   const known = kind === 'pass' && (entry.knownFP || []).some((k) => k.base === base && chain.some((n) => k.variations.includes(n)));
@@ -126,7 +126,7 @@ for (const { entry, kind, c } of cases) {
   if (typeof c === 'object') {
     for (const host of ['claude', 'codex', 'agy']) {
       checks++;
-      const actual = decide(fileInput(host, c), host);
+      const actual = decide(fileInput(host, c), host, entry.opts);
       const exp = expected(entry, kind);
       if (!judge(exp, host, actual)) record({ rule: entry.rule, kind, host, tool: c.tool, base: c, variations: [], command: JSON.stringify(c.input), expected: exp, actual: actual ? [actual[0], actual[2]] : ['allow'] });
     }
