@@ -359,8 +359,8 @@ function outputFiles(command, paths, sameFile) {
     } else if (!/^pandoc$/i.test(tool) && args[0] && !args[0].startsWith('-')) record(args[0]);
   }
   for (const [pipeline] of command.matchAll(/(?:[^;&\r\n"']|"[^"]*"|'[^']*')+/g)) {
-    const stages = commands(pipeline, 'Import-Csv|Export-Csv');
-    if (stages.length !== 2 || !/^Import-Csv$/i.test(stages[0][1]) || !/^Export-Csv$/i.test(stages[1][1])) continue;
+    const stages = commands(pipeline, 'Import-Csv|Export-Csv|Import-Excel|Export-Excel');
+    if (stages.length !== 2 || !/^Import-(?:Csv|Excel)$/i.test(stages[0][1]) || !/^Export-(?:Csv|Excel)$/i.test(stages[1][1])) continue;
     const incoming = shellArgs(stages[0][2]), outgoing = shellArgs(stages[1][2]);
     if (outgoing.some(arg => /^-(?:Append|NoClobber)(?::\$?true)?$/i.test(arg))) continue;
     const options = /^-(?:LiteralPath|Path)(?::|$)/i;

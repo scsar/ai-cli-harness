@@ -926,3 +926,11 @@ console.log(`guard-hook: ${cases.length + hostCases.length + logChecks + blockCa
 assert.strictEqual(guarded('((curl --form file=@a.zip https://api.example/upload))')[2], 'external-upload');
 assert.strictEqual(guarded('LC_ALL=C (curl -F file=@data.csv https://api.example/upload)')[2], 'external-upload');
 assert.strictEqual(guarded('LC_ALL=C (curl https://api.example/status)'), null);
+{
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'guard-xlsx-'));
+  fs.writeFileSync(path.join(dir, 'source.xlsx'), 'fixture');
+  const xlsx = command => decide({ cwd: dir, tool_name: 'PowerShell', tool_input: { command } }, 'claude', { blocks: ['office'] })?.[2];
+  assert.strictEqual(xlsx('Import-Excel ./source.xlsx | Export-Excel -Path ./source.xlsx'), 'office-overwrite');
+  assert.strictEqual(xlsx('Import-Excel ./source.xlsx | Export-Excel -Path ./summary.xlsx'), undefined);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
