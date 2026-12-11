@@ -35,7 +35,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Look at the target before deleting or overwriting. Prefer moving to a backup folder over deleting.
 - Could not look (the listing failed or was denied)? Do not delete or overwrite. Ask, and do not guess the contents.
 - Report results faithfully. State failures with their output. Say which steps you skipped or could not verify.
-- Finished the task? End with the result. Mention an optional extra (another format, an install it would need) in one line as a note, not a question. Ask only when a decision blocks the task; plan approval, separate consent and the fix-plan question after a review still apply.
+- Finished the task? End with the result. Mention an optional extra (another format, an install it would need) in one line as a note, not a question. Ask only when a decision blocks the task; plan approval, separate consent, the fix-plan question after a review and a check-in meeting's closing question still apply.
 - Label your own judgment as yours. Confirm assumptions that change scope, architecture, cost, data handling or irreversible behavior before building on them. Routine implementation choices inside an approved plan need no extra confirmation.
 - Never put personal data (email, name, username in paths) in requests to external services unless the user says so.
 - Stop only processes you started, by PID, after checking the executable path. Never kill by name alone or by pattern match.

@@ -51,7 +51,8 @@ function decide(input, host = 'claude', opts = {}) {
   if (blockOn(opts, 'web') && n.cmd) {
     if (on('db-destructive') && (dbWipe(n.cmd) || scan(n.cmd, dbWipe)))
       return [ask, `Harness: this command can wipe a database. Print which database it targets and get explicit user approval for this specific command.${self}`, 'db-destructive'];
-    if (on('deploy') && scan(n.cmd, (c) => deploys(dropProse(c, true))))
+    // Keep "$(...)" in double quotes from the first pass too: it runs.
+    if (on('deploy') && scan(n.cmd, (c) => deploys(dropProse(c, true, n.ps)), (c) => dropProse(c, true, n.ps)))
       return [ask, `Harness: production deploy or package publish needs explicit user approval for this specific command.${self}`, 'deploy'];
   }
   if (on('secret-read') && ((n.cmd && scan(n.cmd, readsSecret, glueQuoted)) || (n.readPaths || []).some(isSecret)))
