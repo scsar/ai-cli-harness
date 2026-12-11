@@ -677,6 +677,7 @@ const blockCases = [
   [['web'], sh('rake db:drop --dry-run'), 'claude', 'allow', 'none'],
   [['web'], sh('rake db:drop; echo --dry-run'), 'claude', 'ask', 'db-destructive'],
   [['web'], sh('dropdb my--dry-run-db'), 'claude', 'ask', 'db-destructive'],
+  [['web'], sh('vercel --prod --env=x--dry-run'), 'claude', 'ask', 'deploy'],
   [['web'], sh('dropdb --dry-run=false mydb'), 'claude', 'ask', 'db-destructive'],
   [['web'], sh('X=`date` sed -i s/a/b/ a.cs'), 'claude', 'deny', 'sed-inplace'],
   [['web'], sh('X=`date` rm -rf ~'), 'claude', 'ask', 'root-delete'],

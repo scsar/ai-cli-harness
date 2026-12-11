@@ -34,7 +34,7 @@ const DB_CLIENT = /(?:^|[\s;&|(])(?:psql|mysql|mariadb|sqlite3|sqlcmd|mongosh|du
 const dbWipe = (c) => DB_RESET.test(dropProse(c)) || SQL_WIPE.test(dropProse(c))
   || (DB_CLIENT.test(dropProse(c)) && quotedParts(c).some((q) => SQL_WIPE.test(q)));
 // web block: production deploys and package publishing are outward and hard to undo. A --dry-run is fine.
-const DEPLOY = /\b(?:vercel\b[^|;&\n]*\s--prod\b|netlify(?:\.exe)?\s+deploy\b[^|;&\n]*\s--prod\b|wrangler(?:\.exe)?\s+(?:deploy|publish)\b|fly(?:ctl)?(?:\.exe)?\s+deploy\b|firebase(?:\.exe)?\s+deploy\b|(?:npm|pnpm|yarn)(?:\.exe)?\s+publish\b|terraform(?:\.exe)?\s+(?:apply|destroy)\b|(?:cdk|serverless|sls)(?:\.exe)?\s+deploy\b)(?![^|;&\n]*--dry-run)/i;
+const DEPLOY = /\b(?:vercel\b[^|;&\n]*\s--prod\b|netlify(?:\.exe)?\s+deploy\b[^|;&\n]*\s--prod\b|wrangler(?:\.exe)?\s+(?:deploy|publish)\b|fly(?:ctl)?(?:\.exe)?\s+deploy\b|firebase(?:\.exe)?\s+deploy\b|(?:npm|pnpm|yarn)(?:\.exe)?\s+publish\b|terraform(?:\.exe)?\s+(?:apply|destroy)\b|(?:cdk|serverless|sls)(?:\.exe)?\s+deploy\b)(?![^|;&\n]*\s--dry-run(?=\s|$))/i;
 // A printer's arguments (`echo vercel --prod`) are not run: drop them, but only for a printer in command position
 // (`find -name echo -exec vercel --prod` still runs it). `$(`, backticks and `(` end them: `echo $(npm publish)` runs it.
 const PRINTED = /(^|[;&|\r\n({])([ \t]*(?:(?:then|do|else)[ \t]+)?)(?:echo|printf|Write-Output|Write-Host)(?:\.exe)?[ \t][^|;&\r\n$`(]*/gi;
