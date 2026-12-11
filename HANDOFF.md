@@ -4,7 +4,8 @@
 
 ## Current State
 
-- **main** = `02274f3`: README를 1.12.x 가드·릴리스에 맞춘 문서 커밋을 사용자 결정으로 main에 바로 push했습니다(2026-12-11). 그 앞은 `84dd225`(PR #22 병합). GitHub Release `v1.12.3`이 Latest입니다(태그는 `84dd225`, zip은 `git archive --prefix=ai-cli-harness-1.12.3/`로 만들었고 50개 파일, HANDOFF·exe 없음). 확인한 것: node 테스트 전체(guard-hook 480), 퍼저 group1~3, `decide()` 판정 비교 0건 차이, ps1 전체 exit 0(사용자 실행), Codex 리뷰(지적은 모두 고침).
+- **main** = `c67d259`: README 문서 커밋 2개(`02274f3` 1.12.x 가드·릴리스 반영, `c67d259` 분야 표에 `data-overwrite`·`office-overwrite`)를 사용자 결정으로 main에 바로 push했습니다(2026-12-11). 문서만 바꿀 때는 main 직접 push가 허용됩니다.
+- **agy 평가(2026-12-11):** 종합 7.3/10. 설치·복구 9.0, 테스트 8.0, 오탐 7.5, CLI 일관성 7.0, 가드 효과 6.5, 코드 품질 6.5, 문서 6.5. 가장 크게 올릴 변경은 Start Here 1번(명령 치환 처리를 정규화 경로 하나로 합치기)입니다. 보고서와 점수표: `_claude/2026-12-11_agy-review/`(로컬). 그 앞은 `84dd225`(PR #22 병합). GitHub Release `v1.12.3`이 Latest입니다(태그는 `84dd225`, zip은 `git archive --prefix=ai-cli-harness-1.12.3/`로 만들었고 50개 파일, HANDOFF·exe 없음). 확인한 것: node 테스트 전체(guard-hook 480), 퍼저 group1~3, `decide()` 판정 비교 0건 차이, ps1 전체 exit 0(사용자 실행), Codex 리뷰(지적은 모두 고침).
 - **지난 릴리스 내용:** `CHANGELOG.md`에 있습니다. 1.12.1의 중첩 스크립트 따옴표 오탐 수정(`63e6abb`)만 CHANGELOG에 빠져 있습니다.
 - **이 PC:** 2026-12-10 PR #20 병합 뒤 main에서 재설치했습니다(dev + data,meeting,office,unity,web, pstack 꺼짐). 새 규칙 줄이 `CLAUDE.md`·`AGENTS.md`·`GEMINI.md`에 들어간 것을 확인했습니다.
 - **브랜치:** 병합된 로컬 브랜치 4개(`SupportCoverage`, `DeleteAskFix`, `BasicDeleteAsk`, `Release1122`)는 2026-12-10에 지웠습니다. 원격에는 남아 있지 않습니다. `AutoEvalDriver`(로컬·원격), `AutoEvalLoopRun`과 그 worktree도 지웠습니다. 루프를 다시 돌릴 때는 main에서 새 브랜치와 worktree를 만듭니다. 빈 폴더 `../ai-cli-harness-loop`는 사용 중이라 지워지지 않아 남아 있습니다.
