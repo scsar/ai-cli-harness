@@ -328,7 +328,7 @@ if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($
     }
     if ($blocks -contains 'autonomous') {
         # Items 2 (plan approval) and 6 (stuck: ask) are replaced, not contradicted by a later line.
-        $reminder = $reminder -replace '(?m)^2\. [^\r\n]*','2. Autonomous mode: reversible local work inside the goal proceeds, step after step, then show the result. Fix verified in-scope review findings without asking for a plan; commit to a work branch. Hold questions for the final report. Ask first for item 3, a default-branch commit, push/PR/merge, and hook, permission or harness changes. A guard denial is a no: record it as blocked, never route around it.'
+        $reminder = $reminder -replace '(?m)^2\. [^\r\n]*','2. Autonomous mode: reversible local work inside the goal proceeds, step after step, then show the result. Fix verified in-scope review findings without asking for a plan; commit to a work branch. Record assumptions and blocked items in the task status file (`_claude/<task>/README.md`). End with the final report: done with evidence, blocked, assumptions, rejected findings, then the questions in one numbered round, each with your recommended answer. Ask first for item 3, a default-branch commit, push/PR/merge, and hook, permission or harness changes. A guard denial is a no: record it as blocked, never route around it.'
         $reminder = $reminder -replace '(?m)^6\. [^\r\n]*','6. Same problem fails 2-3 times: record it as blocked with attempts and hypotheses, move on to the next item.'
     }
     [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-reminder.md'), $reminder + $nl, $utf8)

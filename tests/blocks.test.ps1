@@ -73,6 +73,7 @@ $kbody = & $body $k.home
 Check ($k.exit -eq 0 -and $kbody -match '### Autonomous mode' -and $kbody -notmatch '### Plan approval before execution|### Subagents and other agents' -and $kbody -match '### Scope' -and $kbody -match '### Processes and installs') 'K: autonomous replaces the approval and subagent sections, the rest stays'
 $krem = & $read "$($k.home)\.claude\harness-reminder.md"
 Check ($krem -match '(?m)^2\. Autonomous mode' -and $krem -notmatch 'Plan approval' -and ([regex]::Matches($krem, '(?m)^\d+\.')).Count -eq 8) 'K: reminder item 2 replaced, no extra line'
+Check ($krem -match '(?m)^2\. Autonomous mode.*task status file.*final report.*numbered round.*recommended answer') 'K: reminder item 2 keeps the status file and the final report format'
 Check ($krem -match '(?m)^6\. .*move on to the next item' -and $krem -notmatch 'stop, report attempts and hypotheses, ask') 'K: reminder item 6 (stuck) moves on instead of asking'
 Check ($kbody -match 'this block wins for reversible local work inside the goal' -and $kbody -match 'Do not ask for a fix plan' -and $kbody -match 'commit to a work branch' -and $kbody -match 'Take the next one inside the agreed goal' -and $kbody -match 'Final report:') 'K: autonomous overrides the stop-and-ask points, continues step to step, and ends with one report'
 Check ($kbody -notmatch 'take another route' -and $kbody -match 'never retry the same action another way') 'K: a guard denial is never routed around'
