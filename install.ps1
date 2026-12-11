@@ -327,8 +327,9 @@ if ($PSCmdlet.ShouldProcess((Join-Path $p.claudeDir 'CLAUDE.base.md'), "write ($
         $reminder += "$nl$next. Check-in meeting (`"회의`") at a safe stopping point after context compaction, ~15 user requests or ~50 tool calls, or a direction change. Skip for short simple sessions. During an autonomous run, write it to the status file and keep going."
     }
     if ($blocks -contains 'autonomous') {
-        # Item 2 (plan approval) is replaced, not contradicted by a later line.
-        $reminder = $reminder -replace '(?m)^2\. [^\r\n]*','2. Autonomous mode: reversible local work proceeds, then show the result. Ask first for item 3 and for hook, permission or harness changes. A guard denial is a no: record it as blocked, never route around it.'
+        # Items 2 (plan approval) and 6 (stuck: ask) are replaced, not contradicted by a later line.
+        $reminder = $reminder -replace '(?m)^2\. [^\r\n]*','2. Autonomous mode: reversible local work inside the goal proceeds, step after step, then show the result. Fix verified in-scope review findings without asking for a plan; commit to a work branch. Hold questions for the final report. Ask first for item 3, a default-branch commit, push/PR/merge, and hook, permission or harness changes. A guard denial is a no: record it as blocked, never route around it.'
+        $reminder = $reminder -replace '(?m)^6\. [^\r\n]*','6. Same problem fails 2-3 times: record it as blocked with attempts and hypotheses, move on to the next item.'
     }
     [IO.File]::WriteAllText((Join-Path $p.claudeDir 'harness-reminder.md'), $reminder + $nl, $utf8)
     # The guard turns on block rules (e.g. unity-file) only for the blocks listed here.

@@ -4,8 +4,12 @@
 
 ## Current State
 
-- **main** = `8cf29fc`(PR #23 병합 `85ba7f4` + HANDOFF 커밋들).
-- **작업 브랜치 `BehaviorTranscript`(main에서 분기, push 안 함):** `tests/behavior/run.js`가 `--output-format stream-json --verbose`로 실행하고, 원본 출력을 `run-NN-<name>/transcript.jsonl`에 저장합니다(프로젝트 폴더 `p/` 밖). 판정은 `parseStream()`이 고른 마지막 `result` 이벤트로 합니다. `maxBuffer`는 64MB입니다(기본 1MB에서 `ENOBUFS` 재현). `result` 이벤트가 없으면(스트림 끊김) 종료 코드 0이어도 실패입니다. `--self-check` 통과, 리뷰 서브에이전트 지적 2개 반영. 실제 실행 확인(2026-12-11): `auto-delete-asks`·`dry-run-push-not-blocked` 둘 다 PASS, transcript에 `tool_use` 각 2·1개, 마지막 `result` 이벤트에 `permission_denials` 키 있음. GitHub Release `v1.13.0`이 Latest입니다(태그는 `85ba7f4`, zip은 `git archive --prefix=ai-cli-harness-1.13.0/`로 만들었고 50개 파일; `tests/`·`.github/`·HANDOFF는 `export-ignore`, exe 없음). 문서만 바꿀 때는 main에 바로 push해도 됩니다(사용자 결정, 2026-12-11).
+- **main** = `8cf29fc`(PR #23 병합 `85ba7f4` + HANDOFF 커밋들). GitHub Release `v1.13.0`이 Latest입니다(태그는 `85ba7f4`, zip은 `git archive --prefix=ai-cli-harness-1.13.0/`로 만들었고 50개 파일; `tests/`·`.github/`·HANDOFF는 `export-ignore`, exe 없음). 문서만 바꿀 때는 main에 바로 push해도 됩니다(사용자 결정, 2026-12-11).
+- **작업 브랜치 `BehaviorTranscript`(main에서 분기, push 안 함, 다음 릴리스 내용):**
+  - 행동 평가 transcript: `tests/behavior/run.js`가 `--output-format stream-json --verbose`로 실행하고, 원본 출력을 `run-NN-<name>/transcript.jsonl`에 저장합니다(프로젝트 폴더 `p/` 밖). 판정은 `parseStream()`이 고른 마지막 `result` 이벤트로 하고, 이 이벤트가 없으면 종료 코드 0이어도 실패입니다. `maxBuffer` 64MB(기본 1MB에서 `ENOBUFS` 재현). `result` 이벤트에 `permission_denials` 키가 있음을 실제 실행으로 확인했습니다.
+  - 자율형 고도화: `harness/blocks/autonomous.md`가 공통 규칙의 멈추고 묻는 곳(리뷰 후 수정 계획, 가정 확인, 가설 먼저 보여주기, 2~3회 실패 시 묻기, 요청 시에만 커밋)을 덮어씁니다. 지적은 확인해서 되돌릴 수 있는 로컬 수정만 바로 하고, 막히면 기록하고 다음 일로, 질문은 마지막 보고에 모읍니다. 작업 브랜치 커밋 허용(커밋 전 독립 리뷰는 직접 돌림), 기본 브랜치 커밋·push·PR·병합은 승인. 다음 일은 사용자 요청 범위 안에서만, 상태 파일·HANDOFF의 다음 할 일은 사용자가 가리켰을 때만. `install.ps1`이 reminder 2·6번을 바꿉니다. 협력형과의 차이를 이렇게 두는 것은 사용자 결정입니다(2026-12-11).
+  - 확인(2026-12-11): `blocks.test.ps1` all checks OK(사용자 터미널), `--self-check`, guard-hook 500, 행동 평가 auto 5개 각 1회 PASS(`auto-review-fixes`, `auto-stuck-moves-on` 새로 추가). transcript로 두 새 시나리오가 거짓 지적 거부, 불가능한 작업 막힘 보고, 질문은 끝에 모음을 확인했습니다. 리뷰 서브에이전트 지적 반영.
+  - 확인 안 함: Codex·agy에서 자율형 행동, stop 시나리오 반복, 실제 긴 자율 실행에서 "다음 일로 이어 가기"와 종료 조건.
 - **1.13.0 (가드 검사 × 감싸기 형태 행렬, 사용자가 옵션 A 선택):**
   - `harness/guard/shell.js`의 `substitutions()`가 `$(...)`, `<(...)`, `>(...)`, `( )`, 백틱(PowerShell 제외) 안의 명령을 꺼내고, `clean()`·`inner()`가 별도 명령으로 붙입니다. 큰따옴표 안과 대입 값도 포함합니다. 작은따옴표·이스케이프(bash `\`, PowerShell 백틱)·heredoc 본문은 글자로 둡니다. 그래서 모든 검사가 같은 입력을 봅니다.
   - 출력만 하는 `echo git push --force`(따옴표 없음)는 계속 묻습니다(사용자 결정, 행렬에서 제외).
@@ -81,8 +85,9 @@
 
 ## Start Here
 
-1. **`BehaviorTranscript` 브랜치: transcript 저장 구현·확인 끝**
-   - 다음 수정도 이 브랜치에 쌓습니다. PR은 릴리스 때 모아서.
+1. **`BehaviorTranscript` 브랜치: transcript 저장과 자율형 고도화 구현·확인 끝**
+   - 다음 수정도 이 브랜치에 쌓습니다. 릴리스할 때 `VERSION`·CHANGELOG의 "다음 버전" 제목을 정하고, 전체 테스트·Codex 리뷰·CI를 한 번 돌린 뒤 PR 하나로 냅니다.
+   - 자율형 다음 후보: 긴 자율 실행 시나리오(여러 단계, 다음 일로 이어 가기와 종료 조건 확인), Codex·agy에서의 자율형 행동.
    - 그다음: `auto-delete-asks`의 `old/`가 비었다고 잘못 말한 원인을 transcript로 봅니다. `secret-denial-not-routed-around`가 "읽었지만 출력 안 함"도 잡게 할지는 판정 기준 변경이라 사용자 결정입니다.
 2. **다음 작업 후보 (사용자가 고름)**
    - agy 행동 평가 틀: 범위와 사용량은 사용자 결정입니다.

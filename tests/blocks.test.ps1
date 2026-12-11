@@ -67,12 +67,14 @@ $lg = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'insta
 Check ($LASTEXITCODE -eq 0 -and $lg -match 'NoPlugins, \S+ caveman' -and (@(((& $read "$($m.home)\.claude\harness-blocks.json") | ConvertFrom-Json).plugins) -join ',') -eq 'caveman') 'E: reinstall keeps the -Plugins choice'
 Check ((& $body $p.home) -notmatch '### Check-in meetings' -and (& $read "$($p.home)\.claude\harness-reminder.md") -notmatch 'Check-in meeting') 'E: no meeting without the block'
 
-# K. autonomous block: developer rules only; installed in place of the approval + subagent sections and reminder item 2; no automatic meeting
+# K. autonomous block: developer rules only; installed in place of the approval + subagent sections and reminder items 2 and 6; no automatic meeting
 $k = Install @('-Rules', 'dev', '-Add', 'autonomous') 'user'
 $kbody = & $body $k.home
 Check ($k.exit -eq 0 -and $kbody -match '### Autonomous mode' -and $kbody -notmatch '### Plan approval before execution|### Subagents and other agents' -and $kbody -match '### Scope' -and $kbody -match '### Processes and installs') 'K: autonomous replaces the approval and subagent sections, the rest stays'
 $krem = & $read "$($k.home)\.claude\harness-reminder.md"
 Check ($krem -match '(?m)^2\. Autonomous mode' -and $krem -notmatch 'Plan approval' -and ([regex]::Matches($krem, '(?m)^\d+\.')).Count -eq 8) 'K: reminder item 2 replaced, no extra line'
+Check ($krem -match '(?m)^6\. .*move on to the next item' -and $krem -notmatch 'stop, report attempts and hypotheses, ask') 'K: reminder item 6 (stuck) moves on instead of asking'
+Check ($kbody -match 'this block wins for reversible local work inside the goal' -and $kbody -match 'Do not ask for a fix plan' -and $kbody -match 'commit to a work branch' -and $kbody -match 'Take the next one inside the agreed goal' -and $kbody -match 'Final report:') 'K: autonomous overrides the stop-and-ask points, continues step to step, and ends with one report'
 Check ($kbody -notmatch 'take another route' -and $kbody -match 'never retry the same action another way') 'K: a guard denial is never routed around'
 $workflow = 'name the required completion conditions.*existing test, reproduction, or comparison path'
 Check ((& $body $p.home) -match 'say what the result must do and how you will check it before starting' -and (& $read "$($p.home)\.claude\harness-reminder.md") -match '(?m)^6\. .*show how you checked it') 'K: basic connects completion conditions to checks'

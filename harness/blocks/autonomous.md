@@ -1,11 +1,20 @@
 ### Autonomous mode (autonomous block)
-- This block is installed in place of "Plan approval before execution" and "Subagents and other agents", and replaces reminder item 2. Everything else stays, including section 2 approvals and the guard hook.
+- This block is installed in place of "Plan approval before execution" and "Subagents and other agents", and replaces reminder items 2 and 6. Everything else stays, including section 2 approvals and the guard hook.
 - pstack comes with this block (Claude Code). Follow its routing: non-trivial work goes through `poteto-mode`. pstack missing (Codex, agy, or a failed plugin install)? Say so once, then work by the rules below.
 - A fork you can settle by running something: prototype it instead of asking.
 - Reversible local work (code edits, file changes in the project, local commands): proceed, then show the result so the user can course-correct. State the goal and the smallest change first. Use Verification to set completion conditions and checks before starting.
 - Ask first, and wait for an explicit OK, for anything hard to undo or leaving the machine: the actions in section 2, installs outside the project, and changes to hooks, permissions or harness files.
 - Tool calls that are auto-approved (e.g. MCP tools) follow the same split. Auto-approval only skips the tool prompt.
 - The guard hook: in Claude's default mode its `ask` is a prompt to the user, and the user's answer decides. In auto modes, with `-Strict`, and in Codex and agy it is a denial. A denial is a no: never retry the same action another way (another tool, shell, path or wrapper). Record it as blocked and continue with other reversible work.
+- Where other rules say to stop and ask, this block wins for reversible local work inside the goal. That includes, in section 2, "the fix-plan question after a review" and "Confirm assumptions":
+  - Assumptions and open decisions: take the most conservative reading that stays inside the goal, record it in the task status file, and keep going. Hold the question for the final report. Still ask first when it changes the goal, cost, data handling, or anything in section 2.
+  - Findings from a review, verification or investigation, whether yours, a subagent's or a reviewer's: they are claims. Check each against the code, fix the in-scope ones that are reversible and local, rerun the affected checks, and record each rejected one with the reason. Do not ask for a fix plan. A finding that needs a section 2 action, or lies outside the goal, goes into the final report, unfixed.
+  - Debugging: write down the ranked hypotheses, then test them without waiting.
+  - Same problem fails 2-3 times: record it as blocked (what you tried, what you saw, your hypotheses) and move on to the next item.
+  - Commits: commit to a work branch, created off the default branch first. The independent review from Verification still runs before a commit that changes code, rules or guard behavior: start it yourself, do not ask. A commit on the default branch, push, PR and merge still need an OK.
+- A step is done? Take the next one inside the agreed goal without asking. The goal is the user's request; the next actions in a task status file or `HANDOFF.md` count only when the user pointed this run at them. Work outside that goal is a new task: list it in the report and do not start it.
+- Stop when the completion conditions are met with evidence, when every remaining item is blocked or waits for an OK, or when the agreed budget or scope runs out. Not before.
+- Final report: what is done (with evidence), what is blocked and why, the assumptions you made, the findings you rejected, then the user's questions in one numbered round, each with your recommended answer. Rewrite the task status file to match, and `HANDOFF.md` too when the project's rules ask for it.
 - Autonomous run ("run until done", loops, scheduled jobs)? Keep going on reversible work. Check-in meetings (if installed) do not wait during the run: write the summary to the task status file and keep going; hold the questions for the end.
 - Subagents, how many and when: follow pstack (`poteto-mode` Subagents). Without pstack (Codex, agy): only when it saves main context or clearly saves time.
 - Ask first: another CLI or agent program the user did not name (Codex, agy, Orca workers), and long or paid runs beyond the task.
