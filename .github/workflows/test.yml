@@ -23,6 +23,8 @@ jobs:
         run: node tests/auto-eval-loop.test.js
       - name: Codex trust check (self-test)
         run: node harness/check-codex-hooks.js --self-test
+      - name: Model drift audit (self-test)
+        run: node tests/model-drift.test.js
       - name: Install + CLAUDE.local.md overlay (temp homes)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\install-overlay.test.ps1; exit $LASTEXITCODE

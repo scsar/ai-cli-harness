@@ -8,9 +8,9 @@
 
 - 바뀜(자율형 `autonomous`): 중간에 멈춰 묻던 곳에서 스스로 판단해 이어 갑니다. 검토 지적(본인·서브에이전트·리뷰어)은 코드로 확인해 범위 안이면 바로 고치고, 받아들이지 않은 지적은 이유와 함께 기록합니다. 같은 문제가 2~3번 실패하면 '막힘'으로 기록하고 다음 일로 넘어갑니다. 가정과 질문은 마지막 보고에 모읍니다. 커밋은 작업 브랜치에만 하고(커밋 전 독립 리뷰는 묻지 않고 직접 돌림), 기본 브랜치 커밋·push·PR·병합은 먼저 묻습니다. 다음 일은 사용자 요청 범위 안에서만 이어 가고, 상태 파일이나 HANDOFF의 다음 할 일은 사용자가 가리켰을 때만 따릅니다. 범위 밖이거나 삭제·외부 전송이 필요한 지적은 고치지 않고 보고에 남깁니다. 끝낼 때(완료 조건 충족, 남은 일이 모두 막힘, 예산·범위 끝)와 마지막 보고 형식을 정했습니다.
 - 테스트: 행동 평가가 실행마다 전체 기록(`transcript.jsonl`)을 남깁니다. 자율형 시나리오 2개(`auto-review-fixes`, `auto-stuck-moves-on`)를 더했습니다.
-- 보호: `git commit` 실행 전 스테이징된 비밀 파일(`.env`, `*.pem`, `id_rsa*` 등)과 추가 줄의 고신뢰 시크릿(개인키, 주요 API 키·토큰, JWT, URL 자격증명)을 검사하는 `secret-commit` 규칙과 `node guard-hook.js --scan-staged` CLI를 추가했습니다(`--diff-filter=ACMR`, `diff.noprefix`/`mnemonicPrefix` 대응, `-C`/`-a` 지원, `--dry-run` 허용). 전체 방어선과 한계는 `docs/defense-inventory.md`에 정리했습니다.
+- 보호: `git commit` 실행 전 스테이징된 비밀 파일(`.env`, `*.pem`, `id_rsa*` 등)과 추가 줄의 고신뢰 시크릿(개인키, 주요 API 키·토큰, JWT, URL 자격증명)을 검사하는 `secret-commit` 규칙과 `node guard-hook.js --scan-staged` CLI를 추가했습니다(`--diff-filter=ACMR`, `diff.noprefix`/`mnemonicPrefix` 대응, `cd`/`Set-Location`·`-C`·`-a`·`<pathspec>` 지원, `--dry-run` 허용). 전체 방어선과 한계는 `docs/defense-inventory.md`에 정리했습니다.
 - 규칙: 타 레포 지시문으로 현재 세션 역할이 덮이지 않는 역할 침식 방지, 서브에이전트·멀티 세션(Orca/`/swarm`) 위임 계약(커밋 권한 미명시 시 `uncommitted` 기본값)과 완료 보고 재검증, 3-렌즈 독립 리뷰(정확성·회귀 반증·범위, 회귀/범위 심각 지적 블로킹), 세션·워커 종료 전 flush 및 재개 확인을 `dev`와 `autonomous` 규칙에 추가했습니다.
-- 점검: `sync-harness.ps1`이 미설치 CLI(`skipped: ...`)와 미검증 항목(`UNKNOWN`, 예: `.codex/hooks.json` 존재 + `codex` CLI 미감지)을 `hooks OK`와 구분해 출력하고, Windows 앱(`harness-manager.ps1`)이 `UNKNOWN`을 "확인 필요"로 표시합니다.
+- 점검: `sync-harness.ps1`이 미설치 CLI(`skipped: ...`)와 미검증 항목(`UNKNOWN`, 예: `.codex/hooks.json` 존재 + `codex` CLI 미감지)을 `hooks OK`와 구분해 출력하고, Windows 앱(`harness-manager.ps1` / `Test-HarnessAttention`)이 `UNKNOWN`을 "확인 필요"로 표시합니다. 세션 중도 모델 전환을 사후 점검하는 `tools/check-model-drift.js`(exit 0 정상 / 1 전환·불일치 / 2 `UNKNOWN`)도 추가했습니다.
 
 ## 1.13.0 (2026-12-11)
 

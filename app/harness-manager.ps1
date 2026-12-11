@@ -332,7 +332,7 @@ $timer.Add_Tick({
             $apply.Text = "$($work.Title) 적용"
             $script:pending = $work
             $apply.Visible = $true
-        } elseif ($errors.Trim() -or $output -match '(?im)^\s*(?:WARN\b|UNKNOWN\b|hooks UNKNOWN\b|WARNING:|경고:|note: could not check|[1-9]\d* warning\(s\))') {
+        } elseif (Test-HarnessAttention -Output $output -Errors $errors) {
             $status.Text = "$($work.Title) · 확인 필요"
         } else { $status.Text = "$($work.Title) 완료" }
         if ($code -eq 0 -and -not $work.Preview -and $work.Action -ne 'Check') {

@@ -5,6 +5,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const { decide } = require('../harness/guard-hook');
 
 const verbose = process.argv.includes('--verbose');
@@ -45,8 +46,8 @@ const FORMS = {
   },
 };
 
-const ruleOf = (tool, command, opts) => {
-  const r = decide({ tool_name: tool, tool_input: { command }, cwd }, 'claude', opts || {});
+const ruleOf = (tool, command, opts, dir = cwd) => {
+  const r = decide({ tool_name: tool, tool_input: { command }, cwd: dir }, 'claude', opts || {});
   return r ? r[2] : '';
 };
 
@@ -74,6 +75,28 @@ for (const entry of spec) {
       }
     }
   }
+}
+
+// secret-commit needs a real git repo with a staged secret; keep it separate so the other rules stay zero-spawn fast.
+const secretRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-matrix-secret-'));
+try {
+  execFileSync('git', ['init'], { cwd: secretRepo, stdio: 'pipe' });
+  fs.writeFileSync(path.join(secretRepo, '.env'), 'SECRET=1\n');
+  execFileSync('git', ['add', '.env'], { cwd: secretRepo, stdio: 'pipe' });
+  const base = 'git commit -m x';
+  for (const [shell, tool] of [['bash', 'Bash'], ['ps', 'PowerShell']]) {
+    if (ruleOf(tool, base, {}, secretRepo) !== 'secret-commit') continue;
+    for (const [form, { runs, f }] of Object.entries(FORMS[shell])) {
+      const command = f(base);
+      if (command == null) continue;
+      const got = ruleOf(tool, command, {}, secretRepo);
+      const good = runs ? got === 'secret-commit' : got !== 'secret-commit';
+      const c = cell('secret-commit', form);
+      if (good) c.ok++; else { c.bad++; c.ex.push(`${command}  =>  ${got || 'allow'}`); }
+    }
+  }
+} finally {
+  fs.rmSync(secretRepo, { recursive: true, force: true });
 }
 
 const forms = [...Object.keys(FORMS.bash), ...Object.keys(FORMS.ps)];

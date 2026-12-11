@@ -104,7 +104,7 @@ function decide(input, host = 'claude', opts = {}) {
     const commitTargets = [];
     scan(n.cmd, c => { commitTargets.push(...findGitCommitTargets(c, paths)); return false; }, c => c);
     for (const target of commitTargets) {
-      const res = scanStagedSecrets(target.dir, { includeTracked: target.includeTracked });
+      const res = scanStagedSecrets(target.dir, { includeTracked: target.includeTracked, pathspecs: target.pathspecs });
       if (res.status === 'findings') {
         const list = res.findings.slice(0, 4).map(f => `${f.file} (${f.rule})`).join(', ');
         const more = res.findings.length > 4 ? ` (+${res.findings.length - 4} more)` : '';

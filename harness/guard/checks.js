@@ -458,11 +458,29 @@ function expandGitPath(value, baseDir, paths) {
 function findGitCommitTargets(command, paths) {
   const targets = [];
   const globalTakesArg = new Set(['-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env']);
-  const commitTakesArg = new Set(['-m', '--message', '-F', '--file', '-C', '--reuse-message', '-c', '--reedit-message', '-t', '--template', '--author', '--date', '--cleanup', '--fixup', '--squash', '-u', '--untracked-files', '-S', '--gpg-sign', '--trailer']);
-  const shortTakesArg = new Set(['m', 'F', 'C', 'c', 't', 'u', 'S']);
-  for (const [, , body] of commands(command, 'git')) {
+  const commitTakesArg = new Set(['-m', '--message', '-F', '--file', '-C', '--reuse-message', '-c', '--reedit-message', '-t', '--template', '--author', '--date', '--cleanup', '--fixup', '--squash', '--trailer']);
+  const shortTakesArg = new Set(['m', 'F', 'C', 'c', 't']);
+  let currentDir = paths.resolve('.');
+  for (const [, tool, body] of commands(command, 'cd|Set-Location|sl|pushd|git')) {
     const args = shellArgs(body);
-    let repoDir = paths.resolve('.');
+    if (!/^git$/i.test(tool)) {
+      let dirArg = '';
+      let cdAfterDash = false;
+      for (let k = 0; k < args.length; k++) {
+        const a = args[k];
+        if (cdAfterDash) { dirArg = a; break; }
+        if (a === '--') { cdAfterDash = true; continue; }
+        const attached = a.match(/^-(?:Path|LiteralPath):(.+)$/i);
+        if (attached) { dirArg = attached[1]; break; }
+        if (/^(?:-(?:Path|LiteralPath|P|L)|\/d)$/i.test(a)) continue;
+        if (a === '-' || a.startsWith('-')) continue;
+        dirArg = a;
+        break;
+      }
+      if (dirArg) currentDir = expandGitPath(dirArg, currentDir, paths);
+      continue;
+    }
+    let repoDir = currentDir;
     let i = 0;
     while (i < args.length && args[i].startsWith('-')) {
       const arg = args[i];
@@ -479,21 +497,30 @@ function findGitCommitTargets(command, paths) {
     if (args[i] !== 'commit') continue;
     let dryRun = false;
     let includeTracked = false;
+    let afterDash = false;
+    const pathspecs = [];
     for (let j = i + 1; j < args.length; j++) {
       const arg = args[j];
-      if (arg === '--') break;
+      if (afterDash) { pathspecs.push(arg); continue; }
+      if (arg === '--') { afterDash = true; continue; }
       if (arg === '--dry-run') { dryRun = true; continue; }
       if (arg === '--all') { includeTracked = true; continue; }
       if (commitTakesArg.has(arg)) { j++; continue; }
       if (arg.startsWith('--')) continue;
       if (/^-[a-zA-Z]+$/.test(arg)) {
-        for (const ch of arg.slice(1)) {
-          if (shortTakesArg.has(ch)) break;
-          if (ch === 'a') includeTracked = true;
+        const chars = arg.slice(1);
+        for (let ci = 0; ci < chars.length; ci++) {
+          if (shortTakesArg.has(chars[ci])) {
+            if (ci === chars.length - 1) j++;
+            break;
+          }
+          if (chars[ci] === 'a') includeTracked = true;
         }
+        continue;
       }
+      if (!arg.startsWith('-')) pathspecs.push(arg);
     }
-    if (!dryRun) targets.push({ dir: repoDir, includeTracked });
+    if (!dryRun) targets.push({ dir: repoDir, includeTracked, pathspecs });
   }
   return targets;
 }
@@ -514,6 +541,12 @@ function scanStagedSecrets(dir, opts = {}) {
     }
   } catch (e) {
     return { status: 'cannot-decide', reason: e.code || String(e.message || 'git diff failed').split(/\r?\n/)[0], findings: [], filesScanned: 0, rules: ruleCount };
+  }
+  if (!opts.includeTracked && opts.pathspecs?.length) {
+    try {
+      for (const f of runGit(['diff', '--name-only', '--diff-filter=ACMR', '--', ...opts.pathspecs]).split(/\r?\n/).filter(Boolean)) files.add(f);
+      diffs.push(runGit(['diff', '--unified=0', '--no-color', '--no-ext-diff', '--no-textconv', '--diff-filter=ACMR', '--', ...opts.pathspecs]));
+    } catch { /* keep --cached findings intact when a pathspec is invalid or outside the repo */ }
   }
   const seen = new Set();
   const findings = [];

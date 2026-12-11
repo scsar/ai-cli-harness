@@ -108,6 +108,19 @@ Remove-Item -Recurse -Force "$h8\.codex", "$h8\.gemini" -ErrorAction SilentlyCon
 $out = Sync $h8
 Check ($out -match 'hooks OK \(skipped: \.codex, \.gemini\)' -and $out -notmatch 'UNKNOWN') 'K: Claude-only home reports hooks OK with skipped CLIs'
 
-if ($fail) { "temp homes kept for inspection: $h $h2 $h3 $h4 $h5 $h6 $h7 $h8"; "$fail check(s) failed"; exit 1 }
-Remove-Item -Recurse -Force $h, $h2, $h3, $h4, $h5, $h6, $h7, $h8
+# L. Codex present on PATH, check-codex-hooks.js returns "note: could not check*" -> hooks UNKNOWN (unknown: codex-trust)
+$h9 = New-Home ''
+$null = Install $h9 dev
+[IO.File]::WriteAllText("$h9\.claude\check-codex-hooks.js", "console.log('note: could not check codex hook trust (simulated)');`n", $utf8)
+$fakeBin = Join-Path $env:TEMP "harness-bin-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+New-Item -ItemType Directory -Force $fakeBin | Out-Null
+[IO.File]::WriteAllText("$fakeBin\codex.cmd", "@echo off`r`nexit /b 0`r`n", $utf8)
+$oldPath = $env:PATH
+$env:PATH = "$fakeBin;$oldPath"
+try { $out = powershell -NoProfile -ExecutionPolicy Bypass -File "$h9\.claude\sync-harness.ps1" -HomeDir $h9 -NoUpdateCheck 2>&1 | Out-String }
+finally { $env:PATH = $oldPath }
+Check ($out -match 'note: could not check codex hook trust \(simulated\)' -and $out -notmatch 'UNKNOWN codex hook trust' -and $out -match 'hooks UNKNOWN \(.*unknown: codex-trust\)') 'L: check-codex-hooks note: could not check* yields hooks UNKNOWN'
+
+if ($fail) { "temp homes kept for inspection: $h $h2 $h3 $h4 $h5 $h6 $h7 $h8 $h9 $fakeBin"; "$fail check(s) failed"; exit 1 }
+Remove-Item -Recurse -Force $h, $h2, $h3, $h4, $h5, $h6, $h7, $h8, $h9, $fakeBin
 'all checks OK'
