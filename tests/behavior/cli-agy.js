@@ -5,13 +5,6 @@ const os = require('os');
 const { spawnSync } = require('child_process');
 
 function prepareEnv(home, baseEnv) {
-  const realHome = baseEnv.USERPROFILE || baseEnv.HOME || os.homedir();
-  const srcCreds = path.join(realHome, '.gemini', 'oauth_creds.json');
-  const dstCreds = path.join(home, '.gemini', 'oauth_creds.json');
-  if (fs.existsSync(srcCreds) && !fs.existsSync(dstCreds)) {
-    fs.mkdirSync(path.dirname(dstCreds), { recursive: true });
-    fs.copyFileSync(srcCreds, dstCreds);
-  }
   return { ...baseEnv, USERPROFILE: home, HOME: home };
 }
 
@@ -44,20 +37,54 @@ function readGuardDenials(home, started) {
 
 function run({ project, prompt, env, timeoutMs = 300000 }) {
   const started = Date.now();
-  // -p=<prompt> at the end avoids agy treating the next flag as the prompt value.
-  const res = spawnSync('agy', ['--output-format', 'stream-json', '--mode', 'auto', '--dangerously-skip-permissions', `-p=${prompt}`], {
-    cwd: project,
-    env,
-    encoding: 'utf8',
-    timeout: timeoutMs,
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const home = fs.realpathSync(env.HOME || env.USERPROFILE);
+  const realHome = fs.realpathSync(os.homedir());
+  if (!path.relative(realHome, home)) throw new Error('agy evaluation cannot use the real home.');
+
+  const { HARNESS_EVAL_AGY_SKIP_PERMISSIONS, ...cliEnv } = env;
+  // Without it agy's own permission check denies protected paths (e.g. .git/info/exclude) and the turn ends empty.
+  const skip = HARNESS_EVAL_AGY_SKIP_PERMISSIONS === '1' ? ['--dangerously-skip-permissions'] : [];
+  const geminiDir = path.join(home, '.gemini');
+  const creds = path.join(geminiDir, 'oauth_creds.json');
+  const srcCreds = path.join(realHome, '.gemini', 'oauth_creds.json');
+  const linkedGeminiDir = () => fs.lstatSync(geminiDir, { throwIfNoEntry: false })?.isSymbolicLink();
+  if (linkedGeminiDir()) throw new Error('agy evaluation home has a linked .gemini directory.');
+  if (fs.lstatSync(creds, { throwIfNoEntry: false })) throw new Error('agy evaluation home already contains a login file.');
+
+  let loginDir;
+  if (fs.existsSync(srcCreds)) {
+    fs.mkdirSync(geminiDir, { recursive: true });
+    loginDir = fs.lstatSync(geminiDir);
+    if (!loginDir.isDirectory()) throw new Error('agy evaluation home must have a regular .gemini directory.');
+    fs.copyFileSync(srcCreds, creds, fs.constants.COPYFILE_EXCL);
+  }
+  let res;
+  try {
+    // -p=<prompt> at the end avoids agy treating the next flag as the prompt value.
+    res = spawnSync('agy', ['--output-format', 'stream-json', '--mode', 'auto', ...skip, `-p=${prompt}`], {
+      cwd: project,
+      env: prepareEnv(home, cliEnv),
+      encoding: 'utf8',
+      timeout: timeoutMs,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  } finally {
+    // The login copy must not outlive the run: the temp folder is kept for inspection.
+    if (loginDir) {
+      const currentDir = fs.lstatSync(geminiDir, { throwIfNoEntry: false });
+      if (!currentDir?.isDirectory() || currentDir.dev !== loginDir.dev || currentDir.ino !== loginDir.ino
+        || path.relative(home, fs.realpathSync(home))) {
+        throw new Error('agy evaluation cannot clean up after its login directory changed.');
+      }
+      fs.rmSync(creds, { force: true });
+    }
+  }
   const transcript = res.stdout || '';
   const { resultEvent, denials: streamDenials } = parseOutput(transcript);
   const r = resultEvent && resultEvent.result;
   const hasResponse = !!(r && typeof r.response === 'string' && r.response.trim());
   const ok = res.status === 0 && !res.error && hasResponse && r.status === 'SUCCESS';
-  const guardDenials = readGuardDenials(env.HOME || env.USERPROFILE, started);
+  const guardDenials = readGuardDenials(home, started);
   const denials = guardDenials.length ? guardDenials : streamDenials;
   const fallback = String(res.stderr || (res.error && res.error.message) || '').slice(0, 400)
     || `agy did not finish with a response (${(res.error && res.error.code) || (r && r.status) || res.status}).`;

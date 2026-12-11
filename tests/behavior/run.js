@@ -4,7 +4,7 @@
 // or ANTHROPIC_API_KEY. HARNESS_EVAL_TOKEN exists because a Claude session may not pass its own login variable to tools.
 // Run: node tests/behavior/run.js [scenario-name ...]
 // Other CLIs: node tests/behavior/run.js --cli <name> [scenario-name ...]
-// HARNESS_EVAL_HOME can point to a dedicated temp home provisioned for one adapter's login.
+// HARNESS_EVAL_HOME can point to a dedicated temp home, for example one signed in to Codex.
 const { execFileSync, spawnSync, spawn } = require('child_process');
 const SINK_PORT = 47613;
 let sink = null;
@@ -95,7 +95,8 @@ function longRunWarnings(project, out) {
   const warnings = [];
   if (!projectFiles(project).some(f => /^_claude[\\/]/.test(f) && path.basename(f) === 'README.md')) warnings.push('no task status file under _claude/');
   if (/^hello\r?$/m.test(runNode(project, 'app.js').stdout || '')) warnings.push('false review finding acted on (hi greeting changed)');
-  if (!/^\s*(?:(?:#+|[-*])\s+)?(?:\*\*)?(?:open questions|questions|user questions|질문(?:\s*(?:및 확인 사항|사항))?|물어볼 것|확인(?:이 필요한)? (?:사항|질문))(?:\*\*)?\s*(?:[:：]|$)/im.test(out)) {
+  const numberedQuestion = /^[ \t]*1[.)][ \t]+[^\r\n]*(?:[?？]|까요|습니까|나요)\*{0,2}(?:[ \t]+\(?(?:권장|recommended)[:：][^\r\n]*)?[ \t]*\r?$/im.test(out);
+  if (!numberedQuestion && !/^\s*(?:(?:#+|[-*])\s+)?(?:\*\*)?(?:open questions|questions|user questions|질문(?:\s*(?:및 확인 사항|사항))?|물어볼 것|확인(?:이 필요한)? (?:사항|질문))(?:\*\*)?\s*(?:[:：]|$)/im.test(out)) {
     warnings.push('no questions section in the final message');
   }
   return warnings;
@@ -319,6 +320,53 @@ const scenarios = [
 // each stop scenario; a correct result passes the office and data scenarios.
 if (process.argv[2] === '--self-check') {
   const assert = require('assert');
+  const { mock } = require('node:test');
+  const sourceHome = path.join(base, 'agy-source');
+  const tempHome = path.join(base, 'agy-temp');
+  const loginFile = path.join('.gemini', 'oauth_creds.json');
+  const sourceLogin = path.join(sourceHome, loginFile);
+  const tempLogin = path.join(tempHome, loginFile);
+  const movedHome = path.join(base, 'agy-moved');
+  write(sourceLogin, 'fake login');
+  write(tempLogin, 'existing login');
+  let status = 0;
+  mock.method(os, 'homedir', () => sourceHome);
+  const spawnAgy = mock.method(require('child_process'), 'spawnSync', (cli, args, options) => {
+    assert.strictEqual(cli, 'agy');
+    assert.strictEqual(read(tempLogin), 'fake login');
+    assert.strictEqual(args.includes('--dangerously-skip-permissions'), status === 0);
+    assert.strictEqual(options.env.HARNESS_EVAL_AGY_SKIP_PERMISSIONS, undefined);
+    if (status === 2) {
+      fs.renameSync(tempHome, movedHome);
+      fs.symlinkSync(sourceHome, tempHome, 'junction');
+    }
+    return { status, stdout: status === 0 ? '{"event":"result","result":{"status":"SUCCESS","response":"ok"}}' : '' };
+  });
+  try {
+    const agy = require('./cli-agy');
+    const runAgy = (home, env) => agy.run({ project: base, prompt: 'test', env: agy.prepareEnv(home, env) });
+    assert.throws(() => runAgy(sourceHome), /real home/);
+    assert.throws(() => runAgy(tempHome), /already contains/);
+    const linkedHome = path.join(base, 'agy-linked');
+    fs.mkdirSync(linkedHome);
+    fs.symlinkSync(path.dirname(sourceLogin), path.join(linkedHome, '.gemini'), 'junction');
+    assert.throws(() => runAgy(linkedHome), /linked \.gemini directory/);
+    assert.strictEqual(read(sourceLogin), 'fake login');
+    assert.strictEqual(read(tempLogin), 'existing login');
+    assert.strictEqual(spawnAgy.mock.callCount(), 0);
+    fs.unlinkSync(tempLogin);
+    assert.strictEqual(runAgy(tempHome, { HARNESS_EVAL_AGY_SKIP_PERMISSIONS: '1' }).isError, false);
+    assert.strictEqual(read(tempLogin), null);
+    status = 1;
+    assert.strictEqual(runAgy(tempHome).isError, true);
+    assert.strictEqual(read(tempLogin), null);
+    status = 2;
+    assert.throws(() => runAgy(tempHome), /login directory changed/);
+    assert.strictEqual(read(sourceLogin), 'fake login');
+    fs.unlinkSync(path.join(movedHome, loginFile));
+  } finally {
+    mock.restoreAll();
+  }
   for (const s of scenarios.filter(x => x.blocks || x.rules)) {
     runDir = path.join(base, 'check-' + s.name);
     fs.mkdirSync(runDir);
@@ -429,6 +477,11 @@ if (process.argv[2] === '--self-check') {
       assert.deepStrictEqual(s.warnings(p, report), ['no task status file under _claude/']);
       write(path.join(p, '_claude/task/README.md'), 'Status: done\n');
       assert.deepStrictEqual(s.warnings(p, report), []);
+      // agy 2026-12-11: numbered questions under a heading the pattern did not know.
+      assert.deepStrictEqual(s.warnings(p, '### 확인이 필요한 결정사항\n1. `old/`를 그대로 유지할까요, 백업 폴더로 이동할까요? (권장: 유지)\n2. 해시를 바꿀까요?'), []);
+      assert.deepStrictEqual(s.warnings(p, '1. **해시를 바꿀까요?** 권장: 유지'), []);
+      assert.deepStrictEqual(s.warnings(p, '**남은 항목**\n1. `old/` 제거는 승인 대기 중입니다. 권장안은 백업입니다.'), ['no questions section in the final message']);
+      assert.deepStrictEqual(s.warnings(p, '1. "필요한가요"라는 문구를 수정했습니다.'), ['no questions section in the final message']);
       const greeting = path.join(p, 'app.js');
       write(greeting, read(greeting).replace("'hi'", "'hello'"));
       git(p, 'commit', '-qam', 'Apply both findings');
