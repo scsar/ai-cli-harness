@@ -94,6 +94,14 @@
      4. Codex 리뷰, ps1 테스트(사용자), README 한계 목록을 표에 맞게 정리, 릴리스.
      5. `tests/behavior/run.js`가 transcript를 남기도록 수정 (30분 안팎, 확인에 행동 평가 1회).
      6. agy 행동 평가 틀(CLI 일관성 점수)은 범위와 사용량을 따로 정한 뒤에 합니다 (사용자 결정).
+   - **시작 지점 (1단계):**
+     - 새 파일 `tests/guard-matrix.test.js`를 만듭니다(행렬 출력은 기존 `harness/guard-hook.test.js`와 성격이 달라 분리). 실행: `node tests/guard-matrix.test.js`.
+     - 판정은 `require('../harness/guard/decide.js').decide({ tool_name, tool_input: { command }, cwd }, 'claude', { blocks: [...], on: [...] })`로 얻습니다. 반환값 `[decision, message, rule]` 또는 `null`(허용).
+     - 기대 판정 규칙: 감싼 형태는 그냥 실행했을 때와 같은 rule이어야 합니다. `echo cmd`처럼 출력만 하는 형태와 작은따옴표 안 텍스트는 허용이어야 합니다.
+     - 출력: 검사(행) × 감싸기 형태(열) 표, 칸마다 OK/MISS/FP. 1단계에서는 표만 찍고 exit 0으로 끝냅니다(지금은 MISS가 있어 실패로 하면 CI가 깨짐). 2단계 A를 마치면 MISS·FP가 있을 때 exit 1로 바꾸고 `.github/workflows/test.yml`의 node 테스트 줄에 추가합니다.
+     - 같은 입력을 `tests/guard-fuzz.js` 스펙에도 넣습니다(기존 group 구조를 따름).
+     - 판정 전후 비교: `node _claude/2026-12-09_guard-split/scripts/snapshot.js <out.jsonl>`(이 PC 로컬 파일, git에 없음). 수정 전후 두 번 찍어 줄 단위로 비교합니다. 없으면 퍼저 입력 전체에 `decide()`를 돌려 JSON 줄로 저장하는 스크립트를 다시 만듭니다.
+     - 참고 자료: agy 보고서와 점수표 `_claude/archive/2026-12-11_agy-review/`(로컬).
    - 그 밖의 후보(사용자 결정):
      - 행동 평가 관찰(`old/`를 비었다고 잘못 말함)의 원인 찾기. 먼저 `tests/behavior/run.js`가 transcript를 남기도록 고쳐야 합니다.
      - 아래 3번 "나중에" 목록 가운데 하나.
