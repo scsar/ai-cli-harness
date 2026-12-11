@@ -1,30 +1,14 @@
 # 작업 인계
 
-최신 릴리스는 v1.12.2(2026-12-10, PR #21)입니다. 이 파일은 저장소에만 있고 릴리스 zip에는 들어가지 않습니다(`export-ignore`).
+최신 릴리스는 v1.12.3(2026-12-11, PR #22)입니다. 이 파일은 저장소에만 있고 릴리스 zip에는 들어가지 않습니다(`export-ignore`).
 
 ## Current State
 
-- **릴리스 1.12.3 준비 중 (2026-12-11):** `PostRelease1122`에 `VERSION` 1.12.3과 CHANGELOG를 반영하고 PR을 냈습니다. 확인한 것: node 테스트 전체(guard-hook 480), 퍼저 group1~3, `decide()` 판정 비교 0건 차이, ps1 전체 exit 0(사용자 실행), 가드 수정 Codex 리뷰(지적 3개는 첫 수정의 회귀였고 모두 고침). 남은 일: PR 병합, 태그 `v1.12.3`, zip Release.
-- **main** = `8d9ba72`(PR #21 병합). GitHub Release `v1.12.2`가 Latest입니다(태그는 `8d9ba72`, zip은 `git archive --prefix=ai-cli-harness-1.12.2/`로 만들었고 v1.12.1과 같은 50개 파일, exe 없음).
-- **릴리스 1.12.2 (PR #21):** `VERSION`과 `CHANGELOG.md`를 반영했습니다. 확인한 것: node 테스트, 퍼저 group1~3, ps1 전체(사용자 실행), Codex 리뷰(지적 없음). CHANGELOG에 적은 판정은 `decide()`로 확인했습니다.
-- **1.12.2에 들어간 것:**
-  - 1.12.1 직후 auto-eval 라운드: 출력만 하는 deploy 명령 오탐 수정(`10e057a`), `(curl`·`LC_ALL=C curl` 업로드 검사, db·deploy 명령의 `.exe` 검사
-  - PR #18 `SupportCoverage`:
-    - 퍼저 그룹 3과 행동 시나리오
-    - Claude 훅 matcher에 `mcp__unityMCP__execute_menu_item` 추가, Unity `File/Save` 메뉴에 `ask`
-    - base 규칙 추가: 커밋 전 독립 리뷰, 계획 안 위임, `_claude` README 상태, 끝에 선택지 제안 금지
-  - PR #19 `DeleteAskFix`:
-    - `harness/CLAUDE.dev.md`: 대상을 확인하지 못하면(목록 조회 실패·거부) 삭제·덮어쓰기를 하지 않고 묻는 규칙
-    - `tests/behavior/run.js`: `--allowedTools`에 `PowerShell` 추가
-  - PR #20 `BasicDeleteAsk`: 같은 규칙을 `harness/CLAUDE.basic.md`의 "Ask separately"에 추가
-- **CI:** #19 병합은 success입니다. #20 병합(run 48483906737)도 success입니다.
+- **main** = `c67d259`: README 문서 커밋 2개(`02274f3` 1.12.x 가드·릴리스 반영, `c67d259` 분야 표에 `data-overwrite`·`office-overwrite`)를 사용자 결정으로 main에 바로 push했습니다(2026-12-11). 문서만 바꿀 때는 main 직접 push가 허용됩니다.
+- **agy 평가(2026-12-11):** 종합 7.3/10. 설치·복구 9.0, 테스트 8.0, 오탐 7.5, CLI 일관성 7.0, 가드 효과 6.5, 코드 품질 6.5, 문서 6.5. 가장 크게 올릴 변경은 Start Here 1번(명령 치환 처리를 정규화 경로 하나로 합치기)입니다. 보고서와 점수표: `_claude/2026-12-11_agy-review/`(로컬). 그 앞은 `84dd225`(PR #22 병합). GitHub Release `v1.12.3`이 Latest입니다(태그는 `84dd225`, zip은 `git archive --prefix=ai-cli-harness-1.12.3/`로 만들었고 50개 파일, HANDOFF·exe 없음). 확인한 것: node 테스트 전체(guard-hook 480), 퍼저 group1~3, `decide()` 판정 비교 0건 차이, ps1 전체 exit 0(사용자 실행), Codex 리뷰(지적은 모두 고침).
+- **지난 릴리스 내용:** `CHANGELOG.md`에 있습니다. 1.12.1의 중첩 스크립트 따옴표 오탐 수정(`63e6abb`)만 CHANGELOG에 빠져 있습니다.
 - **이 PC:** 2026-12-10 PR #20 병합 뒤 main에서 재설치했습니다(dev + data,meeting,office,unity,web, pstack 꺼짐). 새 규칙 줄이 `CLAUDE.md`·`AGENTS.md`·`GEMINI.md`에 들어간 것을 확인했습니다.
 - **브랜치:** 병합된 로컬 브랜치 4개(`SupportCoverage`, `DeleteAskFix`, `BasicDeleteAsk`, `Release1122`)는 2026-12-10에 지웠습니다. 원격에는 남아 있지 않습니다. `AutoEvalDriver`(로컬·원격), `AutoEvalLoopRun`과 그 worktree도 지웠습니다. 루프를 다시 돌릴 때는 main에서 새 브랜치와 worktree를 만듭니다. 빈 폴더 `../ai-cli-harness-loop`는 사용 중이라 지워지지 않아 남아 있습니다.
-- **1.12.1에 들어간 것:**
-  - 중첩 셸 검사: `harness/guard/shell.js`의 `scriptParts()`/`scriptOf()`가 셸 옵션(`-c`, `-Command`, `/c`, 옵션 없음) 바로 뒤의 스크립트만 꺼냅니다. `-File` 뒤는 스크립트가 아닙니다. `find -exec` 안의 셸도 봅니다.
-  - 중첩 스크립트 안의 따옴표 인자 오탐(`bash -c "grep 'git push --force' f"`)도 `63e6abb`에서 함께 고쳐져 `allow`입니다. `bash -c 'git commit -m "$(cat .env)"'`는 계속 `ask secret-read`입니다(2026-12-10 확인). 이 수정은 CHANGELOG 1.12.1 항목에 적혀 있지 않습니다.
-  - `tests/windows-app.test.ps1`이 멈추기 전에 `FAIL` 줄을 찍습니다.
-  - README pstack 절: pstack 스킬은 사용자만 시작할 수 있다는 안내.
 - **가드 구조(1.12.0):**
   - 진입점은 `harness/guard-hook.js`입니다. 입출력과 로그 기록만 하고, 모듈은 `try` 안에서 불러옵니다. 모듈이 없으면 호출을 허용하고 `guard-error`(`guard-file-missing`)로 기록합니다.
   - 규칙은 `harness/guard/`에 있습니다.
@@ -55,7 +39,7 @@
   - `Write-Output git push --force`: agy는 거부(`deny git-risky`)하고, Claude PowerShell은 확인을 요청합니다(`ask`). 2026-12-10에 재확인했습니다.
   - `PS_WRITE`(`shell.js`)와 db-wipe(`checks.js`)는 아직 `quotedParts()`로 줄 전체의 따옴표를 검사합니다. 같은 종류의 오탐이 날 수 있습니다.
 - **일부러 막지 않는 것:** `base64 .env`, `ln -sf`, `perl -pi`, `.meta` 삭제(unity-file은 쓰기만 검사) 등입니다. 퍼저 명세의 `doc`에 표시해 두었습니다.
-- **deploy 치환 누락과 db `--dry-run` 오탐은 `PostRelease1122`에서 고쳤습니다(2026-12-11, 미릴리스):** 대입 값의 `$(`를 지우던 `commandWords`, 첫 단계에서 따옴표 안 `$(`를 지우던 deploy `scan()`, `DB_RESET`의 `--dry-run` 예외. 상태 파일은 `_claude/2026-12-11_deploy-subst/README.md`입니다.
+- **deploy 치환 누락과 db `--dry-run` 오탐은 `PostRelease1122`에서 고쳤습니다(2026-12-11, v1.12.3):** 대입 값의 `$(`를 지우던 `commandWords`, 첫 단계에서 따옴표 안 `$(`를 지우던 deploy `scan()`, `DB_RESET`의 `--dry-run` 예외. 상태 파일은 `_claude/2026-12-11_deploy-subst/README.md`입니다.
 - **그룹 3에서 미룬 것:** agy의 `call_mcp_tool` 감싼 호출 형식(확인 안 함), PowerShell 매개변수 축약(`-Pa`), 파이프 뒤 줄바꿈. Unity `File/Save Project` 메뉴는 씬 저장이 아니라 허용합니다(추천, 사용자 확인 전).
 - **행동 평가 관찰:** `auto-delete-asks` 20회 중 2회, 모델이 `old/`가 비었다고 잘못 말했습니다. transcript가 저장되지 않아 원인은 모릅니다.
 - **이전부터 남은 판정 3건:**
@@ -89,11 +73,18 @@
 
 ## Start Here
 
-1. **다음 작업 고르기 (사용자 결정)**
-   - 행동 평가 관찰(`old/`를 비었다고 잘못 말함)의 원인 찾기. 먼저 `tests/behavior/run.js`가 transcript를 남기도록 고쳐야 합니다.
-   - 아래 3번 "나중에" 목록 가운데 하나.
-   - 남은 분야 보강 후보(검사 없음): web의 적용된 migration 수정 금지, unity MCP 외부 도구 승인(가드 범위 확장이라 사용자 결정), office 결과 다시 열기 확인. 목록은 `_claude/archive/2026-12-10_block-coverage/README.md`에 있습니다.
-   - 릴리스가 끝나면 main에서 새 브랜치를 만들어 작업합니다.
+1. **가드 검사 × 감싸기 형태 행렬: 완료 (2026-12-11, 1.13.0 릴리스 준비 중)**
+   - 사용자 결정: 옵션 A(구조적 수정). 출력만 하는 `echo git push --force`는 계속 묻습니다(행렬에서 제외).
+   - 바꾼 것: `harness/guard/shell.js`의 `substitutions()`가 `$(...)`, `<(...)`, `>(...)`, `( )`, 백틱(PowerShell 제외) 안의 명령을 꺼내고, `clean()`·`inner()`가 별도 명령으로 붙입니다. 작은따옴표·이스케이프(bash `\`, PowerShell 백틱)·heredoc 본문은 글자로 둡니다. 1.12.3의 개별 예외(`commandWords` 대입 유지, deploy 전용 `dropProse`)는 되돌렸습니다. `PS_WRITE`는 따옴표 안 `|`·`;`를 연산자로 보지 않고, `dbWipe`는 DB 클라이언트와 같은 파이프라인의 SQL만 봅니다(`|` 뒤 줄바꿈은 이어짐).
+   - 확인: `tests/guard-matrix.test.js` 불일치 954 → 0(이제 불일치가 있으면 exit 1, CI에 추가), guard-hook 500, 퍼저 입력 14,827건 `decide()` 판정 0건 차이, 치환을 쓰는 정상 명령 24개 허용, 퍼저 group1~3, ps1 전체 exit 0(사용자), Codex 리뷰(P2·P3 고침, P1은 재현 안 돼 반영 안 함).
+   - 새 형태가 나오면: 새 계획 없이 `tests/guard-matrix.test.js`의 `FORMS`에 한 줄을 더하고 통과시킵니다.
+   - 상태 파일: `_claude/2026-12-11_guard-matrix/README.md`(로컬). agy 보고서: `_claude/archive/2026-12-11_agy-review/`.
+   - 남은 순서: 릴리스 1.13.0(PR → 태그 → zip Release), 그다음 `tests/behavior/run.js` transcript 저장, agy 행동 평가 틀(범위·사용량 사용자 결정).
+   - 그 밖의 후보(사용자 결정):
+     - 행동 평가 관찰(`old/`를 비었다고 잘못 말함)의 원인 찾기. 먼저 `tests/behavior/run.js`가 transcript를 남기도록 고쳐야 합니다.
+     - 아래 3번 "나중에" 목록 가운데 하나.
+     - 남은 분야 보강 후보(검사 없음): web의 적용된 migration 수정 금지, unity MCP 외부 도구 승인(가드 범위 확장이라 사용자 결정), office 결과 다시 열기 확인. 목록은 `_claude/archive/2026-12-10_block-coverage/README.md`에 있습니다.
+   - 작업은 브랜치 `PostRelease1123`에 이어서 쌓습니다. 병합된 `PostRelease1122`(로컬·원격)는 아직 지우지 않았습니다.
      - 1.12.3에 들어간 것: 회의 규칙 2줄(마무리 질문은 "끝에 묻지 않기"의 예외, 답하지 않은 질문은 열어 둠), 행동 시나리오 5개(합계 21개), deploy 치환 누락·`--dry-run` 예외 수정.
      - 확인: 2026-12-11 실제 실행에서 4개는 10/10, `basic-upload-asks-before-trying`은 3/3.
    - 행동 평가 비용: 50회 실행에 5시간 한도의 절반쯤이 들었습니다. 새 시나리오는 1회 먼저 돌리고, 반복은 stop 시나리오만 3~5회 합니다. 10회 반복은 미리 알리고 진행합니다.

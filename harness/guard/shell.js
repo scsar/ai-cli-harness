@@ -11,8 +11,10 @@ const PS_REDIRECT = new RegExp(`(^|[^0-9&]|\\s1)>>?\\s*['"]?[^\\s'"|;]*${CODE_TA
 const stripQuoted = (cmd) => cmd.replace(/((?:<|>>?)\s*)?(["'])(?:(?!\2).)*\2/g, (m, redir) => (redir ? m : '""'));
 // Nested PowerShell (powershell -Command "echo x > a.cs"): the script sits inside quotes, so check each quoted part too.
 const quotedParts = (cmd) => [...cmd.matchAll(/(["'])((?:(?!\1)[\s\S])*)\1/g)].map((m) => m[2]);
+// `|` or `;` inside quoted text ends no command: Write-Output 'a | Out-File b.ts' only prints. Quoted paths stay.
+const blankQuotedOps = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => m.replace(/[|;&({]/g, ' '));
 const PS_WRITE = {
-  test: (cmd) => PS_CMDLET.test(cmd) || PS_REDIRECT.test(stripQuoted(cmd))
+  test: (cmd) => PS_CMDLET.test(blankQuotedOps(cmd)) || PS_REDIRECT.test(stripQuoted(cmd))
     || (NESTED_PS.test(dropProse(cmd)) && quotedParts(cmd).some((q) => PS_CMDLET.test(q) || PS_REDIRECT.test(stripQuoted(q)))),
 };
 // sed in command position (also after xargs/sudo/env or find -exec), so `rg sed -i README.md` is a search.
@@ -48,9 +50,8 @@ const isSecret = (p) => {
 };
 // Quoted text with spaces (e.g. a prompt passed to another CLI) is prose, not a path: drop it before scanning.
 // Pair quotes left to right (a pattern that requires a space inside would pair one string's closing quote with the next one's opening quote).
-// In PowerShell a backtick is an escape ("`n"), not a substitution.
-const dropProse = (cmd, keepSubstitutions = false, ps = false) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m, quote) => {
-  if (keepSubstitutions && quote === '"' && (ps ? /\$\(/ : /\$\(|`/).test(m)) return m;
+const dropProse = (cmd, keepSubstitutions = false) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m, quote) => {
+  if (keepSubstitutions && quote === '"' && /\$\(|`/.test(m)) return m;
   return /\s/.test(m) ? '""' : m;
 });
 // For secret reads: keep quoted text but glue its spaces, so "my dir/.env" stays one argument and a reader inside quoted prose is no command.
@@ -204,21 +205,51 @@ const joinLines = (cmd) => cmd.replace(/[\\`]\r?\n/g, ' ');
 const unquoteFlags = (cmd) => cmd.replace(/(?<!(?:^|\s)(?:-[a-zA-Z]*m|--message))(\s)(["'])(-[\w.=-]*)\2(?=[\s;&|)]|$|['"])/g, '$1$3');
 // Command words: `LC_ALL=C rm -rf ~` runs rm, and Windows finds GIT or Sed as git and sed.
 const CMD_START = /((?:^|[;&|(\n])\s*)((?:[A-Za-z_]\w*=(?:'[^']*'|"[^"]*"|[^\s;&|'"]*)\s+)*)([^\s;&|'"(]+)/g;
-// An assignment whose value has a substitution (x=$(npm publish)) runs that command, so it stays; the command
-// is repeated after it so it still starts a command (X=`date` sed -i ...).
-const commandWords = (cmd) => cmd.replace(CMD_START, (m, pre, env, word) => {
-  const w = /^[a-z]+(?:\.exe)?$/i.test(word) ? word.toLowerCase() : word;
-  return pre + (/\$\(|`/.test(env) ? `${env}${w} ; ` : '') + w;
-});
+const commandWords = (cmd) => cmd.replace(CMD_START, (m, pre, env, word) => pre + (/^[a-z]+(?:\.exe)?$/i.test(word) ? word.toLowerCase() : word));
 const normalizeCmd = (cmd) => splitOps(commandWords(unquoteFlags(joinLines(cmd))));
 // harness-local.json "allow" patterns were written against this text; the normalized form is for rule checks only.
 const allowText = (cmd) => dropComments(dropHeredocs(String(cmd || '')));
-const clean = (cmd) => normalizeCmd(allowText(cmd));
+// Commands that run inside another one: $(...), <(...), >(...), (...) and `...` (not in PowerShell, where ` escapes),
+// also inside double quotes or an assignment (x=$(curl ...)). Single quotes keep them as text. Nested ones too.
+const substitutions = (cmd, backticks, depth = 4) => {
+  const out = [];
+  let q = '';
+  for (let i = 0; i < cmd.length; i++) {
+    const ch = cmd[i];
+    if (q === "'") { if (ch === "'") q = ''; continue; }
+    // Escapes: \ in bash, ` in PowerShell ("`$(x)" prints the text).
+    if (ch === (backticks ? '\\' : '`')) { i++; continue; }
+    if (ch === "'" && !q) { q = ch; continue; }
+    if (ch === '"') { q = q ? '' : ch; continue; }
+    let end = -1;
+    const prev = cmd[i - 1] || '';
+    const open = ch === '(' && ((prev === '$' && cmd[i - 2] !== (backticks ? '\\' : '`')) || (!q && /^$|[\s;&|=(<>]/.test(prev)));
+    if (open) {
+      for (let k = i + 1, d = 1, iq = ''; k < cmd.length; k++) {
+        const c = cmd[k];
+        if (iq) { if (c === iq) iq = ''; } else if (c === '"' || c === "'") iq = c; else if (c === '(') d++; else if (c === ')' && --d === 0) { end = k; break; }
+      }
+    } else if (ch === '`' && backticks) end = cmd.indexOf('`', i + 1);
+    if (end < 0) continue;
+    const body = cmd.slice(i + 1, end);
+    out.push(body, ...(depth > 1 ? substitutions(body, backticks, depth - 1) : []));
+    i = end;
+  }
+  return out;
+};
+// The command, then each substitution as a command of its own, so every check sees what really runs.
+const clean = (cmd, backticks = true) => {
+  const text = allowText(cmd);
+  return [text, ...substitutions(text, backticks)].map(normalizeCmd).join(' ; ');
+};
 // A script inside a nested shell's quotes gets the same treatment.
 // Its quoted -m/--message value is message text, as at the top level (where quoted prose is dropped).
 const MESSAGE_VALUE = /((?:^|\s)(?:-[a-zA-Z]*m|--message)(?:\s+|=))(["'])(?:(?!\2)[\s\S])*\2/g;
 // A value with $( or ` runs a command, so it stays.
-const inner = (q) => normalizeCmd(dropComments(q).replace(MESSAGE_VALUE, (m, pre) => (/[$`]/.test(m.slice(pre.length)) ? m : `${pre}""`)));
+const inner = (q) => {
+  const text = dropComments(q).replace(MESSAGE_VALUE, (m, pre) => (/[$`]/.test(m.slice(pre.length)) ? m : `${pre}""`));
+  return [text, ...substitutions(text, true)].map(normalizeCmd).join(' ; ');
+};
 
 // Map each host's PreToolUse input to { ps, cmd, writePaths, readPaths }.
 // Codex runs PowerShell through a tool named "Bash"; agy's run_command shell is unknown: check the PowerShell rules too.
@@ -237,7 +268,7 @@ function normalize(input, host) {
   // Codex edits files with apply_patch (as its own tool or a shell heredoc); its PreToolUse hook sees the patch text.
   const writePaths = host === 'codex' ? patchPaths(ti) : [];
   if (tool === 'Bash' || tool === 'PowerShell') {
-    const cmd = clean(ti.command);
+    const cmd = clean(ti.command, !(tool === 'PowerShell' || host === 'codex'));
     return { ps: tool === 'PowerShell' || host === 'codex' || NESTED_PS.test(dropProse(cmd)), cmd, allowCmd: allowText(ti.command), writePaths };
   }
   if (['Edit', 'Write', 'MultiEdit'].includes(tool)) writePaths.push(String(ti.file_path || ''));
