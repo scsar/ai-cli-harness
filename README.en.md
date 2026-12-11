@@ -22,7 +22,7 @@ Pick `basic` (non-developers) or `dev` (developers), then add domain blocks; eac
 | Block | For | Guard |
 |---|---|---|
 | `office` | Excel, Word, 한글 (HWP) and PDF. Work on a copy, check that formulas and charts survive, save CSV as UTF-8 with BOM, reopen the result to check it | Blocks writing office files (`.xlsx`, `.docx`, `.hwp`, `.pdf`, ...) with edit tools |
-| `web` | Web apps. Keep secrets out of browser-exposed env vars, print the target DB before touching it, never edit an applied migration | Asks before DB resets, `DROP TABLE` through a DB client, and production deploys or publishes (`--dry-run` is fine) |
+| `web` | Web apps. Keep secrets out of browser-exposed env vars, print the target DB before touching it, never edit an applied migration | Asks before DB resets, `DROP TABLE` through a DB client, and production deploys or publishes (a standalone `--dry-run` flag is fine for both) |
 | `data` | Analysis and ML. Treat inputs as read-only, inspect data before analysis, compare row counts around joins, split before preprocessing | None |
 | `unity` | Unity. Never hand-edit scenes or prefabs; use unityMCP | Blocks writing `.unity`, `.prefab`, `.asset`, `.meta` |
 | `autonomous` | Developer rules only. Reversible local work proceeds, then is reported; deletes, deploys, external sends and hook changes still ask first. No automatic `meeting`; installs the pstack plugin (Claude only). On a PC that uses Claude, with `-NoPlugins`, install stops unless pstack is already installed (user scope) | None (guard unchanged) |
@@ -65,7 +65,8 @@ The caveman (short answers) and ponytail (minimal code) plugins are pinned to th
 
 ## The guard hook
 
-`guard-hook.js` runs before each tool call (Claude `PreToolUse`, Codex `PreToolUse`, agy `PreToolUse`).
+`guard-hook.js` runs before each tool call (Claude `PreToolUse`, Codex `PreToolUse`, agy `PreToolUse`). The checks
+live in `~/.claude/guard/` (`shell.js`, `checks.js`, `decide.js`, `log.js`, `settings.js`, `config.json`).
 
 - **Log.** Every blocked or asked call is written to `%USERPROFILE%\.claude\guard-log.jsonl`: time, CLI, tool, rule,
   decision, and the target path or the first 200 characters of the command. File contents are never logged.
@@ -112,8 +113,9 @@ uninstall never touch them (all in `%USERPROFILE%\.claude\`):
 - `harness-reminder.local.md`: appended to the per-turn reminder; `<!-- replace harness reminder -->` as the first line
   replaces it. Applies from the next prompt.
 - `harness-local.json`: `{"off": ["sed-inplace"], "allow": ["^git push --force origin my-branch$"]}`. `off` turns
-  guard rules off (`ps-write`, `sed-inplace`, `office-binary`, `unity-file`, `git-risky`, `harness-self`,
-  `db-destructive`, `deploy`, `secret-read`); a command or path matching an `allow` regex (case-insensitive) passes.
+  guard rules off (`ps-write`, `sed-inplace`, `root-delete`, `bulk-overwrite`, `office-binary`, `office-overwrite`,
+  `data-overwrite`, `unity-file`, `unity-scene-change`, `git-risky`, `harness-self`, `db-destructive`, `deploy`,
+  `secret-read`, `external-upload`); `on` turns on `outside-project-write`, which is off by default; a command or path matching an `allow` regex (case-insensitive) passes.
   Edit it by hand, or double-click `안전장치-설정하기.bat` (`guard-settings.ps1`; `-Off`/`-On` for scripts) to toggle
   rules by number. The guard protects the file and refuses to let an agent run that switch, so only you can turn
   the guard off. A broken file or pattern is ignored.
