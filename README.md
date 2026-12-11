@@ -62,7 +62,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 
 `AI-CLI-Harness.exe`를 실행하면 설치, 점검, 안전장치 설정, 복구·제거를 한 창에서 할 수 있습니다. 설치와 복구·제거는 미리보기에서 바뀔 내용을 보고 적용합니다. 실행 결과와 경고는 같은 창 아래에 표시됩니다.
 
-EXE는 GitHub Releases에 zip과 함께 올라갑니다. 서명하지 않은 파일이라 Windows SmartScreen이나 스마트 앱 컨트롤이 실행을 막거나 경고할 수 있습니다. 그런 PC에서는 zip의 배치 파일로 설치하세요.
+EXE는 GitHub Releases에 올리지 않습니다(1.12.0부터 zip만 올립니다). 서명하지 않은 파일이라 일부 백신(알약 등)이 악성으로 오진해 지우기 때문입니다. EXE가 필요하면 아래 방법으로 소스에서 직접 빌드하세요. 직접 빌드한 EXE도 Windows SmartScreen이나 스마트 앱 컨트롤이 실행을 막거나 경고할 수 있습니다. 그런 PC에서는 zip의 배치 파일로 설치하세요.
 
 - Node.js와 지원 AI 도구의 감지 상태를 먼저 볼 수 있습니다. Node.js는 안전 훅과 설정 병합에 필요합니다. 빠진 프로그램은 직접 설치하거나 앱에서 자동 설치를 선택할 수 있습니다.
 - `caveman`(짧은 답변)과 `ponytail`(필요한 만큼만 코드 변경)은 Claude Code와 Codex에서 각각 골라 설치합니다. 처음에는 둘 다 켜져 있고, 다시 열면 지난번 선택으로 열립니다. Antigravity CLI에는 공통 규칙과 훅을 설치합니다.
@@ -173,7 +173,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
 |---|---|
 | `git-risky` | 공통. 강제 push, `reset --hard` 등 되돌리기 어려운 Git 작업 전에 확인합니다. |
 | `unity-file` | Unity 분야. 씬·프리팹·메타 파일 직접 편집을 차단합니다. |
-| `unity-scene-change` | Unity 분야. Unity MCP에서 씬 전환·닫기·저장, 활성 씬 변경, 씬 간 오브젝트 이동, 자동 복구 전에 확인합니다. 계층 조회, 씬 화면 확인, additive 로드는 통과합니다. |
+| `unity-scene-change` | Unity 분야. Unity MCP에서 씬 전환·닫기·저장, 활성 씬 변경, 씬 간 오브젝트 이동, 자동 복구, `execute_menu_item`의 `File/Save`·`File/Save As` 전에 확인합니다. 계층 조회, 씬 화면 확인, additive 로드는 통과합니다. |
 | `db-destructive`, `deploy` | 웹 분야. DB 초기화, 테이블 제거, 운영 배포, 패키지 게시 전에 확인합니다. |
 
 ##### 하네스 보호
@@ -231,8 +231,8 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 | `sed -i` (Git Bash, PowerShell 모두) | 줄바꿈(CRLF)이 바뀝니다 | 거부 | 거부 |
 | `.unity`, `.prefab`, `.asset`, `.meta`를 직접 고치는 것. 편집 도구는 물론 `cp`/`mv`/`Copy-Item`/`Move-Item`/`tee`/`>`로 쓰거나 옮기는 것도 포함됩니다(읽기는 괜찮습니다). **`unity` 분야를 골랐을 때만** | Unity 파일이 손상됩니다 | 거부 | 거부 |
 | 편집 도구로 문서 파일(`.xlsx`, `.xlsm`, `.xls`, `.docx`, `.doc`, `.pptx`, `.ppt`, `.hwp`, `.hwpx`, `.pdf`)을 쓰는 것. **`office` 분야를 골랐을 때만** | 문서 파일이 깨집니다. 라이브러리나 해당 앱으로 저장해야 합니다 | 거부 | 거부 |
-| DB를 초기화하거나 지우는 명령: `prisma migrate reset`, `db push --force-reset`, `supabase db reset`, `manage.py flush`, `rails db:drop`, `alembic downgrade base`, `dropdb`, 그리고 DB 프로그램(`psql`, `mysql`, `sqlite3` 등)으로 실행하는 `DROP TABLE`·`TRUNCATE TABLE`. **`web` 분야를 골랐을 때만** | 데이터가 사라집니다 | 확인 창 | 거부 |
-| 운영 배포나 공개: `vercel --prod`, `netlify deploy --prod`, `wrangler deploy`, `fly deploy`, `firebase deploy`, `npm publish`, `terraform apply`·`destroy`, `cdk deploy` 등(`--dry-run`은 허용합니다). **`web` 분야를 골랐을 때만** | 되돌리기 어렵고 외부에 바로 반영됩니다 | 확인 창 | 거부 |
+| DB를 초기화하거나 지우는 명령: `prisma migrate reset`, `db push --force-reset`, `supabase db reset`, `manage.py flush`, `rails db:drop`, `alembic downgrade base`, `dropdb`, 그리고 DB 프로그램(`psql`, `mysql`, `sqlite3` 등)으로 실행하는 `DROP TABLE`·`TRUNCATE TABLE`(독립된 `--dry-run` 플래그는 허용합니다). **`web` 분야를 골랐을 때만** | 데이터가 사라집니다 | 확인 창 | 거부 |
+| 운영 배포나 공개: `vercel --prod`, `netlify deploy --prod`, `wrangler deploy`, `fly deploy`, `firebase deploy`, `npm publish`, `terraform apply`·`destroy`, `cdk deploy` 등(독립된 `--dry-run` 플래그는 허용합니다). 큰따옴표 안의 `"$(vercel --prod)"`나 `x=$(npm publish)`처럼 실제로 실행되는 경우도 확인합니다. **`web` 분야를 골랐을 때만** | 되돌리기 어렵고 외부에 바로 반영됩니다 | 확인 창 | 거부 |
 | `git push --force`(`+브랜치` 형태 포함), `reset --hard`, `--no-verify`, `--no-gpg-sign` | 되돌리기 어렵습니다 | 확인 창 | 거부 |
 | 하네스 자신의 파일을 고치거나 지우는 것: 훅 설정(`.claude/settings*.json`(프로젝트 폴더 포함), `.codex/hooks.json`·`config.toml`, `.gemini/config/hooks.json`, `.gemini/antigravity-cli/settings.json`), 사용자 폴더의 `guard-hook.js`·`harness-reminder.*`·`CLAUDE.md`·`AGENTS.md`·`GEMINI.md` 등. 편집 도구와 `>`·`cp`·`mv`·`rm`·`Remove-Item`이 대상이며, 읽기와 밖으로 백업 복사는 괜찮습니다. 내 규칙(`CLAUDE.local.md`)은 막지 않습니다 | AI가 훅을 끄거나 규칙을 지우면 나머지 보호가 모두 사라집니다 | 확인 창 | 거부 |
 | 비밀 파일 읽기 (`.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `credentials*.json`, `.npmrc`, `.pypirc`) | 키나 비밀번호가 대화에 드러납니다 | 확인 창 | 거부 |
@@ -247,11 +247,12 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 PreToolUse:PowerShell hook error: Harness: never write code/text files through PowerShell (Set-Content/Out-File/>) - it corrupts Korean text. Use the Edit/Write tools.
 ```
 
-따옴표 안의 문장(커밋 메시지, 검색어, 다른 AI에게 주는 지시)과 `#` 뒤의 주석은 명령으로 보지 않습니다. 다만 `bash -c "..."`, `powershell -Command "..."`처럼 셸에 넘기는 따옴표 속 명령은 검사합니다.
+따옴표 안의 문장(커밋 메시지, 검색어, 다른 AI에게 주는 지시)과 `#` 뒤의 주석은 명령으로 보지 않습니다. 다만 `bash -c "..."`, `powershell -Command "..."`처럼 셸에 넘기는 따옴표 속 명령은 검사합니다. 큰따옴표 안의 명령 치환(`"$(...)"`)은 배포 명령만 검사합니다.
 
 > **안전 훅은 안전벨트이지 샌드박스가 아닙니다.** 명령 글자를 보고 흔한 사고를 막아 줄 뿐, 모든 우회까지 막지는 못합니다. 예를 들어 다음과 같은 경우는 막지 못합니다.
 > - `node -e`, `python -c`처럼 프로그램 안에서 직접 파일을 쓰거나 읽는 경우
 > - 경로를 변수에 담아 쓰는 경우 (`$f='a.cs'; Set-Content $f x`)
+> - 배포가 아닌 명령을 큰따옴표 안의 명령 치환으로 실행하는 경우 (`echo "$(git push --force)"`)
 > - Unity 파일이 든 폴더를 통째로 복사하거나 옮기는 경우 (`cp -r Assets/Scenes ...`)
 > - 사용자 폴더 안에서 상대 경로로 하네스 파일을 쓰는 경우 (`cd ~; echo x > .claude/guard-hook.js`), 공백이 든 상대 경로를 따옴표로 쓰는 경우
 >
@@ -301,7 +302,8 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `harness/blocks/*.md` | (규칙에 합쳐짐) | 분야 규칙(`office`, `web`, `data`, `unity`, `meeting`, `autonomous`). 고른 분야만 `<!-- BLOCKS -->` 줄 자리에 들어갑니다 |
 | (설치 때 생성) | `~/.claude/harness-blocks.json` | 고른 분야 목록. 안전 훅이 이 파일을 읽어 분야별 규칙을 켭니다 |
 | `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 매 턴 다시 알려주는 핵심 규칙 8줄, `meeting`을 고르면 한 줄 추가, `autonomous`를 고르면 2번 줄(계획 승인)을 바꿈 (dev와 unity는 같은 파일) |
-| `harness/guard-hook.js` | `~/.claude/` | 안전 훅. 위험한 명령을 실행 전에 막습니다 |
+| `harness/guard-hook.js` | `~/.claude/` | 안전 훅. 위험한 명령을 실행 전에 막습니다. 판정은 아래 `guard/` 파일들이 합니다 |
+| `harness/guard/*.js`, `harness/guard/config.json` | `~/.claude/guard/` | 안전 훅 본체: 명령 해석(`shell.js`), 검사 규칙(`checks.js`), 판정(`decide.js`), 기록(`log.js`), 설정 읽기(`settings.js`), 기본으로 꺼진 규칙 목록(`config.json`) |
 | `harness/guard-hook.test.js` | `~/.claude/` | 안전 훅 자체 점검 (`node guard-hook.test.js`) |
 | `harness/check-codex-hooks.js` | `~/.claude/` | Codex가 우리 훅을 승인(신뢰)했는지 Codex에 물어 확인합니다. 승인 전이면 점검 때 `WARN`으로 알려줍니다 |
 | `harness/harness-reminder.js` | `~/.claude/` | 위 규칙을 각 프로그램 형식에 맞춰 넣어 주는 스크립트 |
