@@ -21,9 +21,9 @@ Pick `basic` (non-developers) or `dev` (developers), then add domain blocks; eac
 
 | Block | For | Guard |
 |---|---|---|
-| `office` | Excel, Word, 한글 (HWP) and PDF. Work on a copy, check that formulas and charts survive, save CSV as UTF-8 with BOM, reopen the result to check it | Blocks writing office files (`.xlsx`, `.docx`, `.hwp`, `.pdf`, ...) with edit tools |
+| `office` | Excel, Word, 한글 (HWP) and PDF. Work on a copy, check that formulas and charts survive, save CSV as UTF-8 with BOM, reopen the result to check it | Blocks writing office files (`.xlsx`, `.docx`, `.hwp`, `.pdf`, ...) with edit tools; asks before overwriting an existing Excel, Word or PDF file with converted output (`office-overwrite`) |
 | `web` | Web apps. Keep secrets out of browser-exposed env vars, print the target DB before touching it, never edit an applied migration | Asks before DB resets, `DROP TABLE` through a DB client, and production deploys or publishes (a standalone `--dry-run` flag is fine for both) |
-| `data` | Analysis and ML. Treat inputs as read-only, inspect data before analysis, compare row counts around joins, split before preprocessing | None |
+| `data` | Analysis and ML. Treat inputs as read-only, inspect data before analysis, compare row counts around joins, split before preprocessing | Asks before overwriting an existing CSV, TSV or Parquet file (`data-overwrite`) |
 | `unity` | Unity. Never hand-edit scenes or prefabs; use unityMCP | Blocks writing `.unity`, `.prefab`, `.asset`, `.meta` |
 | `autonomous` | Developer rules only. Reversible local work proceeds, then is reported; deletes, deploys, external sends and hook changes still ask first. No automatic `meeting`; installs the pstack plugin (Claude only). On a PC that uses Claude, with `-NoPlugins`, install stops unless pstack is already installed (user scope) | None (guard unchanged) |
 | `meeting` | Long sessions (pre-checked for `dev` in the install window). Stop at a safe point and review goal, progress and open decisions with the user. Part of every rule set before 1.5.0 | None |
