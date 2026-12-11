@@ -94,6 +94,12 @@
      4. Codex 리뷰, ps1 테스트(사용자), README 한계 목록을 표에 맞게 정리, 릴리스.
      5. `tests/behavior/run.js`가 transcript를 남기도록 수정 (30분 안팎, 확인에 행동 평가 1회).
      6. agy 행동 평가 틀(CLI 일관성 점수)은 범위와 사용량을 따로 정한 뒤에 합니다 (사용자 결정).
+   - **1단계 결과 (2026-12-11, `tests/guard-matrix.test.js`, 다음은 2단계 A/B 사용자 결정):**
+     - 기본 명령은 퍼저 스펙 group1~3의 fire 명령을 재사용합니다. 표 전체와 예시는 `_claude/2026-12-11_guard-matrix/data/2026-12-11_matrix-before.txt`(로컬), 다시 보기: `node tests/guard-matrix.test.js --verbose`.
+     - 잘 잡는 형태: `&&` 연결, `X=$(date) cmd`(root-delete 제외), `bash -c '...'`, PowerShell `-Command`·`;` 연결. deploy는 `x=$()` 3건 말고 모두 OK.
+     - 놓치는 형태: `"$()"`, 백틱, `x=$()`, `-m "$()"`, `bash -c 'echo "$()"'`, PowerShell `"$()"`는 거의 모든 검사에서 놓칩니다. 덮어쓰기·업로드 검사(`external-upload`, `data-overwrite`, `office-overwrite`, `bulk-overwrite`, `outside-project-write`)는 `$()`, `<()`, PowerShell `$x=$()`·`( )`까지 놓칩니다.
+     - FP 열 `echo c`(`echo git push --force` 등이 ask): deploy만 출력 전용 명령을 허용하고 다른 검사는 묻습니다. 이것을 오탐으로 볼지는 사용자 결정입니다(묻는 쪽이 안전하지만 일관성은 없음).
+     - 합계 954칸 불일치. 1단계라 `--strict` 없이 exit 0, CI에는 아직 넣지 않았습니다.
    - **시작 지점 (1단계):**
      - 새 파일 `tests/guard-matrix.test.js`를 만듭니다(행렬 출력은 기존 `harness/guard-hook.test.js`와 성격이 달라 분리). 실행: `node tests/guard-matrix.test.js`.
      - 판정은 `require('../harness/guard/decide.js').decide({ tool_name, tool_input: { command }, cwd }, 'claude', { blocks: [...], on: [...] })`로 얻습니다. 반환값 `[decision, message, rule]` 또는 `null`(허용).
