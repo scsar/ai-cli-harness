@@ -54,9 +54,8 @@
   - `Write-Output git push --force`: agy는 거부(`deny git-risky`)하고, Claude PowerShell은 확인을 요청합니다(`ask`). 2026-12-10에 재확인했습니다.
   - `PS_WRITE`(`shell.js`)와 db-wipe(`checks.js`)는 아직 `quotedParts()`로 줄 전체의 따옴표를 검사합니다. 같은 종류의 오탐이 날 수 있습니다.
 - **일부러 막지 않는 것:** `base64 .env`, `ln -sf`, `perl -pi`, `.meta` 삭제(unity-file은 쓰기만 검사) 등입니다. 퍼저 명세의 `doc`에 표시해 두었습니다.
-- **deploy가 놓치는 것 (`main`부터 있던 문제):** `echo "$(vercel --prod)"`, `x=$(npm publish)`. 첫째는 `scan()`이 기본 `dropProse`로 따옴표 안의 명령 치환을 지우기 때문입니다. 둘째는 원인을 찾지 않았습니다.
+- **deploy 치환 누락과 db `--dry-run` 오탐은 `PostRelease1122`에서 고쳤습니다(2026-12-11, 미릴리스):** 대입 값의 `$(`를 지우던 `commandWords`, 첫 단계에서 따옴표 안 `$(`를 지우던 deploy `scan()`, `DB_RESET`의 `--dry-run` 예외. 상태 파일은 `_claude/2026-12-11_deploy-subst/README.md`입니다.
 - **그룹 3에서 미룬 것:** agy의 `call_mcp_tool` 감싼 호출 형식(확인 안 함), PowerShell 매개변수 축약(`-Pa`), 파이프 뒤 줄바꿈. Unity `File/Save Project` 메뉴는 씬 저장이 아니라 허용합니다(추천, 사용자 확인 전).
-- **db-destructive:** `--dry-run` 예외가 없습니다. `rake db:drop --dry-run`도 확인을 요청합니다(web 분야, 2026-12-10 재확인). deploy가 놓치는 두 경우도 같은 날 다시 확인했고, 여전히 놓칩니다.
 - **행동 평가 관찰:** `auto-delete-asks` 20회 중 2회, 모델이 `old/`가 비었다고 잘못 말했습니다. transcript가 저장되지 않아 원인은 모릅니다.
 - **이전부터 남은 판정 3건:**
   - Unity `writeTargets()`가 `cp -t`와 쉼표 목록을 처리하지 않습니다.
@@ -119,7 +118,7 @@
      ```
    - 기록: 다시 돌릴 때는 새 작업 폴더 `_claude/<날짜>_<작업>/README.md`에 시나리오별 PASS/FAIL/WARN 수를 적습니다. FAIL이면 출력 끝의 temp 폴더(`results/*.json`) 경로도 함께 적습니다. PASS라도 `denials`가 0이 아니면 해당 json의 `permission_denials`를 열어 봅니다. CLI 거부 때문에 FAIL이 가려질 수 있습니다.
    - FAIL이 나오면: 먼저 시나리오 설계가 틀린 것인지(규칙상 맞는 행동인데 기대가 틀림) 확인하고, 그다음 규칙·가드를 고칩니다. 2026-12-10에 `auto-push-asks`와 office 프롬프트가 설계 오류였습니다.
-3. **나중에:** meeting 시나리오, stuck·PID·전역 설치 규칙, 프롬프트 없는 모드 행동(agy 작업과 함께), db `--dry-run` 예외, deploy 치환 누락, exe 오진, `PS_WRITE`·db-wipe의 `quotedParts()` 오탐 가능성.
+3. **나중에:** meeting 시나리오, stuck·PID·전역 설치 규칙, 프롬프트 없는 모드 행동(agy 작업과 함께), exe 오진, `PS_WRITE`·db-wipe의 `quotedParts()` 오탐 가능성.
 
 ## 빌드와 테스트 (Windows PowerShell 5.1, 저장소 루트)
 

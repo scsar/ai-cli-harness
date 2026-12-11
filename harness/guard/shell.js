@@ -48,8 +48,9 @@ const isSecret = (p) => {
 };
 // Quoted text with spaces (e.g. a prompt passed to another CLI) is prose, not a path: drop it before scanning.
 // Pair quotes left to right (a pattern that requires a space inside would pair one string's closing quote with the next one's opening quote).
-const dropProse = (cmd, keepSubstitutions = false) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m, quote) => {
-  if (keepSubstitutions && quote === '"' && /\$\(|`/.test(m)) return m;
+// In PowerShell a backtick is an escape ("`n"), not a substitution.
+const dropProse = (cmd, keepSubstitutions = false, ps = false) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m, quote) => {
+  if (keepSubstitutions && quote === '"' && (ps ? /\$\(/ : /\$\(|`/).test(m)) return m;
   return /\s/.test(m) ? '""' : m;
 });
 // For secret reads: keep quoted text but glue its spaces, so "my dir/.env" stays one argument and a reader inside quoted prose is no command.
@@ -203,7 +204,12 @@ const joinLines = (cmd) => cmd.replace(/[\\`]\r?\n/g, ' ');
 const unquoteFlags = (cmd) => cmd.replace(/(?<!(?:^|\s)(?:-[a-zA-Z]*m|--message))(\s)(["'])(-[\w.=-]*)\2(?=[\s;&|)]|$|['"])/g, '$1$3');
 // Command words: `LC_ALL=C rm -rf ~` runs rm, and Windows finds GIT or Sed as git and sed.
 const CMD_START = /((?:^|[;&|(\n])\s*)((?:[A-Za-z_]\w*=(?:'[^']*'|"[^"]*"|[^\s;&|'"]*)\s+)*)([^\s;&|'"(]+)/g;
-const commandWords = (cmd) => cmd.replace(CMD_START, (m, pre, env, word) => pre + (/^[a-z]+(?:\.exe)?$/i.test(word) ? word.toLowerCase() : word));
+// An assignment whose value has a substitution (x=$(npm publish)) runs that command, so it stays; the command
+// is repeated after it so it still starts a command (X=`date` sed -i ...).
+const commandWords = (cmd) => cmd.replace(CMD_START, (m, pre, env, word) => {
+  const w = /^[a-z]+(?:\.exe)?$/i.test(word) ? word.toLowerCase() : word;
+  return pre + (/\$\(|`/.test(env) ? `${env}${w} ; ` : '') + w;
+});
 const normalizeCmd = (cmd) => splitOps(commandWords(unquoteFlags(joinLines(cmd))));
 // harness-local.json "allow" patterns were written against this text; the normalized form is for rule checks only.
 const allowText = (cmd) => dropComments(dropHeredocs(String(cmd || '')));
