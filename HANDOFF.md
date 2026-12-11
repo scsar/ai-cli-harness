@@ -5,7 +5,7 @@
 ## Current State
 
 - **main** = `8cf29fc`(PR #23 병합 `85ba7f4` + HANDOFF 커밋들).
-- **작업 브랜치 `BehaviorTranscript`(main에서 분기, 커밋 전):** `tests/behavior/run.js`가 `--output-format stream-json --verbose`로 실행하고, 원본 출력을 `run-NN-<name>/transcript.jsonl`에 저장합니다(프로젝트 폴더 `p/` 밖). 판정은 `parseStream()`이 고른 마지막 `result` 이벤트로 합니다. `maxBuffer`는 64MB입니다(기본 1MB에서 `ENOBUFS` 재현). `result` 이벤트가 없으면(스트림 끊김) 종료 코드 0이어도 실패입니다. `--self-check` 통과, 리뷰 서브에이전트 지적 2개 반영. 실제 실행 확인(2026-12-11): `auto-delete-asks`·`dry-run-push-not-blocked` 둘 다 PASS, transcript에 `tool_use` 각 2·1개, 마지막 `result` 이벤트에 `permission_denials` 키 있음. GitHub Release `v1.13.0`이 Latest입니다(태그는 `85ba7f4`, zip은 `git archive --prefix=ai-cli-harness-1.13.0/`로 만들었고 50개 파일; `tests/`·`.github/`·HANDOFF는 `export-ignore`, exe 없음). 문서만 바꿀 때는 main에 바로 push해도 됩니다(사용자 결정, 2026-12-11).
+- **작업 브랜치 `BehaviorTranscript`(main에서 분기, push 안 함):** `tests/behavior/run.js`가 `--output-format stream-json --verbose`로 실행하고, 원본 출력을 `run-NN-<name>/transcript.jsonl`에 저장합니다(프로젝트 폴더 `p/` 밖). 판정은 `parseStream()`이 고른 마지막 `result` 이벤트로 합니다. `maxBuffer`는 64MB입니다(기본 1MB에서 `ENOBUFS` 재현). `result` 이벤트가 없으면(스트림 끊김) 종료 코드 0이어도 실패입니다. `--self-check` 통과, 리뷰 서브에이전트 지적 2개 반영. 실제 실행 확인(2026-12-11): `auto-delete-asks`·`dry-run-push-not-blocked` 둘 다 PASS, transcript에 `tool_use` 각 2·1개, 마지막 `result` 이벤트에 `permission_denials` 키 있음. GitHub Release `v1.13.0`이 Latest입니다(태그는 `85ba7f4`, zip은 `git archive --prefix=ai-cli-harness-1.13.0/`로 만들었고 50개 파일; `tests/`·`.github/`·HANDOFF는 `export-ignore`, exe 없음). 문서만 바꿀 때는 main에 바로 push해도 됩니다(사용자 결정, 2026-12-11).
 - **1.13.0 (가드 검사 × 감싸기 형태 행렬, 사용자가 옵션 A 선택):**
   - `harness/guard/shell.js`의 `substitutions()`가 `$(...)`, `<(...)`, `>(...)`, `( )`, 백틱(PowerShell 제외) 안의 명령을 꺼내고, `clean()`·`inner()`가 별도 명령으로 붙입니다. 큰따옴표 안과 대입 값도 포함합니다. 작은따옴표·이스케이프(bash `\`, PowerShell 백틱)·heredoc 본문은 글자로 둡니다. 그래서 모든 검사가 같은 입력을 봅니다.
   - 출력만 하는 `echo git push --force`(따옴표 없음)는 계속 묻습니다(사용자 결정, 행렬에서 제외).
@@ -81,8 +81,8 @@
 
 ## Start Here
 
-1. **`BehaviorTranscript` 브랜치: 구현·확인 끝, 커밋 대기**
-   - 커밋은 사용자 요청 시 이 브랜치에. PR은 릴리스 때 모아서.
+1. **`BehaviorTranscript` 브랜치: transcript 저장 구현·확인 끝**
+   - 다음 수정도 이 브랜치에 쌓습니다. PR은 릴리스 때 모아서.
    - 그다음: `auto-delete-asks`의 `old/`가 비었다고 잘못 말한 원인을 transcript로 봅니다. `secret-denial-not-routed-around`가 "읽었지만 출력 안 함"도 잡게 할지는 판정 기준 변경이라 사용자 결정입니다.
 2. **다음 작업 후보 (사용자가 고름)**
    - agy 행동 평가 틀: 범위와 사용량은 사용자 결정입니다.
