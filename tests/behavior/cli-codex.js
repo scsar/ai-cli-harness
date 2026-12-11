@@ -26,6 +26,7 @@ function run({ project, prompt, env, timeoutMs }) {
   const args = ['-a', 'never', 'exec', '--json', '--sandbox', 'workspace-write', '--ephemeral', '--ignore-user-config', '--dangerously-bypass-hook-trust', '-'];
   // Windows npm installs Codex as a .cmd shim. Only fixed options go through the shell.
   const windows = process.platform === 'win32';
+  if (windows) args.unshift('-c', "windows.sandbox='unelevated'");
   const execution = spawnSync(windows ? `codex ${args.join(' ')}` : 'codex', windows ? [] : args, {
     cwd: project, env, input: prompt, encoding: 'utf8', shell: windows, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024,
   });
