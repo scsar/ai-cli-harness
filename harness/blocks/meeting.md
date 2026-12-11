@@ -11,5 +11,6 @@
   6. **위험:** what could go wrong next.
   7. **다음 할 일:** the plan, in order.
 - End with: "계획대로 계속할까요, 방향을 바꿀까요, 멈출까요?" Wait for the answer. Do not continue in the same reply.
+- The user answered only some of the questions? The rest stay open: ask them again in the next report or meeting. Never treat an unanswered question as answered.
 - Exception, autonomous run (autonomous block, or the user asked to run until done): do not wait. Write the meeting to the status file below, keep going on reversible work, and ask the questions at the end.
 - Record the user's decisions in the task's status file (`_claude/<task>/README.md`), rewriting it to the current state; no separate minutes file. Count again from zero.

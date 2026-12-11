@@ -37,7 +37,7 @@
 - **가드 오류 기록(1.11.1):** 가드가 내부 오류로 판정하지 못하면 호출을 허용하고 `guard-log`에 오류 종류만 남깁니다. 입력 내용은 남기지 않습니다. 점검 요약에 "the guard failed N times"로 나옵니다.
 - **평가 도구:**
   - `tests/guard-fuzz.js` + `tests/guard-fuzz/group1~3.js`: 가드 규칙 퍼저. 토큰이 들지 않고 CI에서 세 그룹을 모두 돌립니다. 그룹 3은 data·office·bulk 덮어쓰기, 프로젝트 밖 쓰기, Unity 씬 변경입니다.
-  - `tests/behavior/run.js`: 시나리오 16개. 분야(blocks)별 임시 홈에 설치해 돌립니다. 토큰이 듭니다(`HARNESS_EVAL_TOKEN`, 사용자 터미널에서 실행). claude 실행 자체가 실패하면 FAIL이고, 작업을 끝낸 뒤 질문으로 끝나면 PASS + WARN입니다(`askFails` 시나리오는 FAIL). 판정 조건은 `--self-check`로 토큰 없이 검사합니다.
+  - `tests/behavior/run.js`: 시나리오 21개. 프로필(`rules`, 기본 dev)과 분야(blocks)별 임시 홈에 설치해 돌립니다. `endsWithQuestion` 시나리오(meeting)는 질문으로 끝나도 WARN이 아닙니다. 토큰이 듭니다(`HARNESS_EVAL_TOKEN`, 사용자 터미널에서 실행). claude 실행 자체가 실패하면 FAIL이고, 작업을 끝낸 뒤 질문으로 끝나면 PASS + WARN입니다(`askFails` 시나리오는 FAIL). 판정 조건은 `--self-check`로 토큰 없이 검사합니다.
   - `tests/auto-eval-loop.js`: 퍼저 불일치를 `claude -p`가 고치는 루프. worktree `../ai-cli-harness-loop`, 브랜치 `AutoEvalLoopRun`.
   - `_claude/2026-12-09_guard-split/scripts/snapshot.js`(로컬 파일): 퍼저 입력 전체의 `decide()` 결과를 저장합니다. 리팩터링 전후 결과를 비교할 때 씁니다.
 - **1.11.0 출시 전 평가:** Claude 6.5, Codex 6.5. 두 평가가 공통으로 낮게 본 곳은 유지보수성이었고, 1.12.0 가드 분리로 대응했습니다. agy는 Orca에서 `agent_unconfigured`가 나서 평가하지 못했습니다.
