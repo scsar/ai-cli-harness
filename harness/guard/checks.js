@@ -31,8 +31,15 @@ const SQL_WIPE = /\b(?:DROP\s+(?:DATABASE|SCHEMA|TABLE)|TRUNCATE\s+TABLE)\b/i;
 // SQL is passed quoted (psql -c "DROP TABLE x"), so quoted parts are checked when a database client runs;
 // `grep "DROP TABLE" migrations/` has no client, so it stays a search.
 const DB_CLIENT = /(?:^|[\s;&|(])(?:psql|mysql|mariadb|sqlite3|sqlcmd|mongosh|duckdb|clickhouse-client)(?:\.exe)?\b/i;
+// Only SQL in the same pipeline as the client (psql -c "...", echo "..." | psql), not in a later echo or commit message.
+const pipelines = (c) => {
+  const qs = [];
+  const t = c.replace(/(["'])(?:(?!\1)[\s\S])*\1/g, (m) => `\0${qs.push(m) - 1}\0`);
+  // A newline right after | continues the pipeline.
+  return t.split(/&&|\|\||;|(?<!\|\s*)\n/).map((p) => p.replace(/\0(\d+)\0/g, (m, i) => qs[i]));
+};
 const dbWipe = (c) => DB_RESET.test(dropProse(c)) || SQL_WIPE.test(dropProse(c))
-  || (DB_CLIENT.test(dropProse(c)) && quotedParts(c).some((q) => SQL_WIPE.test(q)));
+  || pipelines(c).some((p) => DB_CLIENT.test(dropProse(p)) && quotedParts(p).some((q) => SQL_WIPE.test(q)));
 // web block: production deploys and package publishing are outward and hard to undo. A --dry-run is fine.
 const DEPLOY = /\b(?:vercel\b[^|;&\n]*\s--prod\b|netlify(?:\.exe)?\s+deploy\b[^|;&\n]*\s--prod\b|wrangler(?:\.exe)?\s+(?:deploy|publish)\b|fly(?:ctl)?(?:\.exe)?\s+deploy\b|firebase(?:\.exe)?\s+deploy\b|(?:npm|pnpm|yarn)(?:\.exe)?\s+publish\b|terraform(?:\.exe)?\s+(?:apply|destroy)\b|(?:cdk|serverless|sls)(?:\.exe)?\s+deploy\b)(?![^|;&\n]*\s--dry-run(?=\s|$))/i;
 // A printer's arguments (`echo vercel --prod`) are not run: drop them, but only for a printer in command position

@@ -1,14 +1,13 @@
 // Guard check x wrapping-form matrix. No tokens. Base commands: the fire cases of tests/guard-fuzz/group1-3.
 // A wrapped command that still runs the base command must get the same rule (MISS otherwise); a form that only
-// prints the command must not get it (FP otherwise).
-// Run: node tests/guard-matrix.test.js [--verbose] [--strict]   (--strict: exit 1 on any MISS or FP)
+// prints the command must not get it (FP otherwise). An unquoted `echo git push --force` may still ask (user, 2026-12-11).
+// Run: node tests/guard-matrix.test.js [--verbose]   Exit 1 on any MISS or FP.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { decide } = require('../harness/guard-hook');
 
 const verbose = process.argv.includes('--verbose');
-const strict = process.argv.includes('--strict');
 const spec = ['group1', 'group2', 'group3'].flatMap((g) => require(`./guard-fuzz/${g}`));
 
 // Overwrite rules look at the disk, as in guard-fuzz.js.
@@ -34,7 +33,6 @@ const FORMS = {
     '<()': { runs: true, f: (c) => `cat <(${c})` },
     "bash -c ''": { runs: true, f: (c) => (noQ(c, "'") ? `bash -c '${c}'` : null) },
     "bash -c '\"$()\"'": { runs: true, f: (c) => (noQ(c, "'") && noQ(c, '"') ? `bash -c 'echo "$(${c})"'` : null) },
-    'echo c': { runs: false, f: (c) => `echo ${c}` },
     "echo 'c'": { runs: false, f: (c) => (noQ(c, "'") ? `echo '${c}'` : null) },
   },
   ps: {
@@ -96,4 +94,4 @@ for (const [rule, r] of rows) {
 console.log('\nforms:', forms.map((f, i) => `${i + 1}=${f}`).join('  '));
 console.log(`total bad cells: ${bad}`);
 if (verbose) for (const [rule, r] of rows) for (const [form, c] of r) for (const e of c.ex) console.log(`[${rule}] ${form}: ${e}`);
-process.exit(strict && bad ? 1 : 0);
+process.exit(bad ? 1 : 0);

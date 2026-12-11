@@ -247,13 +247,11 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 PreToolUse:PowerShell hook error: Harness: never write code/text files through PowerShell (Set-Content/Out-File/>) - it corrupts Korean text. Use the Edit/Write tools.
 ```
 
-따옴표 안의 문장(커밋 메시지, 검색어, 다른 AI에게 주는 지시)과 `#` 뒤의 주석은 명령으로 보지 않습니다. 다만 `bash -c "..."`, `powershell -Command "..."`처럼 셸에 넘기는 따옴표 속 명령은 검사합니다. 큰따옴표 안의 명령 치환(`"$(...)"`)은 배포 명령만 검사합니다.
+따옴표 안의 문장(커밋 메시지, 검색어, 다른 AI에게 주는 지시)과 `#` 뒤의 주석은 명령으로 보지 않습니다. 다만 `bash -c "..."`, `powershell -Command "..."`처럼 셸에 넘기는 따옴표 속 명령은 검사합니다. 명령 치환(`$(...)`, `` `...` ``, `<(...)`, `( )`) 안의 명령도 큰따옴표 안이나 변수 대입(`x=$(curl ...)`)에 있어도 모든 검사가 봅니다. 작은따옴표 안과 heredoc 본문은 글자로 봅니다.
 
 > **안전 훅은 안전벨트이지 샌드박스가 아닙니다.** 명령 글자를 보고 흔한 사고를 막아 줄 뿐, 모든 우회까지 막지는 못합니다. 예를 들어 다음과 같은 경우는 막지 못합니다.
 > - `node -e`, `python -c`처럼 프로그램 안에서 직접 파일을 쓰거나 읽는 경우
-> - 경로를 변수에 담아 쓰는 경우 (`$f='a.cs'; Set-Content $f x`)
-> - 배포가 아닌 명령을 큰따옴표 안의 명령 치환으로 실행하는 경우 (`echo "$(git push --force)"`)
-> - Unity 파일이 든 폴더를 통째로 복사하거나 옮기는 경우 (`cp -r Assets/Scenes ...`)
+> - 경로를 변수에 담아 쓰는 경우 (`$f='a.cs'; Set-Content $f x`)> - Unity 파일이 든 폴더를 통째로 복사하거나 옮기는 경우 (`cp -r Assets/Scenes ...`)
 > - 사용자 폴더 안에서 상대 경로로 하네스 파일을 쓰는 경우 (`cd ~; echo x > .claude/guard-hook.js`), 공백이 든 상대 경로를 따옴표로 쓰는 경우
 >
 > 반대로 하네스 자기 보호는 이름만 같은 파일도 확인합니다. 예를 들어 프로젝트의 `.claude/settings.json`이나 테스트용 `.codex/config.toml`을 고칠 때도 Claude는 확인 창을 띄우고, Codex·agy는 거부합니다.

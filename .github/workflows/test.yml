@@ -14,6 +14,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Guard hook
         run: node harness/guard-hook.test.js
+      - name: Guard check x wrapping matrix
+        run: node tests/guard-matrix.test.js
       - name: Guard fuzz (specs, no tokens)
         shell: bash
         run: for s in group1 group2 group3; do node tests/guard-fuzz.js --spec $s --out "$RUNNER_TEMP/fuzz-$s" || exit 1; done
