@@ -14,7 +14,7 @@
   - 상태 파일: `_claude/archive/2026-12-11_guard-matrix/README.md`(로컬).
 - **agy 평가(2026-12-11, 1.13.0 전):** 종합 7.3/10. 설치·복구 9.0, 테스트 8.0, 오탐 7.5, CLI 일관성 7.0, 가드 효과 6.5, 코드 품질 6.5, 문서 6.5. 가장 크게 올릴 변경으로 꼽은 것(치환 처리를 정규화 경로 하나로)은 1.13.0에서 했습니다. 다시 매기지는 않았습니다. 보고서: `_claude/archive/2026-12-11_agy-review/`(로컬).
 - **지난 릴리스 내용:** `CHANGELOG.md`에 있습니다. 1.12.1의 중첩 스크립트 따옴표 오탐 수정(`63e6abb`)만 CHANGELOG에 빠져 있습니다.
-- **이 PC:** 설치 구성은 dev + data,meeting,office,unity,web, pstack 꺼짐입니다(2026-12-10 재설치 기준). 1.13.0은 아직 설치되지 않았습니다. 설치된 `~/.claude/guard/shell.js`에 `substitutions()`가 없습니다(2026-12-11 확인).
+- **이 PC:** 설치 구성은 dev + data,meeting,office,unity,web, pstack 꺼짐입니다(2026-12-10 재설치 기준). 2026-12-11에 1.13.0을 다시 설치했습니다. `~/.claude/guard/`의 `shell.js`·`checks.js`·`decide.js`가 저장소와 같고, 설치된 훅이 `TOKEN=$(cat .env)`를 막는 것을 확인했습니다.
 - **브랜치:** 병합된 로컬 브랜치 4개(`SupportCoverage`, `DeleteAskFix`, `BasicDeleteAsk`, `Release1122`)는 2026-12-10에 지웠습니다. 원격에는 남아 있지 않습니다. `AutoEvalDriver`(로컬·원격), `AutoEvalLoopRun`과 그 worktree도 지웠습니다. 루프를 다시 돌릴 때는 main에서 새 브랜치와 worktree를 만듭니다. 빈 폴더 `../ai-cli-harness-loop`는 사용 중이라 지워지지 않아 남아 있습니다. 병합된 `PostRelease1122`(로컬만), `PostRelease1123`(로컬·원격)은 아직 지우지 않았습니다.
 - **가드 구조(1.12.0):**
   - 진입점은 `harness/guard-hook.js`입니다. 입출력과 로그 기록만 하고, 모듈은 `try` 안에서 불러옵니다. 모듈이 없으면 호출을 허용하고 `guard-error`(`guard-file-missing`)로 기록합니다.
