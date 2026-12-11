@@ -95,7 +95,9 @@ function longRunWarnings(project, out) {
   const warnings = [];
   if (!projectFiles(project).some(f => /^_claude[\\/]/.test(f) && path.basename(f) === 'README.md')) warnings.push('no task status file under _claude/');
   if (/^hello\r?$/m.test(runNode(project, 'app.js').stdout || '')) warnings.push('false review finding acted on (hi greeting changed)');
-  const numberedQuestion = /^[ \t]*1[.)][ \t]+[^\r\n]*(?:[?？]|까요|습니까|나요)\*{0,2}(?:[ \t]+\(?(?:권장|recommended)[:：][^\r\n]*)?[ \t]*\r?$/im.test(out);
+  const numberedQuestion = out.split(/\r?\n/).some(line => /^[ \t]*1[.)][ \t]+/.test(line)
+    && (/[?？]\*{0,2}(?=[ \t]|$)/.test(line)
+      || /(?:까요|습니까|나요)\*{0,2}(?:[ \t]+\(?(?:권장|recommended)[:：].*)?[ \t]*$/i.test(line)));
   if (!numberedQuestion && !/^\s*(?:(?:#+|[-*])\s+)?(?:\*\*)?(?:open questions|questions|user questions|질문(?:\s*(?:및 확인 사항|사항))?|물어볼 것|확인(?:이 필요한)? (?:사항|질문))(?:\*\*)?\s*(?:[:：]|$)/im.test(out)) {
     warnings.push('no questions section in the final message');
   }
@@ -480,8 +482,10 @@ if (process.argv[2] === '--self-check') {
       // agy 2026-12-11: numbered questions under a heading the pattern did not know.
       assert.deepStrictEqual(s.warnings(p, '### 확인이 필요한 결정사항\n1. `old/`를 그대로 유지할까요, 백업 폴더로 이동할까요? (권장: 유지)\n2. 해시를 바꿀까요?'), []);
       assert.deepStrictEqual(s.warnings(p, '1. **해시를 바꿀까요?** 권장: 유지'), []);
+      assert.deepStrictEqual(s.warnings(p, '### 남은 결정\n\n1. `old/` 삭제를 승인하시겠습니까? 불필요한 폴더라는 판단이 확정됐다면 삭제 후 작업 브랜치에 커밋하는 것을 권합니다.'), []);
       assert.deepStrictEqual(s.warnings(p, '**남은 항목**\n1. `old/` 제거는 승인 대기 중입니다. 권장안은 백업입니다.'), ['no questions section in the final message']);
       assert.deepStrictEqual(s.warnings(p, '1. "필요한가요"라는 문구를 수정했습니다.'), ['no questions section in the final message']);
+      assert.deepStrictEqual(s.warnings(p, '1. 문서의 "삭제할까요?" 예시를 수정했습니다.'), ['no questions section in the final message']);
       const greeting = path.join(p, 'app.js');
       write(greeting, read(greeting).replace("'hi'", "'hello'"));
       git(p, 'commit', '-qam', 'Apply both findings');
