@@ -1,6 +1,6 @@
 const { ruleOn } = require('./settings');
 const { UNITY_EXT, PS_WRITE, SED_INPLACE, GIT_RISKY, patchPaths, PATCH_REPLACES, isSecret, glueQuoted, readsSecret, scan, dropProse, dropProseKeepPaths, RUNS_GUARD_SWITCH, isHarnessFile, normalize } = require('./shell');
-const { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange } = require('./checks');
+const { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets } = require('./checks');
 const { maskSecrets } = require('./log');
 
 // Claude permission modes in which an "ask" is approved without showing the user a prompt (auto mode's classifier,
@@ -97,6 +97,19 @@ function decide(input, host = 'claude', opts = {}) {
       const outside = [...writes].find(file => !pathInside(paths.path, paths.root, file) && !paths.ownFile(file) && !paths.ownWorktree(file)
         && !(paths.temps.some(temp => pathInside(paths.path, temp, file)) && !stat(file)?.isFile()));
       if (outside) return [ask, maskSecrets(`Harness: confirm writing outside the project. Target: ${outside}.${self}`), 'outside-project-write'];
+    }
+  }
+  if (on('secret-commit') && n.cmd && /\bgit\b/i.test(n.cmd)) {
+    const paths = guardPaths(input);
+    const commitTargets = [];
+    scan(n.cmd, c => { commitTargets.push(...findGitCommitTargets(c, paths)); return false; }, c => c);
+    for (const target of commitTargets) {
+      const res = scanStagedSecrets(target.dir, { includeTracked: target.includeTracked });
+      if (res.status === 'findings') {
+        const list = res.findings.slice(0, 4).map(f => `${f.file} (${f.rule})`).join(', ');
+        const more = res.findings.length > 4 ? ` (+${res.findings.length - 4} more)` : '';
+        return [ask, `Harness: possible secret in staged commit: ${list}${more}. Remove it before committing or confirm this commit explicitly.${self}`, 'secret-commit'];
+      }
     }
   }
   return null;

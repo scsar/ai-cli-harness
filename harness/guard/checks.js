@@ -1,4 +1,5 @@
-const { UNITY_EXT, stripQuoted, quotedParts, dropProse, words, WRITER, REDIRECT_TARGET, DELETER, HOME } = require('./shell');
+const { UNITY_EXT, stripQuoted, quotedParts, dropProse, words, WRITER, REDIRECT_TARGET, DELETER, HOME, isSecret } = require('./shell');
+const { execFileSync } = require('child_process');
 
 // stripQuoted: a quoted literal ('a>Main.unity') is not a redirect; a quoted redirect target still is.
 // Paths a shell command writes, moves onto or (withDelete) deletes or empties.
@@ -419,4 +420,123 @@ function unitySceneChange(input, host) {
   return action + ' / ' + (args.scene_path || args.path || args.scene_name || args.name || 'verify the active scene');
 }
 
-module.exports = { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange };
+// High-confidence secret patterns for staged git diffs. Never include raw matched values in messages.
+const COMMIT_SECRET_PATTERNS = [
+  ['private-key', /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/],
+  ['openai-key', /\bsk-(?!ant-)(?:proj-|live-|test-)?[A-Za-z0-9_-]{20,}\b/],
+  ['anthropic-key', /\bsk-ant-[A-Za-z0-9_-]{16,}\b/],
+  ['github-token', /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/],
+  ['gitlab-token', /\bglpat-[A-Za-z0-9_-]{20,}\b/],
+  ['slack-token', /\bxox[abpr]-[A-Za-z0-9-]{10,}\b/],
+  ['aws-key', /\bAKIA[0-9A-Z]{16}\b/],
+  ['google-api-key', /\bAIza[0-9A-Za-z_-]{35}\b/],
+  ['jwt', /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/],
+  ['url-credentials', /[a-z][a-z0-9+.-]*:\/\/[^\s/:@"'`]+:[^\s/@"'`]+@/i],
+];
+
+function hasGitRepo(dir) {
+  if (!dir || !stat(dir)?.isDirectory()) return false;
+  const path = /^[a-z]:[\\/]/i.test(dir) ? localPath.win32 : localPath;
+  for (let folder = path.resolve(dir); ; folder = path.dirname(folder)) {
+    const dotGit = path.join(folder, '.git');
+    const s = stat(dotGit);
+    if (s?.isFile()) return true;
+    if (s?.isDirectory() && stat(path.join(dotGit, 'HEAD'))?.isFile()) return true;
+    if (path.dirname(folder) === folder) return false;
+  }
+}
+
+function expandGitPath(value, baseDir, paths) {
+  let expanded = value.replace(/^(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)(?=[\\/]|$)/i, () => require('os').homedir())
+    .replace(/^(?:\$env:(?:TEMP|TMP)|\$\{?(?:TEMP|TMP|TMPDIR)\}?|%(?:TEMP|TMP)%)(?=[\\/]|$)/i, () => require('os').tmpdir());
+  if (paths.path === localPath.win32) {
+    expanded = expanded.replace(/^\/tmp(?=\/|$)/i, () => require('os').tmpdir()).replace(/^\/([a-z])(?=\/)/i, '$1:');
+  }
+  return paths.path.resolve(baseDir, expanded);
+}
+
+function findGitCommitTargets(command, paths) {
+  const targets = [];
+  const globalTakesArg = new Set(['-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env']);
+  const commitTakesArg = new Set(['-m', '--message', '-F', '--file', '-C', '--reuse-message', '-c', '--reedit-message', '-t', '--template', '--author', '--date', '--cleanup', '--fixup', '--squash', '-u', '--untracked-files', '-S', '--gpg-sign', '--trailer']);
+  const shortTakesArg = new Set(['m', 'F', 'C', 'c', 't', 'u', 'S']);
+  for (const [, , body] of commands(command, 'git')) {
+    const args = shellArgs(body);
+    let repoDir = paths.resolve('.');
+    let i = 0;
+    while (i < args.length && args[i].startsWith('-')) {
+      const arg = args[i];
+      if (arg === '-C') {
+        const next = args[++i];
+        if (next) repoDir = expandGitPath(next, repoDir, paths);
+      } else if (arg.startsWith('-C') && arg.length > 2) {
+        repoDir = expandGitPath(arg.slice(2), repoDir, paths);
+      } else if (globalTakesArg.has(arg)) {
+        i++;
+      }
+      i++;
+    }
+    if (args[i] !== 'commit') continue;
+    let dryRun = false;
+    let includeTracked = false;
+    for (let j = i + 1; j < args.length; j++) {
+      const arg = args[j];
+      if (arg === '--') break;
+      if (arg === '--dry-run') { dryRun = true; continue; }
+      if (arg === '--all') { includeTracked = true; continue; }
+      if (commitTakesArg.has(arg)) { j++; continue; }
+      if (arg.startsWith('--')) continue;
+      if (/^-[a-zA-Z]+$/.test(arg)) {
+        for (const ch of arg.slice(1)) {
+          if (shortTakesArg.has(ch)) break;
+          if (ch === 'a') includeTracked = true;
+        }
+      }
+    }
+    if (!dryRun) targets.push({ dir: repoDir, includeTracked });
+  }
+  return targets;
+}
+
+function scanStagedSecrets(dir, opts = {}) {
+  const ruleCount = COMMIT_SECRET_PATTERNS.length + 1;
+  if (!hasGitRepo(dir)) return { status: 'cannot-decide', reason: 'not a git repository', findings: [], filesScanned: 0, rules: ruleCount };
+  const gitOpts = { cwd: dir, encoding: 'utf8', timeout: 2000, maxBuffer: 10 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] };
+  const runGit = (args) => execFileSync('git', ['-c', 'core.quotepath=off', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false', ...args], gitOpts);
+  const files = new Set();
+  const diffs = [];
+  try {
+    for (const f of runGit(['diff', '--cached', '--name-only', '--diff-filter=ACMR']).split(/\r?\n/).filter(Boolean)) files.add(f);
+    diffs.push(runGit(['diff', '--cached', '--unified=0', '--no-color', '--no-ext-diff', '--no-textconv', '--diff-filter=ACMR']));
+    if (opts.includeTracked) {
+      for (const f of runGit(['diff', '--name-only', '--diff-filter=ACMR']).split(/\r?\n/).filter(Boolean)) files.add(f);
+      diffs.push(runGit(['diff', '--unified=0', '--no-color', '--no-ext-diff', '--no-textconv', '--diff-filter=ACMR']));
+    }
+  } catch (e) {
+    return { status: 'cannot-decide', reason: e.code || String(e.message || 'git diff failed').split(/\r?\n/)[0], findings: [], filesScanned: 0, rules: ruleCount };
+  }
+  const seen = new Set();
+  const findings = [];
+  const add = (file, rule) => {
+    const key = `${file}\0${rule}`;
+    if (!seen.has(key)) { seen.add(key); findings.push({ file, rule }); }
+  };
+  for (const file of files) {
+    if (isSecret(file)) add(file, 'secret-file');
+  }
+  for (const diff of diffs) {
+    let current = '';
+    for (const line of diff.split(/\r?\n/)) {
+      if (line.startsWith('+++ b/')) { current = line.slice(6); continue; }
+      if (line.startsWith('+++ ')) { current = ''; continue; }
+      if (!current || !line.startsWith('+')) continue;
+      const body = line.slice(1);
+      for (const [name, re] of COMMIT_SECRET_PATTERNS) {
+        if (re.test(body)) add(current, name);
+      }
+    }
+  }
+  return { status: findings.length ? 'findings' : 'clean', findings, filesScanned: files.size, rules: ruleCount };
+}
+
+module.exports = { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets };

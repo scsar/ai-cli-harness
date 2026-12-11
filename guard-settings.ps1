@@ -28,6 +28,7 @@ $rules = [ordered]@{
     'office-overwrite'      = @('파일·폴더 보호', 'Office 원본 덮어쓰기', 'office · 기존 엑셀·워드·PDF 파일에 변환 결과를 저장하기 전 확인', 'office')
     'data-overwrite'        = @('파일·폴더 보호', '데이터 원본 덮어쓰기', 'data · 기존 CSV·TSV·Parquet에 정제 결과를 저장하기 전 확인', 'data')
     'secret-read'           = @('정보 보호', '비밀 파일 읽기', '공통 · .env나 개인 키를 열기 전 확인')
+    'secret-commit'         = @('정보 보호', '커밋 시크릿 검사', '공통 · git commit 전 스테이징된 비밀 파일·API 키·토큰 탐지')
     'external-upload'       = @('정보 보호', '로컬 파일 외부 전송', '공통 · 문서·데이터·로그 업로드 전 파일과 수신 호스트 확인')
     'git-risky'             = @('개발·운영', '위험한 Git 명령', '공통 · 강제 push나 reset --hard 실행 전 확인')
     'unity-file'            = @('개발·운영', 'Unity 에셋 직접 수정', 'unity · 씬·프리팹·메타 파일 직접 편집 차단', 'unity')

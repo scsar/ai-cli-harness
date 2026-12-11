@@ -1,7 +1,7 @@
 // Self-check for guard-hook.js. Run: node guard-hook.test.js
 const assert = require('assert');
 const { decide } = require('./guard-hook');
-const d = (tool_name, tool_input) => (decide({ tool_name, tool_input }) || ['allow'])[0];
+const d = (tool_name, tool_input) => (decide({ cwd: require('os').tmpdir(), tool_name, tool_input }) || ['allow'])[0];
 
 const cases = [
   ['PowerShell', { command: 'Set-Content -Path a.cs -Value x' }, 'deny'],
@@ -991,4 +991,81 @@ for (const [menu, protectedCall] of [['File/Save', true], ['Window/General/Conso
   }
   const claude = { tool_name: 'mcp__unityMCP__execute_menu_item', tool_input: { menu_path: menu } };
   assert.strictEqual(decide(claude, 'claude', { blocks: ['unity'] })?.[2], protectedCall ? 'unity-scene-change' : undefined, menu);
+}
+{
+  const { execFileSync, spawnSync } = require('child_process');
+  const os = require('os');
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-secret-commit-'));
+  const nonRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'guard-non-repo-'));
+  const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+  const commit = (command, host = 'claude', cwd = repo) => decide({ cwd, tool_name: 'Bash', tool_input: { command } }, host);
+  const scanCli = (dir) => spawnSync(process.execPath, [path.join(__dirname, 'guard-hook.js'), '--scan-staged', dir], { encoding: 'utf8' });
+  try {
+    git('init');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'Test');
+    fs.writeFileSync(path.join(repo, 'app.js'), '// @ts-ignore\nconst x = 1;\n');
+    git('add', 'app.js');
+    assert.strictEqual(commit('git commit -m "clean"'), null, 'clean staged diff with // @ts-ignore');
+    const cleanCli = scanCli(repo);
+    assert.strictEqual(cleanCli.status, 0, cleanCli.stderr);
+    assert.match(cleanCli.stdout, /secret-scan: clean \(1 staged file\(s\), \d+ rules\)/);
+    git('commit', '-m', 'init');
+
+    // Staged .env file
+    fs.writeFileSync(path.join(repo, '.env'), 'FOO=bar\n');
+    git('add', '.env');
+    const envRes = commit('git commit -m "oops"');
+    assert.strictEqual(envRes?.[0], 'ask');
+    assert.strictEqual(envRes?.[2], 'secret-commit');
+    assert.strictEqual(commit('git commit -m "oops"', 'codex')?.[0], 'deny');
+    assert.strictEqual(commit('git commit --dry-run -m "oops"'), null, '--dry-run allowed');
+    assert.strictEqual(commit('echo "git commit -m oops"'), null, 'echo ignored');
+    assert.strictEqual(scanCli(repo).status, 1, '--scan-staged exits 1 on findings');
+    git('commit', '-m', 'add env');
+
+    // Removing a secret file must NOT trigger secret-commit
+    git('rm', '--cached', '.env');
+    assert.strictEqual(commit('git commit -m "remove env"'), null, 'git rm --cached .env allowed');
+    git('commit', '-m', 'remove env');
+
+    // Staged API key in normal file + -C (Windows & Git Bash path) + -m "--dry-run" + diff.noprefix + Korean filename
+    const fakeKey = 'sk-proj-' + 'AbCdEf1234567890GhIjKlMnOp';
+    fs.writeFileSync(path.join(repo, '한글.js'), `const k = "${fakeKey}";\n`);
+    git('add', '한글.js');
+    git('config', 'diff.noprefix', 'true');
+    const keyRes = commit('git commit -m "--dry-run"');
+    assert.strictEqual(keyRes?.[2], 'secret-commit', '-m "--dry-run" and diff.noprefix=true must still scan');
+    assert.ok(!keyRes[1].includes(fakeKey), 'raw secret must not appear in message');
+    assert.strictEqual(commit(`git -C "${repo}" commit -m "from outside"`, 'claude', nonRepo)?.[2], 'secret-commit');
+    const bashRepo = '/' + repo[0].toLowerCase() + repo.slice(2).replace(/\\/g, '/');
+    assert.strictEqual(commit(`git -C "${bashRepo}" commit -m "bash path"`, 'claude', nonRepo)?.[2], 'secret-commit', 'git -C /c/... expands on Windows');
+    git('config', '--unset', 'diff.noprefix');
+    git('reset', 'HEAD', '한글.js');
+    fs.unlinkSync(path.join(repo, '한글.js'));
+
+    // git mv into .env.prod (rename status R) must be caught
+    fs.writeFileSync(path.join(repo, 'plain.txt'), 'A=1\n');
+    git('add', 'plain.txt');
+    git('commit', '-m', 'add plain');
+    git('mv', 'plain.txt', '.env.prod');
+    assert.strictEqual(commit('git commit -m "rename to env"')?.[2], 'secret-commit', 'git mv to .env.prod caught via ACMR');
+    git('reset', '--hard', 'HEAD');
+
+    // Unstaged tracked secret: plain commit, -m "-a", and -ma pass; commit -am catches it
+    fs.writeFileSync(path.join(repo, 'app.js'), `const k = "${fakeKey}";\n`);
+    assert.strictEqual(commit('git commit -m "nothing staged"'), null, 'unstaged ignored by plain commit');
+    assert.strictEqual(commit('git commit -m "-a"'), null, '-m "-a" does not trigger includeTracked');
+    assert.strictEqual(commit('git commit -ma'), null, '-ma (message "a") does not trigger includeTracked');
+    assert.strictEqual(commit('git commit -am "all"')?.[2], 'secret-commit', 'commit -am scans tracked diff');
+
+    // Non-git dir: hook allows (cannot-decide), CLI exits 2
+    assert.strictEqual(commit('git commit -m "x"', 'claude', nonRepo), null, 'non-git dir allows in hook');
+    const unkCli = scanCli(nonRepo);
+    assert.strictEqual(unkCli.status, 2, 'non-git dir exits 2 in --scan-staged');
+    assert.match(unkCli.stderr, /UNKNOWN/);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+    fs.rmSync(nonRepo, { recursive: true, force: true });
+  }
 }

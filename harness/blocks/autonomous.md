@@ -18,7 +18,7 @@
 - Autonomous run ("run until done", loops, scheduled jobs)? Keep going on reversible work. Check-in meetings (if installed) do not wait during the run: write the summary to the task status file and keep going; hold the questions for the end.
 - Subagents, how many and when: follow pstack (`poteto-mode` Subagents). Without pstack (Codex, agy): only when it saves main context or clearly saves time.
 - Ask first: another CLI or agent program the user did not name (Codex, agy, Orca workers), and long or paid runs beyond the task.
-- Put the constraints in the request: encoding, `_claude/` rule, files the project forbids editing, the approvals in section 2.
-- Writers in parallel need their own worktree each, or a clear split of which files each one owns.
+- Put the constraints in the request: allowed files, forbidden edits, encoding, `_claude/` rule, commit/push authority (omitted = leave changes uncommitted), required evidence, and the approvals in section 2.
+- Parallel sessions and writers (subagents, Orca workers, `/swarm`) need their own worktree each, or a clear split of which files each one owns.
 - Hand execution only a concrete spec (files, functions, check command). Ambiguous work stays in the main session.
-- Their results are claims. Verify against the files before reporting done.
+- Their results are claims: "done" is not acceptance. Verify diffs and test output against the contract before accepting or closing a worker.

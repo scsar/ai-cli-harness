@@ -115,7 +115,7 @@ uninstall never touch them (all in `%USERPROFILE%\.claude\`):
 - `harness-local.json`: `{"off": ["sed-inplace"], "allow": ["^git push --force origin my-branch$"]}`. `off` turns
   guard rules off (`ps-write`, `sed-inplace`, `root-delete`, `bulk-overwrite`, `office-binary`, `office-overwrite`,
   `data-overwrite`, `unity-file`, `unity-scene-change`, `git-risky`, `harness-self`, `db-destructive`, `deploy`,
-  `secret-read`, `external-upload`); `on` turns on `outside-project-write`, which is off by default; a command or path matching an `allow` regex (case-insensitive) passes.
+  `secret-read`, `secret-commit`, `external-upload`); `on` turns on `outside-project-write`, which is off by default; a command or path matching an `allow` regex (case-insensitive) passes.
   Edit it by hand, or double-click `안전장치-설정하기.bat` (`guard-settings.ps1`; `-Off`/`-On` for scripts) to toggle
   rules by number. The guard protects the file and refuses to let an agent run that switch, so only you can turn
   the guard off. A broken file or pattern is ignored.
@@ -131,5 +131,5 @@ uninstall never touch them (all in `%USERPROFILE%\.claude\`):
 
 ## Contributing, security, license
 
-[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) (Korean) ·
+[docs/defense-inventory.md](docs/defense-inventory.md) (Korean) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) (Korean) ·
 MIT, see [LICENSE](LICENSE).

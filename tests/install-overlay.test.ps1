@@ -21,7 +21,7 @@ function Sync($h, [switch]$Rebuild) {
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "$h\.claude\sync-harness.ps1", '-HomeDir', $h)
     if ($Rebuild) { $a += '-Rebuild' }
     # Temp homes never have Codex hook trust: drop that expected WARN and the warning count line.
-    (powershell @a 2>&1 | Where-Object { "$_" -notmatch '^WARN codex hook not trusted|^\d+ warning\(s\)$' }) -join "`n"
+    (powershell @a 2>&1 | Where-Object { "$_" -notmatch '^WARN codex hook not trusted|^\d+ warning\(s\)(?: \(|$)' }) -join "`n"
 }
 $read = { param($f) [IO.File]::ReadAllText($f, $utf8) }
 $ver = [regex]::Escape('v' + (& $read (Join-Path $Pkg 'VERSION')).Trim())
@@ -98,7 +98,16 @@ $env:PATH = (@((Split-Path (Get-Command node).Source), "$env:SystemRoot\System32
 try { $out = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $h7 -Yes -NoPlugins 2>&1 | Out-String; $code = $LASTEXITCODE }
 finally { $env:PATH = $oldPath }
 Check ($code -eq 0 -and (Test-Path "$h7\.codex\AGENTS.md") -and (Test-Path "$h7\.codex\hooks.json")) 'J: Codex-only home installs rules and hooks'
+Check ($out -match 'UNKNOWN codex hook trust' -and $out -match 'hooks UNKNOWN \(.*unknown: codex-trust\)') 'J: sync reports UNKNOWN codex trust when codex is off PATH'
 
-if ($fail) { "temp homes kept for inspection: $h $h2 $h3 $h4 $h5 $h6 $h7"; "$fail check(s) failed"; exit 1 }
-Remove-Item -Recurse -Force $h, $h2, $h3, $h4, $h5, $h6, $h7
+# K. Claude-only home (without .codex/.gemini): skipped CLIs are named in hooks OK without triggering UNKNOWN
+$h8 = Join-Path $env:TEMP "harness-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+New-Item -ItemType Directory -Force "$h8\.claude" | Out-Null
+$null = Install $h8 dev
+Remove-Item -Recurse -Force "$h8\.codex", "$h8\.gemini" -ErrorAction SilentlyContinue
+$out = Sync $h8
+Check ($out -match 'hooks OK \(skipped: \.codex, \.gemini\)' -and $out -notmatch 'UNKNOWN') 'K: Claude-only home reports hooks OK with skipped CLIs'
+
+if ($fail) { "temp homes kept for inspection: $h $h2 $h3 $h4 $h5 $h6 $h7 $h8"; "$fail check(s) failed"; exit 1 }
+Remove-Item -Recurse -Force $h, $h2, $h3, $h4, $h5, $h6, $h7, $h8
 'all checks OK'

@@ -5,7 +5,27 @@
 const guard = (m) => require(`./guard/${m}`);
 const LOG_MAX = 1024 * 1024;
 
-if (require.main === module && process.argv.includes('--summary')) {
+if (require.main === module && process.argv.includes('--scan-staged')) {
+  const idx = process.argv.indexOf('--scan-staged');
+  const targetDir = process.argv[idx + 1] && !process.argv[idx + 1].startsWith('--') ? process.argv[idx + 1] : process.cwd();
+  let res;
+  try { res = guard('checks').scanStagedSecrets(targetDir); }
+  catch (e) {
+    console.error(`secret-scan: UNKNOWN (${e.code || e.name || 'load-error'}); scanned 0 files, 0 rules`);
+    process.exit(2);
+  }
+  if (res.status === 'cannot-decide') {
+    console.error(`secret-scan: UNKNOWN (${res.reason}); scanned 0 files, ${res.rules} rules`);
+    process.exit(2);
+  }
+  if (res.status === 'findings') {
+    for (const f of res.findings) console.log(`FINDING ${f.file} (${f.rule})`);
+    console.log(`secret-scan: ${res.findings.length} finding(s) in ${res.filesScanned} staged file(s) (${res.rules} rules)`);
+    process.exit(1);
+  }
+  console.log(`secret-scan: clean (${res.filesScanned} staged file(s), ${res.rules} rules)`);
+  process.exit(0);
+} else if (require.main === module && process.argv.includes('--summary')) {
   // For sync-harness.ps1 (점검하기.bat). No log yet: print nothing.
   const fs = require('fs'), path = require('path');
   const files = ['guard-log.1.jsonl', 'guard-log.jsonl'].map((f) => path.join(__dirname, f)).filter((f) => fs.existsSync(f));
