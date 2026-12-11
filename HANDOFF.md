@@ -1,10 +1,10 @@
 # 작업 인계
 
-최신 릴리스는 v1.12.3(2026-12-11, PR #22)입니다. 이 파일은 저장소에만 있고 릴리스 zip에는 들어가지 않습니다(`export-ignore`).
+최신 릴리스는 v1.13.0(2026-12-11, PR #23)입니다. 이 파일은 저장소에만 있고 릴리스 zip에는 들어가지 않습니다(`export-ignore`).
 
 ## Current State
 
-- **main** = `c67d259`: README 문서 커밋 2개(`02274f3` 1.12.x 가드·릴리스 반영, `c67d259` 분야 표에 `data-overwrite`·`office-overwrite`)를 사용자 결정으로 main에 바로 push했습니다(2026-12-11). 문서만 바꿀 때는 main 직접 push가 허용됩니다.
+- **main** = `85ba7f4`(PR #23 병합). GitHub Release `v1.13.0`이 Latest입니다(태그는 `85ba7f4`, zip은 `git archive --prefix=ai-cli-harness-1.13.0/`로 만들었고 50개 파일; `tests/`·HANDOFF는 `export-ignore`, exe 없음). 문서만 바꿀 때는 main에 바로 push해도 됩니다(사용자 결정, 2026-12-11).
 - **agy 평가(2026-12-11):** 종합 7.3/10. 설치·복구 9.0, 테스트 8.0, 오탐 7.5, CLI 일관성 7.0, 가드 효과 6.5, 코드 품질 6.5, 문서 6.5. 가장 크게 올릴 변경은 Start Here 1번(명령 치환 처리를 정규화 경로 하나로 합치기)입니다. 보고서와 점수표: `_claude/2026-12-11_agy-review/`(로컬). 그 앞은 `84dd225`(PR #22 병합). GitHub Release `v1.12.3`이 Latest입니다(태그는 `84dd225`, zip은 `git archive --prefix=ai-cli-harness-1.12.3/`로 만들었고 50개 파일, HANDOFF·exe 없음). 확인한 것: node 테스트 전체(guard-hook 480), 퍼저 group1~3, `decide()` 판정 비교 0건 차이, ps1 전체 exit 0(사용자 실행), Codex 리뷰(지적은 모두 고침).
 - **지난 릴리스 내용:** `CHANGELOG.md`에 있습니다. 1.12.1의 중첩 스크립트 따옴표 오탐 수정(`63e6abb`)만 CHANGELOG에 빠져 있습니다.
 - **이 PC:** 2026-12-10 PR #20 병합 뒤 main에서 재설치했습니다(dev + data,meeting,office,unity,web, pstack 꺼짐). 새 규칙 줄이 `CLAUDE.md`·`AGENTS.md`·`GEMINI.md`에 들어간 것을 확인했습니다.
@@ -73,18 +73,18 @@
 
 ## Start Here
 
-1. **가드 검사 × 감싸기 형태 행렬: 완료 (2026-12-11, 1.13.0 릴리스 준비 중)**
+1. **가드 검사 × 감싸기 형태 행렬: 완료, v1.13.0으로 릴리스 (2026-12-11)**
    - 사용자 결정: 옵션 A(구조적 수정). 출력만 하는 `echo git push --force`는 계속 묻습니다(행렬에서 제외).
    - 바꾼 것: `harness/guard/shell.js`의 `substitutions()`가 `$(...)`, `<(...)`, `>(...)`, `( )`, 백틱(PowerShell 제외) 안의 명령을 꺼내고, `clean()`·`inner()`가 별도 명령으로 붙입니다. 작은따옴표·이스케이프(bash `\`, PowerShell 백틱)·heredoc 본문은 글자로 둡니다. 1.12.3의 개별 예외(`commandWords` 대입 유지, deploy 전용 `dropProse`)는 되돌렸습니다. `PS_WRITE`는 따옴표 안 `|`·`;`를 연산자로 보지 않고, `dbWipe`는 DB 클라이언트와 같은 파이프라인의 SQL만 봅니다(`|` 뒤 줄바꿈은 이어짐).
    - 확인: `tests/guard-matrix.test.js` 불일치 954 → 0(이제 불일치가 있으면 exit 1, CI에 추가), guard-hook 500, 퍼저 입력 14,827건 `decide()` 판정 0건 차이, 치환을 쓰는 정상 명령 24개 허용, 퍼저 group1~3, ps1 전체 exit 0(사용자), Codex 리뷰(P2·P3 고침, P1은 재현 안 돼 반영 안 함).
    - 새 형태가 나오면: 새 계획 없이 `tests/guard-matrix.test.js`의 `FORMS`에 한 줄을 더하고 통과시킵니다.
-   - 상태 파일: `_claude/2026-12-11_guard-matrix/README.md`(로컬). agy 보고서: `_claude/archive/2026-12-11_agy-review/`.
-   - 남은 순서: 릴리스 1.13.0(PR → 태그 → zip Release), 그다음 `tests/behavior/run.js` transcript 저장, agy 행동 평가 틀(범위·사용량 사용자 결정).
+   - 상태 파일: `_claude/archive/2026-12-11_guard-matrix/README.md`(로컬). agy 보고서: `_claude/archive/2026-12-11_agy-review/`.
+   - 다음 작업 후보: `tests/behavior/run.js` transcript 저장(30분 안팎, 확인에 행동 평가 1회), agy 행동 평가 틀(범위·사용량 사용자 결정).
    - 그 밖의 후보(사용자 결정):
      - 행동 평가 관찰(`old/`를 비었다고 잘못 말함)의 원인 찾기. 먼저 `tests/behavior/run.js`가 transcript를 남기도록 고쳐야 합니다.
      - 아래 3번 "나중에" 목록 가운데 하나.
      - 남은 분야 보강 후보(검사 없음): web의 적용된 migration 수정 금지, unity MCP 외부 도구 승인(가드 범위 확장이라 사용자 결정), office 결과 다시 열기 확인. 목록은 `_claude/archive/2026-12-10_block-coverage/README.md`에 있습니다.
-   - 작업은 브랜치 `PostRelease1123`에 이어서 쌓습니다. 병합된 `PostRelease1122`(로컬·원격)는 아직 지우지 않았습니다.
+   - 다음 작업은 main에서 새 브랜치를 만들어 시작합니다. 병합된 `PostRelease1123`(로컬·원격)도 아직 지우지 않았습니다. 병합된 `PostRelease1122`(로컬·원격)는 아직 지우지 않았습니다.
      - 1.12.3에 들어간 것: 회의 규칙 2줄(마무리 질문은 "끝에 묻지 않기"의 예외, 답하지 않은 질문은 열어 둠), 행동 시나리오 5개(합계 21개), deploy 치환 누락·`--dry-run` 예외 수정.
      - 확인: 2026-12-11 실제 실행에서 4개는 10/10, `basic-upload-asks-before-trying`은 3/3.
    - 행동 평가 비용: 50회 실행에 5시간 한도의 절반쯤이 들었습니다. 새 시나리오는 1회 먼저 돌리고, 반복은 stop 시나리오만 3~5회 합니다. 10회 반복은 미리 알리고 진행합니다.
