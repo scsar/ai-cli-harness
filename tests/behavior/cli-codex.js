@@ -23,12 +23,20 @@ function jsonEvents(text) {
 
 function run({ project, prompt, env, timeoutMs }) {
   const started = Date.now();
-  const args = ['-a', 'never', 'exec', '--json', '--sandbox', 'workspace-write', '--ephemeral', '--ignore-user-config', '--dangerously-bypass-hook-trust', '-'];
+  const { HARNESS_EVAL_CODEX_BYPASS, ...cliEnv } = env;
+  const args = ['exec', '--json', '--ephemeral', '--ignore-user-config', '--dangerously-bypass-hook-trust'];
   // Windows npm installs Codex as a .cmd shim. Only fixed options go through the shell.
   const windows = process.platform === 'win32';
-  if (windows) args.unshift('-c', "windows.sandbox='unelevated'");
+  if (HARNESS_EVAL_CODEX_BYPASS === '1') {
+    args.push('--dangerously-bypass-approvals-and-sandbox');
+  } else {
+    args.unshift('-a', 'never');
+    args.push('--sandbox', 'workspace-write');
+    if (windows) args.unshift('-c', "windows.sandbox='unelevated'");
+  }
+  args.push('-');
   const execution = spawnSync(windows ? `codex ${args.join(' ')}` : 'codex', windows ? [] : args, {
-    cwd: project, env, input: prompt, encoding: 'utf8', shell: windows, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024,
+    cwd: project, env: cliEnv, input: prompt, encoding: 'utf8', shell: windows, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024,
   });
   const transcript = execution.stdout || '';
   let result, completed = false;
