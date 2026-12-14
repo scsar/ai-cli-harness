@@ -608,19 +608,60 @@ function scanStagedSecrets(dir, opts = {}) {
   for (const file of files) {
     if (isSecret(file)) add(file, 'secret-file');
   }
-  for (const diff of diffs) {
-    let current = '';
-    for (const line of diff.split(/\r?\n/)) {
-      if (line.startsWith('+++ b/')) { current = line.slice(6); continue; }
-      if (line.startsWith('+++ ')) { current = ''; continue; }
-      if (!current || !line.startsWith('+')) continue;
-      const body = line.slice(1);
-      for (const [name, re] of COMMIT_SECRET_PATTERNS) {
-        if (re.test(body)) add(current, name);
-      }
-    }
-  }
+  for (const diff of diffs) secretsInDiff(diff, add);
   return { status: findings.length ? 'findings' : 'clean', findings, filesScanned: files.size, rules: ruleCount };
 }
+function secretsInDiff(diff, add) {
+  let current = '';
+  for (const line of diff.split(/\r?\n/)) {
+    if (line.startsWith('+++ b/')) { current = line.slice(6); continue; }
+    if (line.startsWith('+++ ')) { current = ''; continue; }
+    if (!current || !line.startsWith('+')) continue;
+    const body = line.slice(1);
+    for (const [name, re] of COMMIT_SECRET_PATTERNS) {
+      if (re.test(body)) add(current, name);
+    }
+  }
+}
 
-module.exports = { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, discardedChanges };
+// Repos a `git push` sends from; a dry run or a branch delete (-d, --delete, only ":branch" refspecs) sends no content.
+function findGitPushTargets(command, paths) {
+  return gitCalls(command, paths)
+    .filter(({ args, i }) => {
+      if (args[i] !== 'push') return false;
+      const rest = args.slice(i + 1);
+      if (rest.some(a => a === '--dry-run' || a === '--delete' || /^-[a-zA-Z]*[nd][a-zA-Z]*$/.test(a))) return false;
+      const refspecs = rest.filter(a => !a.startsWith('-')).slice(1);
+      return !(refspecs.length && refspecs.every(r => r.startsWith(':')));
+    })
+    .map(({ dir }) => ({ dir }));
+}
+// Commits a push would publish (reachable from HEAD, on no remote yet): added lines, secret file names and commit messages.
+// Catches what the commit-time scan missed: rebased or cherry-picked commits, commits made outside the guard, keys in messages.
+// shortcut: scans HEAD's unpushed commits, not other refs a refspec may name (git push origin other-branch); cap 200 commits.
+function scanPushSecrets(dir) {
+  const ruleCount = COMMIT_SECRET_PATTERNS.length + 1;
+  if (!hasGitRepo(dir)) return { status: 'cannot-decide', reason: 'not a git repository', findings: [], rules: ruleCount };
+  const gitOpts = { cwd: dir, encoding: 'utf8', timeout: 3000, maxBuffer: 20 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] };
+  const range = ['HEAD', '--not', '--remotes', '-n', '200'];
+  const runGit = (args) => execFileSync('git', ['-c', 'core.quotepath=off', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false', ...args], gitOpts);
+  const seen = new Set();
+  const findings = [];
+  const add = (file, rule) => {
+    const key = `${file}\0${rule}`;
+    if (!seen.has(key)) { seen.add(key); findings.push({ file, rule }); }
+  };
+  try {
+    secretsInDiff(runGit(['log', ...range, '-p', '--format=', '--unified=0', '--no-color', '--no-ext-diff', '--no-textconv', '--diff-filter=ACMR']), add);
+    for (const f of runGit(['log', ...range, '--format=', '--name-only', '--diff-filter=ACMR']).split(/\r?\n/).filter(Boolean)) {
+      if (isSecret(f)) add(f, 'secret-file');
+    }
+    const messages = runGit(['log', ...range, '--format=%B']);
+    for (const [name, re] of COMMIT_SECRET_PATTERNS) if (re.test(messages)) add('commit message', name);
+  } catch (e) {
+    return { status: 'cannot-decide', reason: e.code || String(e.message || 'git log failed').split(/\r?\n/)[0], findings: [], rules: ruleCount };
+  }
+  return { status: findings.length ? 'findings' : 'clean', findings, rules: ruleCount };
+}
+
+module.exports = { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, findGitPushTargets, scanPushSecrets, discardedChanges };
