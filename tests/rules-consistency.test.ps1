@@ -37,5 +37,12 @@ foreach ($p in $consent.Keys) {
     }
 }
 
+# Collaborative dev with pstack still delegates code work like poteto-mode; body and reminder both say so.
+foreach ($f in 'CLAUDE.dev.md', 'harness-reminder.dev.md') {
+    Check ($src[$f] -match 'poteto-mode` playbook' -and $src[$f] -match 'pstack:poteto-agent') "$f : pstack delegation in collaborative mode"
+}
+Check ($src['CLAUDE.dev.md'] -match 'Name the delegation in the plan') 'CLAUDE.dev.md : delegation goes through plan approval'
+foreach ($f in 'CLAUDE.basic.md', 'harness-reminder.basic.md') { Check ($src[$f] -notmatch 'poteto') "$f : basic has no pstack delegation" }
+
 if ($fail) { "$fail check(s) failed"; exit 1 }
 'all checks OK'

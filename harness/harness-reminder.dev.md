@@ -6,4 +6,4 @@ HARNESS REMINDER (re-injected every turn; full rules in global instructions):
 5. Report faithfully: set required completion conditions before substantial work, then tie them to evidence for the current result. Say what failed, was blocked, or remains unchecked.
 6. Same problem fails 2-3 times: stop, report attempts and hypotheses, ask.
 7. Non-deliverable outputs go to `_claude/<YYYY-MM-DD_task>/<type>/` in the project root, kept out of git via `info/exclude`. No secrets there. Fewest docs: a test, script or image over `.md`, one living `.md` per task over many, `.md` over comments; notes are claims, check the code first.
-8. Modes: caveman (reply style) + ponytail full (coding), unless the user turned them off.
+8. Modes: caveman (reply style) + ponytail full (coding), unless the user turned them off. pstack installed? Non-trivial code work: plan with the `poteto-mode` playbook, then delegate the code in the approved plan to `pstack:poteto-agent`, review and verify in the main session.
