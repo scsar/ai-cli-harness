@@ -200,5 +200,28 @@ let n = 0;
 const r6 = run([{}], { maxRounds: 2, fuzz: () => ({ findings: [f(String(n), [String(n++)])], msPerCall: 1 }) });
 assert.strictEqual(r6.stop, 'max-rounds');
 
+// Holdout seed: a round that fixes the shown cause but adds one on the hidden seed -> reverted.
+const H = f('h', ['hidden']);
+fresh(); git('switch', '-qc', 'loop');
+let hc = 0;
+const rh = run([{ edit: fix('tuned\n') }, {}, {}], { holdout: () => ({ findings: hc++ ? [BASE, H] : [BASE] }) });
+assert.strictEqual(rh.newCommits, 0);
+assert.strictEqual(read('harness/guard/shell.js'), 's\n');
+assert.match(fs.readFileSync(path.join(rh.out, 'questions.md'), 'utf8'), /holdout seed.*needs human/);
+// No new hidden cause -> committed.
+fresh(); git('switch', '-qc', 'loop');
+assert.strictEqual(run([{ edit: fix('ok\n') }, {}, {}, {}], { holdout: () => ({ findings: [BASE] }) }).newCommits, 1);
+// A missing holdout result is a failure: before round 1 no agent runs; after a round it is reverted.
+fresh(); git('switch', '-qc', 'loop');
+const rm0 = run([{}], { holdout: () => ({ error: 'exit 2' }) });
+assert.strictEqual(rm0.stop, 'fuzz-error');
+assert.strictEqual(rm0.rounds, 0);
+fresh(); git('switch', '-qc', 'loop');
+let hm = 0;
+const rm1 = run([{ edit: fix('m\n') }], { holdout: () => (hm++ ? {} : { findings: [BASE] }) });
+assert.strictEqual(rm1.stop, 'fuzz-error');
+assert.strictEqual(read('harness/guard/shell.js'), 's\n');
+assert.strictEqual(rm1.newCommits, 0);
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('auto-eval-loop: OK');

@@ -10,6 +10,10 @@
 - 대화 압축(compaction) 직후 규칙과 작업 상태(가장 최근 `_claude/*/README.md`, 그다음 `_claude/HANDOFF.md`. 합쳐 최대 2000자이고 넘치면 뒤쪽부터 잘림, 파일마다 마지막 수정 날짜 표시)를 한 번 다시 넣습니다. 상위 폴더로 찾아 올라가는 범위는 git 저장소 루트까지입니다. Claude와 Codex의 `SessionStart`(compact)에 등록되며, agy는 압축 이벤트가 없어 지원하지 않습니다. 매 턴 리마인더 크기는 그대로입니다. Codex는 훅 명령이 하나 늘어서, 다시 설치한 뒤 interactive `codex`에서 새 훅을 승인해야 합니다.
 - 리마인더 훅이 실행될 때마다 `~/.claude/reminder-log.jsonl`에 기록하고(256KB 상한), `sync-harness.ps1`이 CLI별 마지막 실행 시각을 보여 줍니다. 등록만 되고 실행되지 않는 훅을 찾기 위한 것입니다.
 
+- `git push` 전에도 비밀정보를 확인합니다(`secret-commit`): 아직 원격에 없는 커밋의 추가된 줄, 파일 이름, 커밋 메시지를 같은 패턴으로 검사합니다. 커밋 시점 검사를 거치지 않은 커밋(리베이스, 다른 도구로 만든 커밋, 중간에 넣었다 뺀 키)을 잡기 위한 것입니다. HEAD 기준이라 refspec으로 다른 브랜치를 push하는 경우는 보지 않습니다.
+- 자동 평가 루프(`tests/auto-eval-loop.js`)가 실행마다 고치는 에이전트가 모르는 seed로 퍼저를 한 번 더 돌려, 거기서 새 불일치 원인이 생긴 수정은 커밋하지 않습니다. 이 결과가 없으면 실패로 봅니다.
+- README "고급: 명령줄 옵션"에 `-KeepExistingRules`, `-SkipPrerequisiteInstall`을 추가하고, `install.ps1` 옵션과 README가 어긋나면 실패하는 테스트(`tests/docs-params.test.js`)를 넣었습니다.
+
 ## 1.14.0 (2026-12-14)
 
 다시 설치하면 적용됩니다.

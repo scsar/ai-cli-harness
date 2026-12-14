@@ -1084,6 +1084,54 @@ for (const [menu, protectedCall] of [['File/Save', true], ['Window/General/Conso
   }
 }
 
+// git push: scan the commits it would publish (not on any remote yet), incl. commit messages.
+{
+  const { execFileSync, spawnSync } = require('child_process');
+  if (spawnSync('git', ['--version'], { stdio: 'ignore' }).status === 0) {
+    const base = fs.mkdtempSync(path.join(require('os').tmpdir(), 'guard-push-'));
+    const remote = path.join(base, 'remote.git'), repo = path.join(base, 'work');
+    const git = (...args) => execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=T', ...args], { cwd: repo, stdio: 'pipe' });
+    const push = (command, cwd = repo) => decide({ cwd, tool_name: 'Bash', tool_input: { command } }, 'claude');
+    const fakeKey = 'AKIA' + 'ABCDEFGHIJKLMNOP';
+    try {
+      execFileSync('git', ['init', '-q', '--bare', remote]);
+      fs.mkdirSync(repo);
+      git('init', '-q');
+      git('remote', 'add', 'origin', remote);
+      fs.writeFileSync(path.join(repo, 'a.js'), 'x\n');
+      git('add', '.'); git('commit', '-qm', 'clean');
+      assert.strictEqual(push('git push -u origin HEAD'), null, 'clean unpushed commit');
+      git('push', '-q', 'origin', 'HEAD:main');
+      // A key committed outside the guard and then removed again: still in the pushed history.
+      fs.writeFileSync(path.join(repo, 'a.js'), `k = "${fakeKey}"\n`);
+      git('commit', '-qam', 'add key');
+      fs.writeFileSync(path.join(repo, 'a.js'), 'x\n');
+      git('commit', '-qam', 'remove key');
+      const res = push('git push origin HEAD');
+      assert.strictEqual(res?.[2], 'secret-commit', 'key in an intermediate commit');
+      assert.ok(!res[1].includes(fakeKey), 'raw secret never in the message');
+      assert.match(res[1], /a\.js \(aws-key\)/);
+      assert.strictEqual(push(`git -C "${repo}" push`, base)?.[2], 'secret-commit', 'git -C <repo> push');
+      assert.strictEqual(push('git push --dry-run origin HEAD'), null, 'dry run publishes nothing');
+      assert.strictEqual(push('git push origin --delete old'), null, 'branch delete publishes nothing');
+      assert.strictEqual(push('git push origin :old'), null, 'delete refspec publishes nothing');
+      assert.strictEqual(push('git push -nu origin HEAD'), null, 'dry run in a short-flag cluster');
+      assert.strictEqual(push('git push origin :old HEAD')?.[2], 'secret-commit', 'a delete next to a real refspec still scans');
+      assert.strictEqual(push('git push origin HEAD:main')?.[2], 'secret-commit', 'src:dst refspec scans');
+      assert.strictEqual(push('echo "git push"'), null, 'quoted text is no push');
+      // Once on the remote, the same commits are not scanned again.
+      git('push', '-q', 'origin', 'HEAD:main');
+      assert.strictEqual(push('git push origin HEAD'), null, 'already published');
+      // A key in a commit message only.
+      git('commit', '-q', '--allow-empty', '-m', `token ${fakeKey}`);
+      assert.match(push('git push')?.[1] || '', /commit message \(aws-key\)/);
+      assert.strictEqual(push('git push', base), null, 'outside a repo: cannot decide, allowed');
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  }
+}
+
 // git restore / checkout -- <path>: ask only when the path has uncommitted changes.
 {
   const { execFileSync, spawnSync } = require('child_process');

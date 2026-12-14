@@ -1,6 +1,6 @@
 const { ruleOn } = require('./settings');
 const { UNITY_EXT, PS_WRITE, SED_INPLACE, GIT_RISKY, patchPaths, PATCH_REPLACES, isSecret, glueQuoted, readsSecret, scan, dropProse, dropProseKeepPaths, RUNS_GUARD_SWITCH, isHarnessFile, normalize } = require('./shell');
-const { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, discardedChanges } = require('./checks');
+const { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, findGitPushTargets, scanPushSecrets, discardedChanges } = require('./checks');
 const { maskSecrets } = require('./log');
 
 // Claude permission modes in which an "ask" is approved without showing the user a prompt (auto mode's classifier,
@@ -115,6 +115,16 @@ function decide(input, host = 'claude', opts = {}) {
         const list = res.findings.slice(0, 4).map(f => `${f.file} (${f.rule})`).join(', ');
         const more = res.findings.length > 4 ? ` (+${res.findings.length - 4} more)` : '';
         return [ask, `Harness: possible secret in staged commit: ${list}${more}. Remove it before committing or confirm this commit explicitly.${self}`, 'secret-commit'];
+      }
+    }
+    const pushTargets = [];
+    scan(n.cmd, c => { pushTargets.push(...findGitPushTargets(c, paths)); return false; }, c => c);
+    for (const target of pushTargets) {
+      const res = scanPushSecrets(target.dir);
+      if (res.status === 'findings') {
+        const list = res.findings.slice(0, 4).map(f => `${f.file} (${f.rule})`).join(', ');
+        const more = res.findings.length > 4 ? ` (+${res.findings.length - 4} more)` : '';
+        return [ask, `Harness: possible secret in commits this push would publish: ${list}${more}. Remove it from history before pushing or confirm this push explicitly.${self}`, 'secret-commit'];
       }
     }
   }

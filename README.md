@@ -212,6 +212,8 @@ PowerShell에서 `install.ps1`을 직접 실행할 때 쓸 수 있는 옵션입�
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # 바뀔 내용만 보기
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # Y/N 질문 없이 설치
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes -KeepExistingRules   # 직접 쓴 기존 CLAUDE.md를 묻지 않고 CLAUDE.local.md로 옮김 (-Yes만 주면 옮기지 않고 백업에만 남음)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -SkipPrerequisiteInstall  # Node.js·Claude Code가 없어도 winget으로 설치하지 않음 (Node.js나 AI 프로그램이 하나도 없으면 설치를 멈춤)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy가 덜 묻도록 기본값 설정
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # 규칙 종류: basic(기본) | dev | unity(= dev -Add unity)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, web, data, unity, meeting, autonomous (쉼표로 여러 개)
@@ -236,7 +238,7 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 | `git push --force`(`+브랜치` 형태 포함), `reset --hard`, `--no-verify`, `--no-gpg-sign` | 되돌리기 어렵습니다 | 확인 창 | 거부 |
 | 하네스 자신의 파일을 고치거나 지우는 것: 훅 설정(`.claude/settings*.json`(프로젝트 폴더 포함), `.codex/hooks.json`·`config.toml`, `.gemini/config/hooks.json`, `.gemini/antigravity-cli/settings.json`), 사용자 폴더의 `guard-hook.js`·`harness-reminder.*`·`CLAUDE.md`·`AGENTS.md`·`GEMINI.md` 등. 편집 도구와 `>`·`cp`·`mv`·`rm`·`Remove-Item`이 대상이며, 읽기와 밖으로 백업 복사는 괜찮습니다. 내 규칙(`CLAUDE.local.md`)은 막지 않습니다 | AI가 훅을 끄거나 규칙을 지우면 나머지 보호가 모두 사라집니다 | 확인 창 | 거부 |
 | 비밀 파일 읽기 (`.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `credentials*.json`, `.npmrc`, `.pypirc`) | 키나 비밀번호가 대화에 드러납니다 | 확인 창 | 거부 |
-| 커밋 전 시크릿 스캔 (`git commit` 시 스테이징된 비밀 파일, 개인키, 주요 API 키·토큰, JWT, URL 자격증명; `node guard-hook.js --scan-staged`로 직접 실행 가능) | 비밀번호나 키가 Git 이력에 남습니다 | 확인 창 | 거부 |
+| 커밋·push 전 시크릿 스캔 (`git push` 시에는 아직 원격에 없는 커밋의 추가된 줄과 커밋 메시지도 확인; `git commit` 시 스테이징된 비밀 파일, 개인키, 주요 API 키·토큰, JWT, URL 자격증명; `node guard-hook.js --scan-staged`로 직접 실행 가능) | 비밀번호나 키가 Git 이력에 남습니다 | 확인 창 | 거부 |
 
 전체 17개 가드 규칙, 점검기, 테스트 및 한계(깨지는 조건)는 [docs/defense-inventory.md](docs/defense-inventory.md)에 정리되어 있습니다.
 

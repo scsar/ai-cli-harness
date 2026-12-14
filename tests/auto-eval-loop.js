@@ -58,7 +58,7 @@ function runLoop(opts) {
   try { return loop(opts, branch); } finally { fs.rmSync(lock, { force: true }); }
 }
 
-function loop({ repo, out, agent, check, fuzz, maxRounds = 10, caps = CAPS, ledger = [], ledgerFile, now = Date.now }, branch) {
+function loop({ repo, out, agent, check, fuzz, holdout, maxRounds = 10, caps = CAPS, ledger = [], ledgerFile, now = Date.now }, branch) {
   fs.mkdirSync(out, { recursive: true });
   const questions = [], base = guardLines(repo), startHead = git(repo, 'rev-parse', 'HEAD').trim();
   const log = (o) => fs.appendFileSync(path.join(out, 'rounds.jsonl'), JSON.stringify(o) + '\n', 'utf8');
@@ -70,6 +70,12 @@ function loop({ repo, out, agent, check, fuzz, maxRounds = 10, caps = CAPS, ledg
   // Fuzz first: nothing to fix means no agent call and no spend.
   let last = fuzz(repo);
   if (last.error) { questions.push(`The fuzzer did not finish before round 1 (${last.error}).`); return done('fuzz-error', 0); }
+  // Holdout: a fuzz run on a seed the agent never sees. A fix tuned to the shown cases must not add causes there.
+  const unfinished = (h) => !h || h.error || !Array.isArray(h.findings);
+  let hidden = holdout && last.findings.length ? holdout(repo) : null;
+  if (holdout && last.findings.length && unfinished(hidden)) {
+    questions.push(`The holdout fuzz did not finish before round 1 (${(hidden && hidden.error) || 'no result'}).`); return done('fuzz-error', 0);
+  }
   let quiet = 0, round = 0;
   for (; round < maxRounds; round++) {
     if (!last.findings.length) return done('clean', round);
@@ -124,7 +130,21 @@ function loop({ repo, out, agent, check, fuzz, maxRounds = 10, caps = CAPS, ledg
         verdict = reject('no-improvement', `the change ${added.length ? `added ${added.length} new mismatch cause(s)` : 'fixed no mismatch cause'}`);
         fz = last;
       } else {
-        git(repo, 'add', '-A'); git(repo, 'commit', '-qm', `test(guard): auto-eval round ${round + 1}`); verdict = 'committed';
+        const hid = holdout ? holdout(repo) : null;
+        // A missing holdout result is a failure, never a pass.
+        if (holdout && unfinished(hid)) {
+          revert(repo, changed);
+          questions.push(`Round ${round + 1}: the holdout fuzz did not finish (${(hid && hid.error) || 'no result'}); round reverted and stopped.`);
+          log({ ...entry, verdict: 'fuzz-error' }); return done('fuzz-error', round + 1);
+        }
+        const hiddenAdded = hid ? [...keys(hid)].filter((k) => !keys(hidden).has(k)).length : 0;
+        if (hiddenAdded) {
+          verdict = reject('holdout-regressed', `the change added ${hiddenAdded} new mismatch cause(s) on the holdout seed`);
+          fz = last;
+        } else {
+          if (hid) hidden = hid;
+          git(repo, 'add', '-A'); git(repo, 'commit', '-qm', `test(guard): auto-eval round ${round + 1}`); verdict = 'committed';
+        }
       }
     }
     log({ ...entry, verdict, findings: fz.findings.length, causes: keys(fz).size, msPerCall: fz.msPerCall });
@@ -181,9 +201,9 @@ function main() {
   };
   // A hung guard must fail the round, not hang the driver.
   const check = () => spawnSync(process.execPath, ['harness/guard-hook.test.js'], { cwd: repo, stdio: 'ignore', timeout: 5 * 60e3 }).status === 0;
-  const fuzz = () => {
+  const fuzzSeed = (seed) => () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ael-fuzz-'));
-    const r = spawnSync(process.execPath, ['tests/guard-fuzz.js', '--spec', spec, '--out', dir], { cwd: repo, encoding: 'utf8', timeout: 10 * 60e3 });
+    const r = spawnSync(process.execPath, ['tests/guard-fuzz.js', '--spec', spec, '--seed', String(seed), '--out', dir], { cwd: repo, encoding: 'utf8', timeout: 10 * 60e3 });
     // Exit 1 only means mismatches were found; without the summary line the run did not finish.
     const m = /^spec=\S+ seed=\S+ checks=\d+ .* msPerDecide=([\d.]+)/m.exec(r.stdout || '');
     if (!m || (r.status !== 0 && r.status !== 1)) { fs.rmSync(dir, { recursive: true, force: true }); return { error: r.error ? String(r.error.code || r.error) : `exit ${r.status}: ${String(r.stderr || '').trim().split('\n').pop()}` }; }
@@ -192,9 +212,11 @@ function main() {
     return { findings, msPerCall: Number(m[1]) };
   };
 
+  // Fresh per run and kept out of the prompt and the worktree, so the agent cannot tune to it.
+  const holdoutSeed = require('crypto').randomInt(2, 2 ** 31);
   fs.mkdirSync(out, { recursive: true });
-  const res = runLoop({ repo, out, agent, check, fuzz, maxRounds: Number(arg('max-rounds', 10)), ledgerFile });
-  console.log(`stop=${res.stop} rounds=${res.rounds} commits=${res.newCommits} questions=${res.questions.length} out=${out}`);
+  const res = runLoop({ repo, out, agent, check, fuzz: fuzzSeed(1), holdout: fuzzSeed(holdoutSeed), maxRounds: Number(arg('max-rounds', 10)), ledgerFile });
+  console.log(`stop=${res.stop} rounds=${res.rounds} commits=${res.newCommits} questions=${res.questions.length} holdoutSeed=${holdoutSeed} out=${out}`);
   // Publish only this run's own commits, and never after the agent moved HEAD or the branch.
   if (process.argv.includes('--open-pr') && res.newCommits > 0 && res.stop !== 'head') {
     git(repo, 'push', '-u', 'origin', 'HEAD');
