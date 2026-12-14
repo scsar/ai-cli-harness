@@ -28,7 +28,7 @@
 
 | 방어 대상 | 위치 | 증명 테스트 | 깨지는 조건 / 한계 |
 |---|---|---|---|
-| 매 턴 핵심 규칙 재주입 | `harness/harness-reminder.js`, `harness-reminder.*.md` | `tests/rules-consistency.test.ps1`, `tests/blocks.test.ps1` | CLI 업데이트로 `hooks.json`/`settings.json`이 덮어써지거나 Codex 훅 신뢰가 풀리면 미실행 |
+| 매 턴 핵심 규칙 재주입, 압축 직후 규칙+작업 상태 재주입 | `harness/harness-reminder.js`, `harness-reminder.*.md` | `tests/rules-consistency.test.ps1`, `tests/blocks.test.ps1`, `tests/reminder.test.js` | CLI 업데이트로 `hooks.json`/`settings.json`이 덮어써지거나 Codex 훅 신뢰가 풀리면 미실행(`sync-harness.ps1`이 CLI별 마지막 실행 시각 표시). agy는 압축 이벤트가 없어 압축 재주입 없음 |
 | 3개 CLI 규칙 동기화 + 훅 등록·Codex 신뢰·미검증 범위(`SKIPPED`/`UNKNOWN`) 점검 | `harness/sync-harness.ps1`, `harness/check-codex-hooks.js`, `app/harness-manager.ps1` | `tests/install-overlay.test.ps1`, `tests/windows-app.test.ps1` | Claude·agy는 훅 등록 문자열만 확인하며 실제 런타임 실행 여부는 각 CLI 대화에서 확인 필요. `codex` 미감지 시 `UNKNOWN` 출력 |
 | 훅 오류 시 호스트 중단 방지 + 실패 로그 기록 | `harness/guard-hook.js` (`guard-error`, `--summary`) | `harness/guard-hook.test.js` | 가드 자체 예외 시 호스트를 막지 않고 허용(fail-open)하므로 `guard-log.jsonl`의 `guard-error` 경고를 `점검하기.bat`에서 확인해야 함 |
 | 세션 중도 모델 전환 사후 점검 | `tools/check-model-drift.js` (`--transcript`, `--expect`) | `tests/model-drift.test.js` | 자동 런타임 차단이 아닌 수동 사후 CLI 점검 도구. 턴별 모델 필드가 없는 스트림(`codex exec --json`, `agy`)이나 읽기 불가 파일은 통과시키지 않고 `UNKNOWN`(exit 2) 반환 |

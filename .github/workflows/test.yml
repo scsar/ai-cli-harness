@@ -25,6 +25,8 @@ jobs:
         run: node tests/auto-eval-loop.test.js
       - name: Codex trust check (self-test)
         run: node harness/check-codex-hooks.js --self-test
+      - name: Reminder hook (per turn, compact rehydration, fire log)
+        run: node tests/reminder.test.js
       - name: Model drift audit (self-test)
         run: node tests/model-drift.test.js
       - name: Install + CLAUDE.local.md overlay (temp homes)

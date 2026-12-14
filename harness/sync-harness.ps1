@@ -115,6 +115,9 @@ $scopeSuffix = if ($scope.Count) { " ($($scope -join '; '))" } else { '' }
 if ($warn -eq 0 -and $unknown.Count -eq 0) { "hooks OK$scopeSuffix" }
 elseif ($warn -eq 0) { "hooks UNKNOWN$scopeSuffix" }
 else { "$warn warning(s)$scopeSuffix" }
+# Registered is not running: when each CLI's reminder hook last fired (from reminder-log.jsonl).
+$reminderJs = Join-Path $HomeDir '.claude\harness-reminder.js'
+if (Test-Path $reminderJs) { & node $reminderJs --summary 2>$null }
 # What the guard blocked lately (from guard-log.jsonl); shows where false positives pile up.
 $guardJs = Join-Path $HomeDir '.claude\guard-hook.js'
 if (Test-Path $guardJs) {
