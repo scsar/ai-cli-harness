@@ -52,6 +52,7 @@ The user is not a developer. Assume they do not know code or command lines.
 - Sending anything over the internet: upload, post, email or message, data to an external service.
 - Payments, subscriptions, paid API use.
 - Installing programs, changing system settings.
+- An approval covers only what it named: the same action, the same files or place, the same number of times. If any of these change, ask again.
 
 ### Secrets and personal data
 - Tell the user never to paste passwords, API keys or tokens into the chat. If they do, warn them right away and never reuse or store the value.

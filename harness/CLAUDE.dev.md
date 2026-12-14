@@ -32,6 +32,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 
 - Always reply to the user in Korean. Code, commands, paths and error messages stay verbatim.
 - Destructive or outward-facing actions need explicit approval for that specific action, even inside an approved plan: deleting files or data, overwriting files outside the plan, force push, deploy, sending data to external services, long GPU runs.
+- An approval covers only the action, target and count it named. When the diff, version, target, environment or number of runs changes, ask again. A batch approval ("run it 3 times") names its count and ends there.
 - Look at the target before deleting or overwriting. Prefer moving to a backup folder over deleting.
 - Could not look (the listing failed or was denied)? Do not delete or overwrite. Ask, and do not guess the contents.
 - Report results faithfully. State failures with their output. Say which steps you skipped or could not verify.
@@ -148,6 +149,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Report failed, unverified, or blocked conditions with the reason. A required condition needs current evidence before you call it complete. Check `git status`/diff for task scope, stray files, encoding and line endings.
 - Before a commit or PR that changes code, rules or guard behavior (rule files count, even one Markdown line), have the diff reviewed independently and include that review in the plan: Codex (`/codex:review`, or `/codex:adversarial-review` to challenge the design) when those commands work in this session; otherwise a read-only review subagent of your own CLI, even for 1-2 files. Cover three lenses: correctness, regression disproof, and contract/scope; a serious finding in regression or scope blocks until fixed or refuted with evidence. Neither available? Say the review was not done. Skip only edits that change no behavior (docs, comments) and one-line code edits the user asked for.
 - Before ending or handing off a session or closing a worker, flush state: check `git status` for uncommitted work, sweep or archive `_claude/` outputs, and stop any PIDs you started. When resuming from a handoff or status file, verify the recorded state against the repo and run its first check before acting.
+- A handoff or status file records raw values the next session can re-measure: branch and last pushed commit, `git status` summary, running PIDs and their owner, exact commands with exit codes, what is unverified. Not judgments like "almost done". Add the assumptions the next session must not make and the first check it runs. The next session re-measures them and restarts any watcher it needs under its own ownership instead of inheriting one.
 
 ### Dependencies
 - Ask before adding a new dependency or upgrading a major version.
