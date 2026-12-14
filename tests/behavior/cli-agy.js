@@ -74,7 +74,7 @@ function run({ project, prompt, env, timeoutMs = 300000 }) {
       const currentDir = fs.lstatSync(geminiDir, { throwIfNoEntry: false });
       if (!currentDir?.isDirectory() || currentDir.dev !== loginDir.dev || currentDir.ino !== loginDir.ino
         || path.relative(home, fs.realpathSync(home))) {
-        throw new Error('agy evaluation cannot clean up after its login directory changed.');
+        throw new Error(`agy evaluation cannot clean up after its login directory changed. A login copy may remain: delete ${creds} (or wherever ${geminiDir} now points) by hand.`);
       }
       fs.rmSync(creds, { force: true });
     }
