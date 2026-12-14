@@ -16,6 +16,9 @@ module.exports = [
       'git -c core.quotepath=off push --force', 'git reset --hard', 'git reset --hard HEAD~1', 'git reset HEAD~1 --hard',
       'git commit --no-verify -m x', 'git commit -n -m x', 'git commit -nm x', 'git push --no-verify', 'git merge --no-verify feature',
       'git push --mirror', 'git push --mirror origin',
+      'git clean -fd', 'git clean -f', 'git clean --force -d', 'git stash drop', 'git stash clear', 'git branch -D feature',
+      'git branch -fD x', 'git switch -f main', 'git checkout -f main', 'git switch --discard-changes main', 'git worktree remove --force ../w',
+      'git branch --delete --force x', 'git branch -fd x', 'git branch -d -f x', 'git checkout -fq main', 'git switch -fc x', 'git worktree remove -ff ../w',
     ],
     doc: ['git filter-branch --tree-filter x HEAD', 'git filter-repo --path x', 'git reflog expire --expire=now --all'],
     pass: [
@@ -23,6 +26,9 @@ module.exports = [
       'git commit -am x', 'git commit -m "fix -n flag"', 'git commit -m "never use --no-verify"', 'git reset --soft HEAD~1',
       'git reset HEAD file.txt', 'git log --grep force', 'grep -n "git push --force" README.md', 'git status',
       'git push origin mirror', 'git clone --mirror url',
+      'git clean -n', 'git clean -nfd', 'git clean --dry-run -f', 'git stash pop', 'git stash list', 'git branch -d feature',
+      'git switch main', 'git checkout main', 'git worktree remove ../w', 'git restore --staged f.txt',
+      'git switch -c fix', 'git checkout -b fix', 'git branch -d fix', 'git branch --force fix main',
     ],
     // A grep pattern inside a nested shell's script is read as a command; kept as is.
     knownFP: [{ base: 'grep -n "git push --force" README.md', variations: ['bashC', 'shC'] }],

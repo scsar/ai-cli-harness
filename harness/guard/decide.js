@@ -1,6 +1,6 @@
 const { ruleOn } = require('./settings');
 const { UNITY_EXT, PS_WRITE, SED_INPLACE, GIT_RISKY, patchPaths, PATCH_REPLACES, isSecret, glueQuoted, readsSecret, scan, dropProse, dropProseKeepPaths, RUNS_GUARD_SWITCH, isHarnessFile, normalize } = require('./shell');
-const { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets } = require('./checks');
+const { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, discardedChanges } = require('./checks');
 const { maskSecrets } = require('./log');
 
 // Claude permission modes in which an "ask" is approved without showing the user a prompt (auto mode's classifier,
@@ -44,6 +44,12 @@ function decide(input, host = 'claude', opts = {}) {
   if (on('git-risky') && n.cmd) {
     for (const [re, name] of GIT_RISKY) {
       if (scan(n.cmd, (c) => re.test(dropProse(c, true)))) return [ask, `Harness: ${name} needs explicit user approval for this specific action.${self}`, 'git-risky'];
+    }
+    if (/\bgit\b/i.test(n.cmd)) {
+      const paths = guardPaths(input);
+      let found = '';
+      scan(n.cmd, c => { found = found || discardedChanges(c, paths); return false; }, c => c);
+      if (found) return [ask, maskSecrets(`Harness: ${found} needs explicit user approval for this specific action.${self}`), 'git-risky'];
     }
   }
   if (on('harness-self') && ((n.writePaths || []).some(isHarnessFile) || (n.cmd && scan(n.cmd, (c) => writeTargets(c, true).some(isHarnessFile) || RUNS_GUARD_SWITCH.test(c), dropProseKeepPaths))))
