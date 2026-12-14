@@ -50,6 +50,15 @@ const ops = {
     list.push({ hooks: [{ type: 'command', command: hookCommand(), timeout: 10 }] });
     finish(true, 'reminder hook', j);
   },
+  // Claude settings.json / Codex hooks.json: hooks.SessionStart[] group, after compaction only (reminder + task state)
+  'compact-hook': () => {
+    const j = readJson();
+    j.hooks = j.hooks || {};
+    const list = (j.hooks.SessionStart = j.hooks.SessionStart || []);
+    if (hasReminder(list)) return finish(false, 'compact hook');
+    list.push({ matcher: 'compact', hooks: [{ type: 'command', command: `${hookCommand()} compact`, timeout: 10 }] });
+    finish(true, 'compact hook', j);
+  },
   // agy hooks.json: named hook with PreInvocation
   'agy-hook': () => {
     const j = readJson();

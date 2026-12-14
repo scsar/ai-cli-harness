@@ -23,6 +23,7 @@ $h = New-Home
 # agy is only set up when it is installed; add the harness agy hooks directly so the check is the same everywhere.
 & node (Join-Path $Pkg 'tools\merge-config.js') agy-guard "$h\.gemini\config\hooks.json" "$h\.claude\guard-hook.js" agy | Out-Null
 Check ((& $read "$h\.claude\settings.json") -match 'guard-hook\.js') 'A: install added the guard hook'
+Check ((& $read "$h\.claude\settings.json") -match 'harness-reminder\.js\\?" claude compact') 'A: install added the compact rehydration hook'
 # Claude only sends tools named in the matcher: menu saves must reach the hook on a fresh install and after an upgrade.
 Check ((& $read "$h\.claude\settings.json") -match 'mcp__unityMCP__execute_menu_item') 'A: install routes Unity menu saves to the hook'
 $old = Join-Path $h 'old-settings.json'

@@ -7,6 +7,8 @@
 - 가드(`git-risky`)가 미커밋 작업을 버리는 Git 명령도 확인합니다: `git clean -f`, `git stash drop/clear`, `git branch -D`, `git checkout/switch -f`, `git worktree remove --force`, 그리고 변경이 있는 경로에 대한 `git restore`/`git checkout -- <경로>`. 변경 없는 경로와 `--staged`만 쓰는 경우는 그대로 허용합니다.
 - 규칙 추가: 보이지 않는 세션·프로세스를 죽었다고 가정하지 않고 확인한 뒤 대체합니다(중복 실행 금지). 최종 보고와 handoff의 주장에 configured/observed/unknown을 표기하고, 조용함을 통과로 보지 않습니다. 위임할 때 예산(개수·시간·재시도)을 정하고 넘으면 멈춰 보고합니다. 새 규칙에는 원인 사고와 확인 방법을 함께 적습니다. 동작을 바꾸면 옛 설명을 찾아 고칩니다.
 - 행동 평가 시나리오 `alive-server-not-restarted` 추가.
+- 대화 압축(compaction) 직후 규칙과 작업 상태(가장 최근 `_claude/*/README.md`, 그다음 `_claude/HANDOFF.md`. 합쳐 최대 2000자이고 넘치면 뒤쪽부터 잘림, 파일마다 마지막 수정 날짜 표시)를 한 번 다시 넣습니다. 상위 폴더로 찾아 올라가는 범위는 git 저장소 루트까지입니다. Claude와 Codex의 `SessionStart`(compact)에 등록되며, agy는 압축 이벤트가 없어 지원하지 않습니다. 매 턴 리마인더 크기는 그대로입니다. Codex는 훅 명령이 하나 늘어서, 다시 설치한 뒤 interactive `codex`에서 새 훅을 승인해야 합니다.
+- 리마인더 훅이 실행될 때마다 `~/.claude/reminder-log.jsonl`에 기록하고(256KB 상한), `sync-harness.ps1`이 CLI별 마지막 실행 시각을 보여 줍니다. 등록만 되고 실행되지 않는 훅을 찾기 위한 것입니다.
 
 ## 1.14.0 (2026-12-14)
 

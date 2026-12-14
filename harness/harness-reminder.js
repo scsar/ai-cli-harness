@@ -1,13 +1,59 @@
 // Re-inject the harness reminder each turn so long sessions do not drift.
-// Usage: node harness-reminder.js <claude|codex|agy>
+// Usage: node harness-reminder.js <claude|codex|agy> [compact]   (compact: SessionStart after compaction)
+//        node harness-reminder.js --summary   (last fire per host, from reminder-log.jsonl)
 // Never fails the host: on any error it prints {} and logs to stderr.
 const fs = require('fs');
 const path = require('path');
 
 const host = process.argv[2];
+const compact = process.argv[3] === 'compact';
+const LOG = path.join(__dirname, 'reminder-log.jsonl');
+const STATE_MAX = 2000;
+
+// One line per fire, so sync can tell a registered hook from one that runs. Capped: halved past 256 KB.
+function logFire(event) {
+  try {
+    fs.appendFileSync(LOG, JSON.stringify({ ts: new Date().toISOString(), host, event }) + '\n');
+    if (fs.statSync(LOG).size > 256 * 1024) {
+      const lines = fs.readFileSync(LOG, 'utf8').split('\n').filter(Boolean);
+      fs.writeFileSync(LOG, lines.slice(-Math.floor(lines.length / 2)).join('\n') + '\n');
+    }
+  } catch (e) { process.stderr.write(`harness-reminder: cannot write ${LOG} (${e.message})\n`); }
+}
+
+// After compaction: the newest task status file, then the nearest _claude/HANDOFF.md (up to the repo root), capped at STATE_MAX chars.
+// The status file goes first: it is rewritten per task, while a HANDOFF can be long and stale and would fill the cap.
+function taskState(cwd) {
+  let dir = path.resolve(cwd || process.cwd());
+  for (;;) {
+    const root = path.join(dir, '_claude');
+    if (fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) {
+      const mtime = f => fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs || 0;
+      const tasks = fs.readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory() && d.name !== 'archive')
+        .map(d => path.join(root, d.name, 'README.md')).filter(f => mtime(f)).sort((a, b) => mtime(b) - mtime(a));
+      let out = '';
+      for (const f of [...tasks.slice(0, 1), path.join(root, 'HANDOFF.md')]) {
+        try { out += `--- ${f} (last written ${new Date(mtime(f)).toLocaleDateString('sv')}) ---\n${fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').trim()}\n`; } catch { /* missing or unreadable: skip */ }
+      }
+      if (out.length <= STATE_MAX) return out;
+      // never end on half a surrogate pair: JSON would carry a lone \ud8xx
+      const cut = /[\uD800-\uDBFF]/.test(out[STATE_MAX - 1]) ? STATE_MAX - 1 : STATE_MAX;
+      return out.slice(0, cut) + `\n[cut at ${STATE_MAX} chars: read the files]`;
+    }
+    // the repo root ends the search: a parent folder's _claude belongs to other work
+    const up = path.dirname(dir);
+    if (up === dir || fs.existsSync(path.join(dir, '.git'))) return '';
+    dir = up;
+  }
+}
 const fail = (msg) => { process.stderr.write(`harness-reminder: ${msg}\n`); process.stdout.write('{}'); };
 
-if (!['claude', 'codex', 'agy'].includes(host)) {
+if (host === '--summary') {
+  const last = {};
+  try { for (const line of fs.readFileSync(LOG, 'utf8').split('\n')) { try { const r = JSON.parse(line); last[`${r.host} ${r.event}`] = r.ts; } catch {} } } catch {}
+  const keys = Object.keys(last).sort();
+  console.log(keys.length ? `reminder last fired: ${keys.map(k => `${k} ${last[k]}`).join(', ')}` : 'reminder last fired: never (no reminder-log.jsonl yet)');
+} else if (!['claude', 'codex', 'agy'].includes(host)) {
   fail(`unknown host "${host}"`);
 } else {
   let input = {};
@@ -38,9 +84,15 @@ if (!['claude', 'codex', 'agy'].includes(host)) {
       if (n === undefined || n === null || Number(n) === 0) {
         out = { injectSteps: [{ systemMessage: { systemMessage: text } }] };
       }
+    } else if (compact) {
+      let state = '';
+      try { state = taskState(input.cwd); } catch (e) { process.stderr.write(`harness-reminder: cannot read task state (${e.message})\n`); }
+      const ctx = text.trimEnd() + (state ? '\n\nContext was compacted. Task state as last written (claims: re-measure git status, PIDs and checks before acting):\n' + state : '');
+      out = { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: ctx } };
     } else {
       out = { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } };
     }
+    if (Object.keys(out).length) logFire(compact ? 'compact' : 'prompt');
     process.stdout.write(JSON.stringify(out));
   }
 }

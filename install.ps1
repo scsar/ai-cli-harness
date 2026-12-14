@@ -354,6 +354,8 @@ Step '3/5 알림 훅, 안전 훅 등록'
 $js = Join-Path $p.claudeDir 'harness-reminder.js'
 Merge prompt-hook $p.claudeSettings $js claude
 if ($has.codex) { Merge prompt-hook $p.codexHooks $js codex }
+Merge compact-hook $p.claudeSettings $js claude
+if ($has.codex) { Merge compact-hook $p.codexHooks $js codex }
 if ($has.agy)   { Merge agy-hook    $p.agyHooks   $js agy }
 $guard = Join-Path $p.claudeDir 'guard-hook.js'
 Merge guard-hook $p.claudeSettings $guard claude
