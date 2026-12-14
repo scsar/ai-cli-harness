@@ -76,9 +76,11 @@ foreach ($rel in '.codex\AGENTS.md', '.gemini\GEMINI.md') {
 }
 
 # Check: tool updates (Orca, CLI) may rewrite hook files and drop our hooks. Warn only; never auto-repair.
+$skipped = @()
+$unknown = @()
 foreach ($rel in '.claude\settings.json', '.codex\hooks.json', '.gemini\config\hooks.json') {
     $f = Join-Path $HomeDir $rel
-    if (-not (Test-Path (Split-Path $f))) { continue }  # CLI not installed
+    if (-not (Test-Path (Split-Path $f))) { $skipped += $rel.Split('\')[0]; continue }  # CLI not installed
     if (-not (Test-Path $f)) { "WARN missing hook file: $f"; $warn++; continue }
     $text = Get-Content $f -Raw
     foreach ($hook in 'harness-reminder.js', 'guard-hook.js') {
@@ -93,13 +95,26 @@ else {
 }
 # Codex silently skips hooks it has not trusted; ask Codex itself (hooks/list) instead of recomputing its hash.
 $trust = Join-Path $HomeDir '.claude\check-codex-hooks.js'
-if ((Test-Path (Join-Path $HomeDir '.codex\hooks.json')) -and (Get-Command codex -ErrorAction SilentlyContinue)) {
-    if (-not (Test-Path $trust)) { "WARN missing $trust"; $warn++ }
+if (Test-Path (Join-Path $HomeDir '.codex\hooks.json')) {
+    if (-not (Get-Command codex -ErrorAction SilentlyContinue)) {
+        "UNKNOWN codex hook trust: codex CLI not on PATH"
+        $unknown += 'codex-trust'
+    } elseif (-not (Test-Path $trust)) { "WARN missing $trust"; $warn++ }
     else {
-        foreach ($line in @(& node $trust $HomeDir 2>&1)) { "$line"; if ("$line" -like 'WARN*') { $warn++ } }
+        foreach ($line in @(& node $trust $HomeDir 2>&1)) {
+            "$line"
+            if ("$line" -like 'WARN*') { $warn++ }
+            elseif ("$line" -like 'note: could not check*' -and $unknown -notcontains 'codex-trust') { $unknown += 'codex-trust' }
+        }
     }
 }
-if ($warn -eq 0) { "hooks OK" } else { "$warn warning(s)" }
+$scope = @()
+if ($skipped.Count) { $scope += "skipped: $($skipped -join ', ')" }
+if ($unknown.Count) { $scope += "unknown: $($unknown -join ', ')" }
+$scopeSuffix = if ($scope.Count) { " ($($scope -join '; '))" } else { '' }
+if ($warn -eq 0 -and $unknown.Count -eq 0) { "hooks OK$scopeSuffix" }
+elseif ($warn -eq 0) { "hooks UNKNOWN$scopeSuffix" }
+else { "$warn warning(s)$scopeSuffix" }
 # What the guard blocked lately (from guard-log.jsonl); shows where false positives pile up.
 $guardJs = Join-Path $HomeDir '.claude\guard-hook.js'
 if (Test-Path $guardJs) {

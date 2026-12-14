@@ -46,7 +46,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
    | `web` | 웹 개발 | 비밀 값을 브라우저에 노출되는 환경 변수에 넣지 않습니다. DB 작업 전에는 어느 DB에 연결되어 있는지 먼저 확인하고, 이미 적용된 마이그레이션은 고치지 않습니다. 수정한 뒤에는 실행 중인 앱에서 직접 확인합니다 | DB 초기화나 `DROP TABLE`, 운영 배포나 패키지 배포 전에 확인을 받습니다 |
    | `data` | 데이터 분석, 머신러닝 | 원본 데이터는 읽기만 하고, 분석 전에 데이터 형태부터 확인합니다. 데이터를 합치기 전후로 행 수를 비교하고, 전처리 전에 학습용과 검증용 데이터를 나눕니다. 노트북은 새 커널에서 처음부터 다시 실행해 봅니다 | 기존 CSV·TSV·Parquet에 결과를 덮어쓰기 전에 확인합니다(`data-overwrite`) |
    | `unity` | Unity 개발 | 씬과 프리팹은 직접 고치지 않고, unityMCP를 쓰는 방법 등을 따릅니다 | `.unity`, `.prefab`, `.asset`, `.meta`를 직접 고치려고 하면 막습니다 |
-   | `autonomous` | 자율형 진행 (개발자용만) | 되돌릴 수 있는 로컬 작업은 먼저 하고 결과를 보여줍니다. 지우기, 배포, 외부 전송, 훅·권한 변경은 그대로 먼저 묻습니다. 계획 승인 규칙 대신 들어갑니다. 안전 훅이 막으면 다른 방법으로 우회하지 않고 '막힘'으로 기록합니다. 고르면 `meeting`은 자동으로 켜지지 않고, pstack 플러그인이 함께 설치됩니다(Claude만) | 없음 (안전 훅은 그대로) |
+   | `autonomous` | 자율형 진행 (개발자용만) | 되돌릴 수 있는 로컬 작업은 먼저 하고 결과를 보여줍니다. 지우기, 배포, 외부 전송, 훅·권한 변경은 그대로 먼저 묻습니다. 계획 승인 규칙 대신 들어갑니다. 검토 지적은 확인해서 바로 고치고, 막힌 일은 기록한 뒤 다음 일로 넘어가며, 질문은 마지막 보고에 모읍니다. 커밋은 작업 브랜치에만 하고 push·PR은 먼저 묻습니다. 안전 훅이 막으면 다른 방법으로 우회하지 않고 '막힘'으로 기록합니다. 고르면 `meeting`은 자동으로 켜지지 않고, pstack 플러그인이 함께 설치됩니다(Claude만) | 없음 (안전 훅은 그대로) |
    | `meeting` | 긴 작업 (개발자용을 고르면 자동으로 체크) | 대화가 길어지거나 방향이 바뀔 때 멈추고 목표, 한 일, 남은 결정을 짧게 정리해 묻습니다("회의"). 1.5.0 전에는 모든 규칙에 들어 있었습니다 | 없음 |
 
 3. **Strict 모드**: Claude 자체 차단 규칙을 한 겹 더 겁니다(아래 "엄격 모드" 참고).
@@ -236,6 +236,9 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 | `git push --force`(`+브랜치` 형태 포함), `reset --hard`, `--no-verify`, `--no-gpg-sign` | 되돌리기 어렵습니다 | 확인 창 | 거부 |
 | 하네스 자신의 파일을 고치거나 지우는 것: 훅 설정(`.claude/settings*.json`(프로젝트 폴더 포함), `.codex/hooks.json`·`config.toml`, `.gemini/config/hooks.json`, `.gemini/antigravity-cli/settings.json`), 사용자 폴더의 `guard-hook.js`·`harness-reminder.*`·`CLAUDE.md`·`AGENTS.md`·`GEMINI.md` 등. 편집 도구와 `>`·`cp`·`mv`·`rm`·`Remove-Item`이 대상이며, 읽기와 밖으로 백업 복사는 괜찮습니다. 내 규칙(`CLAUDE.local.md`)은 막지 않습니다 | AI가 훅을 끄거나 규칙을 지우면 나머지 보호가 모두 사라집니다 | 확인 창 | 거부 |
 | 비밀 파일 읽기 (`.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `credentials*.json`, `.npmrc`, `.pypirc`) | 키나 비밀번호가 대화에 드러납니다 | 확인 창 | 거부 |
+| 커밋 전 시크릿 스캔 (`git commit` 시 스테이징된 비밀 파일, 개인키, 주요 API 키·토큰, JWT, URL 자격증명; `node guard-hook.js --scan-staged`로 직접 실행 가능) | 비밀번호나 키가 Git 이력에 남습니다 | 확인 창 | 거부 |
+
+전체 17개 가드 규칙, 점검기, 테스트 및 한계(깨지는 조건)는 [docs/defense-inventory.md](docs/defense-inventory.md)에 정리되어 있습니다.
 
 **Claude 자동 모드에서는 "확인 창"이 "거부"로 바뀝니다.** 자동 모드(`auto`)나 묻지 않는 모드(`dontAsk`, `bypassPermissions`)에서는 확인 창이 사용자에게 보이지 않고 자동으로 넘어가 버리기 때문입니다. 그래서 이 모드에서는 거부한 뒤 "필요하면 직접 실행해 주세요"라고 안내합니다. 기본 모드와 편집 자동 승인 모드(`acceptEdits`)에서는 확인 창이 그대로 뜹니다.
 
@@ -299,7 +302,7 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `harness/CLAUDE.dev.md` | `~/.claude/CLAUDE.base.md` | 개발자용 작업 규칙 |
 | `harness/blocks/*.md` | (규칙에 합쳐짐) | 분야 규칙(`office`, `web`, `data`, `unity`, `meeting`, `autonomous`). 고른 분야만 `<!-- BLOCKS -->` 줄 자리에 들어갑니다 |
 | (설치 때 생성) | `~/.claude/harness-blocks.json` | 고른 분야 목록. 안전 훅이 이 파일을 읽어 분야별 규칙을 켭니다 |
-| `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 매 턴 다시 알려주는 핵심 규칙 8줄, `meeting`을 고르면 한 줄 추가, `autonomous`를 고르면 2번 줄(계획 승인)을 바꿈 (dev와 unity는 같은 파일) |
+| `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 매 턴 다시 알려주는 핵심 규칙 8줄, `meeting`을 고르면 한 줄 추가, `autonomous`를 고르면 2번 줄(계획 승인)과 6번 줄(막힘)을 바꿈 (dev와 unity는 같은 파일) |
 | `harness/guard-hook.js` | `~/.claude/` | 안전 훅. 위험한 명령을 실행 전에 막습니다. 판정은 아래 `guard/` 파일들이 합니다 |
 | `harness/guard/*.js`, `harness/guard/config.json` | `~/.claude/guard/` | 안전 훅 본체: 명령 해석(`shell.js`), 검사 규칙(`checks.js`), 판정(`decide.js`), 기록(`log.js`), 설정 읽기(`settings.js`), 기본으로 꺼진 규칙 목록(`config.json`) |
 | `harness/guard-hook.test.js` | `~/.claude/` | 안전 훅 자체 점검 (`node guard-hook.test.js`) |

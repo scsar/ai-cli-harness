@@ -52,7 +52,7 @@ Check ($LASTEXITCODE -ne 0 -and [IO.File]::ReadAllText($file) -eq '{broken') 'br
 # Every rule name the script offers is one the guard knows.
 $names = [regex]::Matches([IO.File]::ReadAllText((Join-Path $Pkg 'guard-settings.ps1')), "(?m)^\s+'([a-z-]+)'\s+=") | ForEach-Object { $_.Groups[1].Value }
 $guard = [IO.File]::ReadAllText((Join-Path $Pkg 'harness\guard\decide.js'))
-Check ($names.Count -eq 16 -and -not ($names | Where-Object { $guard -notmatch "on\('$_'\)" })) 'rule names match the guard'
+Check ($names.Count -eq 17 -and -not ($names | Where-Object { $guard -notmatch "on\('$_'\)" })) 'rule names match the guard'
 # Default-off list and hint threshold come from harness\guard\config.json, which the guard reads too.
 $cfgOff = @(([IO.File]::ReadAllText((Join-Path $Pkg 'harness\guard\config.json')) | ConvertFrom-Json).defaultOff)
 Check ($cfgOff.Count -gt 0 -and -not ($cfgOff | Where-Object { ($list | Where-Object Name -eq $_).Enabled })) 'default-off rules from config.json show as off'

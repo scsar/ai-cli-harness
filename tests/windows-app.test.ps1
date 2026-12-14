@@ -122,6 +122,13 @@ try {
     $errorReport = Run Check @{ NoUpdateCheck = $true } 1
     Check ($errorReport.Contains('하네스를 먼저 설치하세요')) 'worker reports an actionable error after uninstall'
 
+    . (Join-Path (Split-Path $PSScriptRoot) 'tools\install-checks.ps1')
+    Check (Test-HarnessAttention "hooks UNKNOWN (unknown: codex-trust)") 'Test-HarnessAttention flags hooks UNKNOWN'
+    Check (Test-HarnessAttention "UNKNOWN codex hook trust: codex CLI not on PATH") 'Test-HarnessAttention flags UNKNOWN line'
+    Check (Test-HarnessAttention "note: could not check codex hook trust (simulated)") 'Test-HarnessAttention flags note: could not check'
+    Check (-not (Test-HarnessAttention "hooks OK (skipped: .codex, .gemini)`nNote: Codex re-approval is needed")) 'Test-HarnessAttention allows hooks OK with skipped CLIs'
+    Check (-not (Test-HarnessAttention "note: update check skipped (offline or GitHub unreachable)`nhooks OK")) 'Test-HarnessAttention allows offline update skip'
+
     if ($AppExe) {
         $process = Start-Process -FilePath (Resolve-Path -LiteralPath $AppExe).Path -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
         Check ($process.ExitCode -eq 0) 'single EXE extracts its bundle and opens the Windows app'

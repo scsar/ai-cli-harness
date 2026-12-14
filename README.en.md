@@ -25,7 +25,7 @@ Pick `basic` (non-developers) or `dev` (developers), then add domain blocks; eac
 | `web` | Web apps. Keep secrets out of browser-exposed env vars, print the target DB before touching it, never edit an applied migration | Asks before DB resets, `DROP TABLE` through a DB client, and production deploys or publishes (a standalone `--dry-run` flag is fine for both) |
 | `data` | Analysis and ML. Treat inputs as read-only, inspect data before analysis, compare row counts around joins, split before preprocessing | Asks before overwriting an existing CSV, TSV or Parquet file (`data-overwrite`) |
 | `unity` | Unity. Never hand-edit scenes or prefabs; use unityMCP | Blocks writing `.unity`, `.prefab`, `.asset`, `.meta` |
-| `autonomous` | Developer rules only. Reversible local work proceeds, then is reported; deletes, deploys, external sends and hook changes still ask first. No automatic `meeting`; installs the pstack plugin (Claude only). On a PC that uses Claude, with `-NoPlugins`, install stops unless pstack is already installed (user scope) | None (guard unchanged) |
+| `autonomous` | Developer rules only. Reversible local work proceeds, then is reported; verified review findings are fixed without asking, a stuck item is recorded as blocked and work moves on, questions wait for the final report; commits go to a work branch, push and PR ask first; deletes, deploys, external sends and hook changes still ask first. No automatic `meeting`; installs the pstack plugin (Claude only). On a PC that uses Claude, with `-NoPlugins`, install stops unless pstack is already installed (user scope) | None (guard unchanged) |
 | `meeting` | Long sessions (pre-checked for `dev` in the install window). Stop at a safe point and review goal, progress and open decisions with the user. Part of every rule set before 1.5.0 | None |
 
 Blocks you do not pick are turned off, both their rules and their guard checks.
@@ -115,7 +115,7 @@ uninstall never touch them (all in `%USERPROFILE%\.claude\`):
 - `harness-local.json`: `{"off": ["sed-inplace"], "allow": ["^git push --force origin my-branch$"]}`. `off` turns
   guard rules off (`ps-write`, `sed-inplace`, `root-delete`, `bulk-overwrite`, `office-binary`, `office-overwrite`,
   `data-overwrite`, `unity-file`, `unity-scene-change`, `git-risky`, `harness-self`, `db-destructive`, `deploy`,
-  `secret-read`, `external-upload`); `on` turns on `outside-project-write`, which is off by default; a command or path matching an `allow` regex (case-insensitive) passes.
+  `secret-read`, `secret-commit`, `external-upload`); `on` turns on `outside-project-write`, which is off by default; a command or path matching an `allow` regex (case-insensitive) passes.
   Edit it by hand, or double-click `안전장치-설정하기.bat` (`guard-settings.ps1`; `-Off`/`-On` for scripts) to toggle
   rules by number. The guard protects the file and refuses to let an agent run that switch, so only you can turn
   the guard off. A broken file or pattern is ignored.
@@ -131,5 +131,5 @@ uninstall never touch them (all in `%USERPROFILE%\.claude\`):
 
 ## Contributing, security, license
 
-[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) (Korean) ·
+[docs/defense-inventory.md](docs/defense-inventory.md) (Korean) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) (Korean) ·
 MIT, see [LICENSE](LICENSE).
