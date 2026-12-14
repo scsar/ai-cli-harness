@@ -2,7 +2,7 @@
 
 버전 번호는 `VERSION` 파일에 있고, 설치하면 `CLAUDE.md` 첫 줄에 기록됩니다.
 
-## 다음 버전 (작업 중)
+## 1.15.0 (2026-12-14)
 
 - 가드(`git-risky`)가 미커밋 작업을 버리는 Git 명령도 확인합니다: `git clean -f`, `git stash drop/clear`, `git branch -D`, `git checkout/switch -f`, `git worktree remove --force`, 그리고 변경이 있는 경로에 대한 `git restore`/`git checkout -- <경로>`. 변경 없는 경로와 `--staged`만 쓰는 경우는 그대로 허용합니다.
 - 규칙 추가: 보이지 않는 세션·프로세스를 죽었다고 가정하지 않고 확인한 뒤 대체합니다(중복 실행 금지). 최종 보고와 handoff의 주장에 configured/observed/unknown을 표기하고, 조용함을 통과로 보지 않습니다. 위임할 때 예산(개수·시간·재시도)을 정하고 넘으면 멈춰 보고합니다. 새 규칙에는 원인 사고와 확인 방법을 함께 적습니다. 동작을 바꾸면 옛 설명을 찾아 고칩니다.
