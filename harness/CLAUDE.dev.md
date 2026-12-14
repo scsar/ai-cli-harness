@@ -24,7 +24,9 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 
 ### pstack (optional: `-Pstack`; always with the autonomous block)
 - Use its skills and principles (e.g. `tdd`, `blast-radius`, `architect`, `interrogate`, `how`, `why`) for how to do the work. Claude Code: `/pstack:<name>`, Codex: `$pstack:<name>`.
-- How the work proceeds stays with this file: plan approval, questions, subagent limits, check-in meetings. Where pstack (e.g. `poteto-mode`, "never block on the human") says otherwise, this file wins.
+- pstack installed (Claude Code)? Non-trivial code work (feature, bug fix, refactoring, perf) follows the matching `poteto-mode` playbook even when the user did not type `/pstack:poteto-mode`: `Read` its `SKILL.md`, the Claude Code adapter it names and the playbook (the Skill tool refuses them). The main session traces, designs, reviews and verifies; a `pstack:poteto-agent` subagent writes the code; verification subagents use the `swarm workers` model. Pass `model` and `effort` from `~/.claude/rules/pstack-models.md` on every spawn. Trivial edits and 1-2 file fixes stay in the main session.
+- Name the delegation in the plan: playbook, each delegated task, its agent, model and effort, and its write scope. That plan approval covers those writers (Subagents and other agents).
+- How the work proceeds stays with this file: plan approval, questions, section 2 approvals, subagent limits, commits only when asked, check-in meetings. Where pstack (e.g. "never block on the human", "commit liberally", opening PRs, fan-out beyond the plan) says otherwise, this file wins.
 - The autonomous block ("Autonomous mode" below) is installed? It sets how the work proceeds instead; it wins over this section and over any "plan approval" wording in other blocks.
 - The user explicitly asks for an autonomous run ("run until done", "don't stop", `/loop`)? For that run only, proceed on reversible work and report at the end. Section 2 approvals still need an OK. A guard denial is a no: never retry the same action another way; record it as blocked.
 
