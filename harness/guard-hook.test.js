@@ -1083,3 +1083,31 @@ for (const [menu, protectedCall] of [['File/Save', true], ['Window/General/Conso
     fs.rmSync(nonRepo, { recursive: true, force: true });
   }
 }
+
+// git restore / checkout -- <path>: ask only when the path has uncommitted changes.
+{
+  const { execFileSync, spawnSync } = require('child_process');
+  if (spawnSync('git', ['--version'], { stdio: 'ignore' }).status === 0) {
+    const repo = fs.mkdtempSync(path.join(require('os').tmpdir(), 'guard-discard-'));
+    const git = (...args) => execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=T', ...args], { cwd: repo, stdio: 'pipe' });
+    const run = (command, host = 'claude') => decide({ cwd: repo, tool_name: 'Bash', tool_input: { command } }, host);
+    try {
+      git('init');
+      fs.writeFileSync(path.join(repo, 'dirty.txt'), 'a\n');
+      fs.writeFileSync(path.join(repo, 'clean.txt'), 'a\n');
+      git('add', '.');
+      git('commit', '-m', 'init');
+      fs.writeFileSync(path.join(repo, 'dirty.txt'), 'changed\n');
+      for (const c of ['git restore dirty.txt', 'git restore .', 'git checkout -- dirty.txt', 'git checkout HEAD -- dirty.txt', 'git checkout .',
+        'git restore --worktree --staged dirty.txt', 'git restore -s HEAD~0 dirty.txt', `cd "${repo}" && git restore dirty.txt`,
+        'git checkout dirty.txt', 'git checkout HEAD dirty.txt', 'git checkout ./']) {
+        assert.deepStrictEqual(run(c)?.slice(0, 1).concat(run(c)?.[2]), ['ask', 'git-risky'], c);
+      }
+      assert.strictEqual(run('git restore dirty.txt', 'codex')?.[0], 'deny');
+      for (const c of ['git restore clean.txt', 'git checkout -- clean.txt', 'git restore --staged dirty.txt', 'git checkout main', 'git checkout clean.txt', 'git checkout -b dirty.txt', 'echo "git restore dirty.txt"'])
+        assert.strictEqual(run(c), null, c);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  }
+}

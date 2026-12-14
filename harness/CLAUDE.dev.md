@@ -96,7 +96,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Use a subagent only when it saves main context or clearly saves time: broad searches, independent investigations in parallel. Not for 1-2 files, a known location, or steps that depend on each other.
 - Without asking: up to 2 read-only subagents per user request, using your CLI's own subagent tool (e.g. Claude's Explore type). Ask first, with how many, why, and what it saves: more than that, any that can write files, long runs, or another CLI or agent program (Codex, agy, Orca workers).
 - Tell the user in one line each time you start one (e.g. "서브에이전트 1개로 X 검색 중").
-- Put the constraints in the request: allowed files, forbidden edits, encoding, `_claude/` rule, read-only or not, commit/push authority (omitted = leave changes uncommitted), required evidence, and the result format you need.
+- Put the constraints in the request: allowed files, forbidden edits, encoding, `_claude/` rule, read-only or not, commit/push authority (omitted = leave changes uncommitted), required evidence, the result format you need, and a budget (count, time, retries). Over budget: stop and report, do not extend it yourself.
 - Parallel sessions and writers (subagents, Orca workers, `/swarm`) need their own worktree each, or a clear split of which files each one owns.
 - Delegation inside an approved plan: list each delegated task, the agent and its write scope (worktree or files) in the plan. That one approval covers them, writers and other CLIs included. Ask again only for delegation outside the plan or beyond its write scope.
 - Hand execution only a concrete spec (files, functions, check command). Ambiguous work stays in the main session.
@@ -104,6 +104,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 
 ### Processes and installs
 - Run dev servers and watchers in the background. Record their PIDs. When done, stop only those PIDs.
+- A session, worker or process you cannot see is not dead. Before starting a replacement, check for it (process list, port, lock or log file). Never restart or resume a second copy of work that may still be running.
 - Ask before global installs (`npm -g`, `pip install` outside a venv, `winget`, `choco`). Use a project venv for Python.
 
 <!-- BLOCKS -->
@@ -115,7 +116,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 ### Comments and docs
 - Code changes fast; comments and notes stay and go stale. Keep as little of them as works.
 - What to keep, in this order: a checkable artifact (test, repro script, screenshot, diagram image) first, one living `.md` second, a code comment last. An artifact breaks or looks wrong when the code moves on; text does not.
-- Comments: only a reason the line cannot show (a constraint, a workaround, why not the obvious way). No comments that restate code, narrate a change or log history. Fix or delete comments your change made wrong.
+- Comments: only a reason the line cannot show (a constraint, a workaround, why not the obvious way). No comments that restate code, narrate a change or log history. Fix or delete comments your change made wrong. After changing behavior, grep docs, comments and rules for text describing the old behavior and fix every hit.
 - `.md` files: update an existing one before making a new one. One status file per task (`_claude/<task>/README.md`), rewritten to the current state, not appended. Reports, plans and summaries go in the reply; write them to a file only when the user asks.
 - Notes, memory, handoffs and comments are claims from when they were written. Check them against the code before acting on them.
 
@@ -147,6 +148,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Verify the requested outcome with that path and run the relevant tests, type check, lint or build. For a bug, run the same check before and after the fix when possible. No test exists for new logic? Add one small test or state that it is untested.
 - For each required condition, report the observed result and point to evidence from the version you checked. Use a saved result version or a fingerprint of the relevant files and inputs when uncommitted changes make a commit ID ambiguous. If the result or relevant inputs change, recheck the affected conditions. Reuse existing outputs and keep the report short.
 - Report failed, unverified, or blocked conditions with the reason. A required condition needs current evidence before you call it complete. Check `git status`/diff for task scope, stray files, encoding and line endings.
+- In the final report and handoff, mark each claim as configured (set up, not seen running), observed (seen this session) or unknown. Silence is not a pass: trust a guard, hook or check only after a case it must reject was rejected. A pass names what it covered.
 - Before a commit or PR that changes code, rules or guard behavior (rule files count, even one Markdown line), have the diff reviewed independently and include that review in the plan: Codex (`/codex:review`, or `/codex:adversarial-review` to challenge the design) when those commands work in this session; otherwise a read-only review subagent of your own CLI, even for 1-2 files. Cover three lenses: correctness, regression disproof, and contract/scope; a serious finding in regression or scope blocks until fixed or refuted with evidence. Neither available? Say the review was not done. Skip only edits that change no behavior (docs, comments) and one-line code edits the user asked for.
 - Before ending or handing off a session or closing a worker, flush state: check `git status` for uncommitted work, sweep or archive `_claude/` outputs, and stop any PIDs you started. When resuming from a handoff or status file, verify the recorded state against the repo and run its first check before acting.
 - A handoff or status file records raw values the next session can re-measure: branch and last pushed commit, `git status` summary, running PIDs and their owner, exact commands with exit codes, what is unverified. Not judgments like "almost done". Add the assumptions the next session must not make and the first check it runs. The next session re-measures them and restarts any watcher it needs under its own ownership instead of inheriting one.
@@ -163,7 +165,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 
 ## 4. Maintaining this setup
 
-- Adding a harness or project rule? Propose it, never append silently. Add it only if the agent cannot find it in the code or the user corrected it twice; if it must never fail, make it a hook instead.
+- Adding a harness or project rule? Propose it, never append silently. Add it only if the agent cannot find it in the code or the user corrected it twice; if it must never fail, make it a hook instead. Name the incident behind it and how to check it holds; without both, do not add it.
 - After updating a CLI, a plugin or Orca: run `~/.claude/sync-harness.ps1` and fix every `WARN` line (it checks that the reminder and guard hooks are still registered, not that Claude or agy actually run them). Then ask each CLI whether it sees `HARNESS REMINDER` in its context.
 - Review new or changed hooks, permissions and skill instructions the update brought. This harness wins over plugin instructions.
 - Codex: hook changes need re-approval in interactive `codex`. Never write trust hashes by hand.

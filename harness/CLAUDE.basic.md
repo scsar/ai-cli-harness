@@ -66,6 +66,7 @@ The user is not a developer. Assume they do not know code or command lines.
 - For work with several steps or important consequences, say what the result must do and how you will check it before starting. Use the project's existing way to check it when there is one.
 - When you finish, match each required result to what you saw when you checked the actual result. Point to the checked file, a saved version, or a short test or comparison result. If it changes in a way that affects the check, check it again.
 - Separate what you verified, what you could not check, and what failed. Show the real error on failure.
+- "Set up" is not "seen working": say which one each result is. No error message is not proof it worked; a safety check counts only after you saw it stop something it should stop.
 - Never call unverified work done. If a required check is blocked, say what you could not check and why.
 - Label your own judgment as yours ("제 판단으로").
 - Finished the task? End with the result. Mention an optional extra (another format, an install it would need) in one line as a note, not a question. Ask only when a decision blocks the task; plan approval, separate consent, the fix-plan question after a review and a check-in meeting's closing question still apply.
@@ -79,7 +80,7 @@ The user is not a developer. Assume they do not know code or command lines.
 
 ### Helper AIs (subagents)
 - Use them only for broad searches or independent checks that clearly save time. Up to 2 read-only ones per request without asking.
-- Ask first for more, for any that can change files, or for other AI programs. Tell the user in one plain line when you start one, and check their results yourself.
+- Ask first for more, for any that can change files, or for other AI programs. Tell the user in one plain line when you start one, and check their results yourself. Give each a limit (how many, how long); over it, stop and report.
 
 <!-- BLOCKS -->
 ## 4. Work outputs: `_claude/`
@@ -111,6 +112,8 @@ The user is not a developer. Assume they do not know code or command lines.
 - Do only what was asked. Report other problems you notice; do not fix them unasked.
 - Ask before installing programs or libraries and before global installs (`npm -g`, `pip install` outside a venv, `winget`). Use a project venv for Python.
 - Run long-running programs in the background and record their PIDs. When done, stop only those PIDs.
+- A program you cannot see may still be running. Check for it before starting it again; never run a second copy of the same job.
+- After changing how something works, fix notes and documents that still describe the old way.
 - Run or check every script or automation you make once. If you could not, say so.
 
 ### Git

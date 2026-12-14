@@ -27,6 +27,13 @@ const GIT_RISKY = [
   // --mirror force-updates and deletes every remote ref.
   [/\bgit(?:\.exe)?(?:\s+(?:-[Cc]\s+\S+|-\S+))*\s+push\b[^|;&\n]*\s--mirror\b/, 'git push --mirror'],
   [/\bgit\b[^|;&\n]*\breset\b[^|;&\n]*\s--hard\b/, 'git reset --hard'],
+  // Discards uncommitted work. A clean path for restore/checkout is checked in checks.js (discardedChanges).
+  [/\bgit\b[^|;&\n]*\bclean\b(?![^|;&\n]*\s(?:-[a-zA-Z]*n[a-zA-Z]*|--dry-run)(?:\s|$))[^|;&\n]*\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?:\s|$)/m, 'git clean -f (deletes untracked files)'],
+  [/\bgit\b[^|;&\n]*\bstash\s+(?:drop|clear)\b/, 'git stash drop / clear'],
+  [/\bgit\b[^|;&\n]*\bbranch\b[^|;&\n]*\s-[a-zA-Z]*D[a-zA-Z]*(?:\s|$)/m, 'git branch -D (deletes unmerged work)'],
+  [/\bgit\b[^|;&\n]*\bbranch\b(?=[^|;&\n]*\s(?:-[a-zA-Z]*d[a-zA-Z]*|--delete)(?:\s|$))(?=[^|;&\n]*\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?:\s|$))/m, 'git branch -D (deletes unmerged work)'],
+  [/\bgit\b[^|;&\n]*\b(?:checkout|switch)\b[^|;&\n]*\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force|--discard-changes)(?:\s|$)/m, 'git checkout/switch --force (discards local changes)'],
+  [/\bgit\b[^|;&\n]*\bworktree\s+remove\b[^|;&\n]*\s(?:-[a-zA-Z]*f[a-zA-Z]*|--force)(?:\s|$)/m, 'git worktree remove --force'],
   [/\bgit\b[^|;&\n]*\s(--no-verify|--no-gpg-sign)\b/, 'git --no-verify / --no-gpg-sign'],
   // git commit -n is --no-verify.
   [/\bgit\b[^|;&\n]*\bcommit\b[^|;&\n]*\s-[a-zA-Z]*n[a-zA-Z]*(\s|$)/m, 'git --no-verify / --no-gpg-sign'],

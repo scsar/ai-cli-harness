@@ -455,11 +455,11 @@ function expandGitPath(value, baseDir, paths) {
   return paths.path.resolve(baseDir, expanded);
 }
 
-function findGitCommitTargets(command, paths) {
-  const targets = [];
+// Each git call in a command with the repository it runs in (cd/Set-Location/pushd and -C followed);
+// args[i] is the subcommand.
+function gitCalls(command, paths) {
+  const calls = [];
   const globalTakesArg = new Set(['-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env']);
-  const commitTakesArg = new Set(['-m', '--message', '-F', '--file', '-C', '--reuse-message', '-c', '--reedit-message', '-t', '--template', '--author', '--date', '--cleanup', '--fixup', '--squash', '--trailer']);
-  const shortTakesArg = new Set(['m', 'F', 'C', 'c', 't']);
   let currentDir = paths.resolve('.');
   for (const [, tool, body] of commands(command, 'cd|Set-Location|sl|pushd|git')) {
     const args = shellArgs(body);
@@ -494,6 +494,57 @@ function findGitCommitTargets(command, paths) {
       }
       i++;
     }
+    calls.push({ dir: repoDir, args, i });
+  }
+  return calls;
+}
+
+// `git restore` / `git checkout -- <path>` overwrite local edits only when the path has some; a clean path is a no-op.
+function discardedChanges(command, paths) {
+  for (const { dir, args, i } of gitCalls(command, paths)) {
+    const sub = args[i];
+    const rest = args.slice(i + 1);
+    let specs = null;
+    if (sub === 'restore') {
+      const staged = rest.some(a => a === '--staged' || /^-[a-zA-Z]*S/.test(a));
+      const worktree = rest.some(a => a === '--worktree' || /^-[a-zA-Z]*W/.test(a));
+      if (staged && !worktree) continue;
+      specs = [];
+      for (let j = 0; j < rest.length; j++) {
+        const a = rest[j];
+        if (a === '--') { specs.push(...rest.slice(j + 1)); break; }
+        if (a === '-s' || a === '--source') { j++; continue; }
+        if (!a.startsWith('-')) specs.push(a);
+      }
+    } else if (sub === 'checkout') {
+      const dash = rest.indexOf('--');
+      if (dash >= 0) specs = rest.slice(dash + 1);
+      else {
+        // Without `--`, git reads `<ref> <path>...`, or a lone arg as a path when no ref has that name.
+        const plain = rest.filter(a => !a.startsWith('-'));
+        if (plain.length > 1) specs = plain.slice(1);
+        else if (plain.length === 1 && !rest.some(a => /^-[a-zA-Z]*[bB]/.test(a)) && stat(paths.path.resolve(dir, plain[0]))) specs = plain;
+      }
+    }
+    if (!specs?.length || !hasGitRepo(dir)) continue;
+    let out;
+    try {
+      out = execFileSync('git', ['-c', 'core.quotepath=off', 'status', '--porcelain', '--untracked-files=no', '--', ...specs],
+        { cwd: dir, encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+    } catch {
+      return `git ${sub} ${specs.join(' ')} (could not check for local changes)`;
+    }
+    const changed = out.split(/\r?\n/).filter(Boolean).map(line => line.slice(3));
+    if (changed.length) return `git ${sub} ${specs.join(' ')} (discards uncommitted changes in ${changed.slice(0, 3).join(', ')}${changed.length > 3 ? ', ...' : ''})`;
+  }
+  return '';
+}
+
+function findGitCommitTargets(command, paths) {
+  const targets = [];
+  const commitTakesArg = new Set(['-m', '--message', '-F', '--file', '-C', '--reuse-message', '-c', '--reedit-message', '-t', '--template', '--author', '--date', '--cleanup', '--fixup', '--squash', '--trailer']);
+  const shortTakesArg = new Set(['m', 'F', 'C', 'c', 't']);
+  for (const { dir: repoDir, args, i } of gitCalls(command, paths)) {
     if (args[i] !== 'commit') continue;
     let dryRun = false;
     let includeTracked = false;
@@ -572,4 +623,4 @@ function scanStagedSecrets(dir, opts = {}) {
   return { status: findings.length ? 'findings' : 'clean', findings, filesScanned: files.size, rules: ruleCount };
 }
 
-module.exports = { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets };
+module.exports = { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, discardedChanges };
