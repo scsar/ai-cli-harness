@@ -171,7 +171,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
 
 | 훅 | 확인하는 상황과 추천 분야 |
 |---|---|
-| `git-risky` | 공통. 강제 push, `reset --hard` 등 되돌리기 어려운 Git 작업 전에 확인합니다. |
+| `git-risky` | 공통. 강제 push, `reset --hard`, 커밋하지 않은 작업을 버리는 명령(`clean -f`, `stash drop`, `branch -D` 등) 같은 되돌리기 어려운 Git 작업 전에 확인합니다. |
 | `unity-file` | Unity 분야. 씬·프리팹·메타 파일 직접 편집을 차단합니다. |
 | `unity-scene-change` | Unity 분야. Unity MCP에서 씬 전환·닫기·저장, 활성 씬 변경, 씬 간 오브젝트 이동, 자동 복구, `execute_menu_item`의 `File/Save`·`File/Save As` 전에 확인합니다. 계층 조회, 씬 화면 확인, additive 로드는 통과합니다. |
 | `db-destructive`, `deploy` | 웹 분야. DB 초기화, 테이블 제거, 운영 배포, 패키지 게시 전에 확인합니다. |
@@ -236,6 +236,7 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리
 | DB를 초기화하거나 지우는 명령: `prisma migrate reset`, `db push --force-reset`, `supabase db reset`, `manage.py flush`, `rails db:drop`, `alembic downgrade base`, `dropdb`, 그리고 DB 프로그램(`psql`, `mysql`, `sqlite3` 등)으로 실행하는 `DROP TABLE`·`TRUNCATE TABLE`(독립된 `--dry-run` 플래그는 허용합니다). **`web` 분야를 골랐을 때만** | 데이터가 사라집니다 | 확인 창 | 거부 |
 | 운영 배포나 공개: `vercel --prod`, `netlify deploy --prod`, `wrangler deploy`, `fly deploy`, `firebase deploy`, `npm publish`, `terraform apply`·`destroy`, `cdk deploy` 등(독립된 `--dry-run` 플래그는 허용합니다). 큰따옴표 안의 `"$(vercel --prod)"`나 `x=$(npm publish)`처럼 실제로 실행되는 경우도 확인합니다. **`web` 분야를 골랐을 때만** | 되돌리기 어렵고 외부에 바로 반영됩니다 | 확인 창 | 거부 |
 | `git push --force`(`+브랜치` 형태 포함), `reset --hard`, `--no-verify`, `--no-gpg-sign` | 되돌리기 어렵습니다 | 확인 창 | 거부 |
+| 커밋하지 않은 작업을 버리는 Git 명령: `git clean -f`, `git stash drop/clear`, `git branch -D`, `git checkout/switch -f`, `git worktree remove --force`, 변경이 있는 파일의 `git restore`·`git checkout -- <경로>` (변경 없는 파일과 `--staged`만은 허용) | 저장하지 않은 작업이 사라집니다 | 확인 창 | 거부 |
 | 하네스 자신의 파일을 고치거나 지우는 것: 훅 설정(`.claude/settings*.json`(프로젝트 폴더 포함), `.codex/hooks.json`·`config.toml`, `.gemini/config/hooks.json`, `.gemini/antigravity-cli/settings.json`), 사용자 폴더의 `guard-hook.js`·`harness-reminder.*`·`CLAUDE.md`·`AGENTS.md`·`GEMINI.md` 등. 편집 도구와 `>`·`cp`·`mv`·`rm`·`Remove-Item`이 대상이며, 읽기와 밖으로 백업 복사는 괜찮습니다. 내 규칙(`CLAUDE.local.md`)은 막지 않습니다 | AI가 훅을 끄거나 규칙을 지우면 나머지 보호가 모두 사라집니다 | 확인 창 | 거부 |
 | 비밀 파일 읽기 (`.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `credentials*.json`, `.npmrc`, `.pypirc`) | 키나 비밀번호가 대화에 드러납니다 | 확인 창 | 거부 |
 | 커밋·push 전 시크릿 스캔 (`git push` 시에는 아직 원격에 없는 커밋의 추가된 줄과 커밋 메시지도 확인; `git commit` 시 스테이징된 비밀 파일, 개인키, 주요 API 키·토큰, JWT, URL 자격증명; `node guard-hook.js --scan-staged`로 직접 실행 가능) | 비밀번호나 키가 Git 이력에 남습니다 | 확인 창 | 거부 |

@@ -14,6 +14,8 @@ It installs one shared set of working rules into all three tools, and enforces t
 | Git Bash `sed -i` **turns CRLF into LF**, so the diff covers the whole file | Blocks it |
 | The AI hand-edits Unity `.prefab` / `.meta` files and **breaks asset references** | Blocks it |
 | `git push --force`, `reset --hard` or `--no-verify` without asking | Claude asks you first; Codex and agy block it |
+| Git commands that **throw away uncommitted work** (`clean -f`, `stash drop`, `branch -D`, `checkout -f`, `restore` on a changed file) | Claude asks you first; Codex and agy block it |
+| A key or password **lands in Git history** (staged at commit, or in commits a `git push` would publish, messages included) | Claude asks you first; Codex and agy block it |
 | The AI edits or deletes the harness's own hook settings or rule files and **switches the guard off** | Claude asks you first; Codex and agy block it |
 | The AI reads `.env` or an SSH key and **the secret ends up in the chat** | Claude asks you first; Codex and agy block it |
 
@@ -51,9 +53,12 @@ Command line (PowerShell):
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # preview, change nothing
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # no Y/N question
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes -KeepExistingRules   # move a hand-written CLAUDE.md into CLAUDE.local.md without asking (-Yes alone keeps it in the backup only)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -SkipPrerequisiteInstall  # never install Node.js or Claude Code with winget (stops if Node.js or every AI CLI is missing)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # basic (default) | dev | unity (= dev -Add unity)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # blocks: office, web, data, unity, meeting, autonomous
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip caveman + ponytail and the update check (winget may still offer Node.js if missing)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Plugins caveman   # only these plugins (default: caveman,ponytail); kept for later installs
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # also the pstack plugin (cursor/plugins), developer rules and Claude only; autonomous includes it
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks less (sandboxed commands)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add Claude's own deny rules (see below)
@@ -111,7 +116,9 @@ uninstall never touch them (all in `%USERPROFILE%\.claude\`):
 - `CLAUDE.local.md`: appended after the harness rules, and **wins on conflict**. With `<!-- replace harness rules -->`
   as its first line it replaces the harness rules entirely. Run `점검하기.bat` after editing.
 - `harness-reminder.local.md`: appended to the per-turn reminder; `<!-- replace harness reminder -->` as the first line
-  replaces it. Applies from the next prompt.
+  replaces it. Applies from the next prompt. Right after a context compaction (Claude and Codex; agy has no such
+  event) the reminder also carries the task state once: the newest `_claude/*/README.md`, then `_claude/HANDOFF.md`,
+  2000 characters at most, searched up to the git repository root. Each run is logged to `reminder-log.jsonl`.
 - `harness-local.json`: `{"off": ["sed-inplace"], "allow": ["^git push --force origin my-branch$"]}`. `off` turns
   guard rules off (`ps-write`, `sed-inplace`, `root-delete`, `bulk-overwrite`, `office-binary`, `office-overwrite`,
   `data-overwrite`, `unity-file`, `unity-scene-change`, `git-risky`, `harness-self`, `db-destructive`, `deploy`,
