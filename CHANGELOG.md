@@ -2,8 +2,9 @@
 
 버전 번호는 `VERSION` 파일에 있고, 설치하면 `CLAUDE.md` 첫 줄에 기록됩니다.
 
-## 다음 버전 (미배포)
+## 다음 버전 (작업 중)
 
+- README "고급: 명령줄 옵션"에 `restore.ps1 -Yes/-BackupName`, `uninstall.ps1`, `guard-settings.ps1 -Off/-On`, `sync-harness.ps1 -Rebuild/-NoUpdateCheck`를 추가했습니다(영문 README도). `tests/docs-params.test.js`가 이 스크립트들의 옵션도 README와 맞는지 확인합니다.
 - 바뀜: 개발자용 협력형에서도 pstack이 설치되어 있으면 규모 있는 코드 작업을 `poteto-mode` 플레이북 방식으로 진행합니다. 사용자가 `/pstack:poteto-mode`를 입력하지 않아도 Claude가 스킬 파일을 읽고, 계획에 위임(작업, 에이전트, 모델·effort, 쓰기 범위)을 적어 승인을 받은 뒤 코드는 `poteto-agent`가 쓰고 메인 세션이 검토·검증합니다. 계획 승인, 커밋은 요청 시에만, 2절 확인은 그대로입니다. 2026-12-02 "pstack은 스킬만" 결정(`a0df68b`) 이후 협력형에서 위임 흐름이 빠져, pstack이 설치된 세션에서도 메인 세션이 직접 구현하던 문제입니다. 확인: `tests\rules-consistency.test.ps1`.
 
 ## 1.15.0 (2026-12-14)
