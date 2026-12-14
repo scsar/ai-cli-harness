@@ -63,6 +63,11 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # al
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks less (sandboxed commands)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add Claude's own deny rules (see below)
 .\install.ps1 -Rules dev -Add '' -Strict:$false -Pstack:$false -NoPlugins:$false   # turn every previous choice off (in PowerShell itself; powershell -File cannot pass :$false; options not given are kept)
+powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # undo: preview (-Yes: latest backup without questions)
+powershell -ExecutionPolicy Bypass -File .\restore.ps1 -BackupName harness-install-20261214-103000   # undo to this backup (a folder name in %USERPROFILE%\.claude\backups; still asks Y/N unless -Yes)
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1 -WhatIf     # uninstall: preview (-Yes: without the question)
+powershell -ExecutionPolicy Bypass -File .\guard-settings.ps1 -Off sed-inplace   # turn guard rules off (comma-separated; -On turns them back on). An AI cannot run it
+powershell -ExecutionPolicy Bypass -File $HOME\.claude\sync-harness.ps1 -Rebuild   # rebuild CLAUDE.md even if hand-edited (old file backed up); -NoUpdateCheck skips the release check
 ```
 
 The caveman (short answers) and ponytail (minimal code) plugins are pinned to the commit of a reviewed release

@@ -2,6 +2,10 @@
 
 버전 번호는 `VERSION` 파일에 있고, 설치하면 `CLAUDE.md` 첫 줄에 기록됩니다.
 
+## 다음 버전 (작업 중)
+
+- README "고급: 명령줄 옵션"에 `restore.ps1 -Yes/-BackupName`, `uninstall.ps1`, `guard-settings.ps1 -Off/-On`, `sync-harness.ps1 -Rebuild/-NoUpdateCheck`를 추가했습니다(영문 README도). `tests/docs-params.test.js`가 이 스크립트들의 옵션도 README와 맞는지 확인합니다.
+
 ## 1.15.0 (2026-12-14)
 
 - 가드(`git-risky`)가 미커밋 작업을 버리는 Git 명령도 확인합니다: `git clean -f`, `git stash drop/clear`, `git branch -D`, `git checkout/switch -f`, `git worktree remove --force`, 그리고 변경이 있는 경로에 대한 `git restore`/`git checkout -- <경로>`. 변경 없는 경로와 `--staged`만 쓰는 경우는 그대로 허용합니다.

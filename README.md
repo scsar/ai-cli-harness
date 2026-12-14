@@ -207,7 +207,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
 
 ## 고급: 명령줄 옵션
 
-PowerShell에서 `install.ps1`을 직접 실행할 때 쓸 수 있는 옵션입니다.
+PowerShell에서 `install.ps1`과 다른 스크립트를 직접 실행할 때 쓸 수 있는 옵션입니다.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -WhatIf       # 바뀔 내용만 보기
@@ -222,7 +222,12 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Plugins caveman   # 고�
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # pstack 플러그인(작업 절차 스킬, cursor/plugins)도 설치. 개발자용만, Claude만. autonomous를 고르면 자동 포함
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # 엄격 모드: Claude 자체 차단 규칙 추가 (아래 "엄격 모드")
 .\install.ps1 -Rules dev -Add '' -Strict:$false -Pstack:$false -NoPlugins:$false   # 지난번 선택을 모두 끄고 다시 고르기 (PowerShell 창에서 직접 실행. powershell -File로는 :$false가 안 됨. 옵션을 안 주면 지난번 선택 유지)
-powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리기: 바뀔 내용만 보기 (-Yes: 질문 없이 가장 최근 백업으로)
+powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리기: 바뀔 내용만 보기
+powershell -ExecutionPolicy Bypass -File .\restore.ps1 -Yes          # 질문 없이 가장 최근 백업으로 되돌리기
+powershell -ExecutionPolicy Bypass -File .\restore.ps1 -BackupName harness-install-20261214-103000   # 이 백업으로 되돌리기 (이름은 사용자 폴더\.claude\backups 안의 폴더 이름, Y/N은 그대로 묻고 -Yes를 더하면 묻지 않음)
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1 -WhatIf     # 제거: 뺄 목록만 보기 (-Yes: 질문 없이 제거)
+powershell -ExecutionPolicy Bypass -File .\guard-settings.ps1 -Off sed-inplace   # 안전장치 끄기 (쉼표로 여러 개, -On으로 다시 켜기). AI는 실행할 수 없음
+powershell -ExecutionPolicy Bypass -File $HOME\.claude\sync-harness.ps1 -Rebuild   # 점검: 직접 고친 CLAUDE.md도 다시 만들기 (기존 파일은 백업). -NoUpdateCheck: 새 버전 확인 안 함
 ```
 
 ### 안전 훅(guard-hook)이 막는 것

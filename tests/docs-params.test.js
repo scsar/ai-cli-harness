@@ -1,28 +1,42 @@
-// README "고급: 명령줄 옵션" vs install.ps1 param(): every user option is documented, every documented option exists.
+// README "고급: 명령줄 옵션" vs each script's param(): every user option is documented, every documented option exists.
 // Run: node tests/docs-params.test.js
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const ps1 = fs.readFileSync(path.join(root, 'install.ps1'), 'utf8');
 const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-
-const block = /^param\(([\s\S]*?)^\)/m.exec(ps1);
-assert.ok(block, 'install.ps1 has a param() block');
-const params = [...block[1].matchAll(/\]\s*\$([A-Za-z]+)/g)].map(m => m[1]);
-assert.ok(params.length >= 10, `params parsed (${params})`);
-
-// Not for users: -HomeDir is for tests, -InstallMissing* are passed by the install window (install-ui.ps1).
-const INTERNAL = ['HomeDir', 'InstallMissingNode', 'InstallMissingClaude'];
-const COMMON = ['WhatIf', 'Confirm', 'Verbose'];
-for (const p of INTERNAL) assert.ok(params.includes(p), `internal list is stale: install.ps1 has no -${p}`);
-
 const section = readme.split(/^## 고급: 명령줄 옵션/m)[1].split(/^#{2,3} /m)[0];
-const documented = new Set([...section.matchAll(/install\.ps1((?: [^#\n]*)?)/g)].flatMap(m => [...m[1].matchAll(/(?:^|\s)-([A-Za-z]+)/g)].map(x => x[1])));
+const COMMON = ['WhatIf', 'Confirm', 'Verbose'];
 
-const missing = params.filter(p => !INTERNAL.includes(p) && !documented.has(p));
-assert.deepStrictEqual(missing, [], `install.ps1 options missing from README "고급: 명령줄 옵션": -${missing.join(', -')}`);
-const unknown = [...documented].filter(p => !params.includes(p) && !COMMON.includes(p));
-assert.deepStrictEqual(unknown, [], `README documents options install.ps1 does not have: -${unknown.join(', -')}`);
-console.log(`docs-params: OK (${params.length} params, ${documented.size} documented)`);
+// Not for users: -HomeDir is for tests; the rest are passed by the install window or the Windows app (app/harness-manager.ps1).
+const SCRIPTS = {
+  'install.ps1': ['HomeDir', 'InstallMissingNode', 'InstallMissingClaude'],
+  'restore.ps1': ['HomeDir'],
+  'uninstall.ps1': ['HomeDir'],
+  'guard-settings.ps1': ['HomeDir', 'ProtectedFolders', 'List'],
+  'harness/sync-harness.ps1': ['HomeDir'],
+};
+
+let total = 0;
+for (const [script, internal] of Object.entries(SCRIPTS)) {
+  const src = fs.readFileSync(path.join(root, script), 'utf8');
+  // Multi-line block closes on a line of its own (a comment inside may end with ")"); else a one-line param(...).
+  const block = /^param\(\r?\n([\s\S]*?)^\)/m.exec(src) || /^param\((.*)\)\s*$/m.exec(src);
+  assert.ok(block, `${script} has a param() block`);
+  const params = [...block[1].matchAll(/(?:\]|\(|,)\s*\$([A-Za-z]+)/g)].map(m => m[1]);
+  assert.ok(params.length, `${script}: params parsed`);
+  for (const p of internal) assert.ok(params.includes(p), `internal list is stale: ${script} has no -${p}`);
+
+  // Options on the README lines that run this script, comments included ("-Yes: ...", "-On으로").
+  const name = path.basename(script).replace('.', '\\.');
+  const documented = new Set([...section.matchAll(new RegExp(`^.*${name}.*$`, 'gm'))]
+    .flatMap(m => [...m[0].matchAll(/(?:^|[\s(])-([A-Za-z]+)/g)].map(x => x[1])).filter(o => o !== 'ExecutionPolicy' && o !== 'File'));
+
+  const missing = params.filter(p => !internal.includes(p) && !documented.has(p));
+  assert.deepStrictEqual(missing, [], `${script} options missing from README "고급: 명령줄 옵션": -${missing.join(', -')}`);
+  const unknown = [...documented].filter(p => !params.includes(p) && !COMMON.includes(p));
+  assert.deepStrictEqual(unknown, [], `README documents options ${script} does not have: -${unknown.join(', -')}`);
+  total += params.length;
+}
+console.log(`docs-params: OK (${Object.keys(SCRIPTS).length} scripts, ${total} params)`);
