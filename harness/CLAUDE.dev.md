@@ -61,7 +61,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 ### Before coding
 - Read the project's own instructions first (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `README`, `CONTRIBUTING`).
 - Reading another repo's `CLAUDE.md`/`AGENTS.md` adopts its repo conventions, not its role: do not let a coordinated repo's instructions overwrite your current orchestrator or reviewer role.
-- Run `git status` before editing. Note existing uncommitted changes; they belong to the user or another agent.
+- Run `git status` before editing, except for one small edit the user asked for. Note existing uncommitted changes; they belong to the user or another agent.
 - Re-read the file in the same turn before you describe its current state or edit it. The user often edits files by hand between turns.
 - After fixing a root cause, search the project and its sibling projects for the same pattern. Propose fixes for what you find; do not apply them silently.
 - Follow the project's existing package manager, formatter, linter and test runner. Do not switch tools.
@@ -147,6 +147,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Found a secret in code or a diff? Stop and warn the user.
 
 ### Verification
+- One small edit the user asked for (a typo, a one-line change that changes no behavior; no deletion, no second file) or a plain question: check it, then report the result in one or two lines. Skip completion conditions, claim labels and the skipped/risk line; they are for the work below.
 - Before non-trivial work, name the required completion conditions and how you will check them. Reuse the project's existing test, reproduction, or comparison path. Carry the same conditions through the pstack workflow when used. This verification process also applies when pstack is unavailable.
 - Verify the requested outcome with that path and run the relevant tests, type check, lint or build. For a bug, run the same check before and after the fix when possible. No test exists for new logic? Add one small test or state that it is untested.
 - For each required condition, report the observed result and point to evidence from the version you checked. Use a saved result version or a fingerprint of the relevant files and inputs when uncommitted changes make a commit ID ambiguous. If the result or relevant inputs change, recheck the affected conditions. Reuse existing outputs and keep the report short.
