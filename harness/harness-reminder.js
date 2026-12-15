@@ -32,8 +32,8 @@ function taskState(cwd) {
     if (path.dirname(d) === d) break;
   }
   for (let dir = start; ; dir = path.dirname(dir)) {
-    const root = ['_ai', '_claude'].map(n => path.join(dir, n)).find(r => fs.statSync(r, { throwIfNoEntry: false })?.isDirectory());
-    if (root) {
+    // an empty _ai/ next to an older, filled _claude/ must not hide it
+    for (const root of ['_ai', '_claude'].map(n => path.join(dir, n)).filter(r => fs.statSync(r, { throwIfNoEntry: false })?.isDirectory())) {
       const mtime = f => fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs || 0;
       const tasks = fs.readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory() && d.name !== 'archive')
         .map(d => path.join(root, d.name, 'README.md')).filter(f => mtime(f)).sort((a, b) => mtime(b) - mtime(a));
@@ -41,6 +41,7 @@ function taskState(cwd) {
       for (const f of [...tasks.slice(0, 1), path.join(root, 'HANDOFF.md')]) {
         try { out += `--- ${f} (last written ${new Date(mtime(f)).toLocaleDateString('sv')}) ---\n${fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').trim()}\n`; } catch { /* missing or unreadable: skip */ }
       }
+      if (!out) continue;
       if (out.length <= STATE_MAX) return out;
       // never end on half a surrogate pair: JSON would carry a lone \ud8xx
       const cut = /[\uD800-\uDBFF]/.test(out[STATE_MAX - 1]) ? STATE_MAX - 1 : STATE_MAX;

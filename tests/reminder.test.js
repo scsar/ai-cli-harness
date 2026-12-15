@@ -88,10 +88,12 @@ try {
   fs.writeFileSync(path.join(renamed, '_claude', 't', 'README.md'), 'OLD NAME TASK\n');
   const both = JSON.parse(run(['claude', 'compact'], { cwd: renamed }).stdout).hookSpecificOutput.additionalContext;
   assert.ok(/AI TASK/.test(both) && !/OLD NAME/.test(both), '_ai wins over _claude');
+  fs.rmSync(path.join(renamed, '_ai', 't'), { recursive: true });
+  assert.match(JSON.parse(run(['claude', 'compact'], { cwd: renamed }).stdout).hookSpecificOutput.additionalContext, /OLD NAME TASK/, 'an empty _ai does not hide _claude');
   assert.match(emojiDate, /\(last written \d{4}-\d{2}-\d{2}\) ---/);
 
   const log = fs.readFileSync(path.join(hookDir, 'reminder-log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
-  assert.deepStrictEqual(log.map(r => `${r.host} ${r.event}`), ['claude prompt', 'codex compact', 'codex compact', ...Array(9).fill('claude compact')]);
+  assert.deepStrictEqual(log.map(r => `${r.host} ${r.event}`), ['claude prompt', 'codex compact', 'codex compact', ...Array(10).fill('claude compact')]);
   assert.match(run(['--summary']).stdout, /reminder last fired: claude compact .*, claude prompt .*, codex compact /);
 
   // The log stays bounded.
