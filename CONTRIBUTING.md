@@ -27,6 +27,8 @@ Build and exercise the Windows app from Windows PowerShell 5.1:
 .\tests\windows-app.test.ps1 -AppExe <output-dir>\AI-CLI-Harness.exe
 ```
 
+The EXE (`app/HarnessApp.cs`) runs the `.ps1` scripts in-process through a hosted PowerShell runspace and finds the package in its own folder, then in parent folders, so build into a folder under the checkout. Test-only switches: `--self-test` (opens the window hidden and checks it), `--job` (runs the job in the `AI_CLI_HARNESS_JOB` environment variable, as the window does), `--home <dir>` (use another home).
+
 ## Rules for changes
 
 - **Encoding:** `.ps1` files that contain Korean text must be UTF-8 **with BOM** (PowerShell 5.1 misreads them
@@ -49,4 +51,6 @@ Build and exercise the Windows app from Windows PowerShell 5.1:
 2. Merge to `main` with CI green, then tag: `git tag -a vX.Y.Z -m "ai-cli-harness X.Y.Z"` and push the tag.
 3. Build the zip from the tag (`.github/`, `tests/` are excluded by `export-ignore`):
    `git archive --format=zip --prefix=ai-cli-harness-X.Y.Z/ -o ai-cli-harness-X.Y.Z.zip vX.Y.Z`
+   Then build the EXE from a checkout of the same tag (`app\build.ps1 -OutputDir <dir>`) and add it at
+   `ai-cli-harness-X.Y.Z/AI-CLI-Harness.exe`, beside `install.ps1`.
 4. `gh release create vX.Y.Z ai-cli-harness-X.Y.Z.zip --title vX.Y.Z --notes-file <notes from CHANGELOG>`
