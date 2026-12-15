@@ -128,7 +128,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Group by task, then by type: `_ai/<YYYY-MM-DD_task>/<type>/`. Reuse the task folder when you continue that work.
 - Types: `reports/` (documents the user asked for), `scripts/`, `images/`, `data/`, `logs/`, `tmp/` (safe to delete). Create one only when you first write to it.
 - File names: `YYYY-MM-DD_short-topic.ext`.
-- Keep `_ai/` (or the project's existing `_claude/`) out of git: on first use, add it to the file that `git rev-parse --git-path info/exclude` prints. Do not edit the project's `.gitignore` for this.
+- Keep `_ai/` (or the project's existing `_claude/`) out of git: on first use, create a `.gitignore` inside that folder containing the single line `*` (it hides the folder and itself). Never write inside `.git` for this: agy asks permission for it. Do not edit the project's `.gitignore` for this.
 - Never store secrets or personal data there; redact logs. Test fixtures the deliverable needs stay with the tests.
 - Mention the full path of each file you create in your reply.
 - Each task folder has a `README.md`: goal, status (active / done / dropped), and one line per file. Finished task: set its status to done and move the whole folder to `_ai/archive/`, and give the new path. Continuing an archived task? Move it back first.
