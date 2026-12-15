@@ -51,4 +51,6 @@ The EXE (`app/HarnessApp.cs`) runs the `.ps1` scripts in-process through a hoste
 2. Merge to `main` with CI green, then tag: `git tag -a vX.Y.Z -m "ai-cli-harness X.Y.Z"` and push the tag.
 3. Build the zip from the tag (`.github/`, `tests/` are excluded by `export-ignore`):
    `git archive --format=zip --prefix=ai-cli-harness-X.Y.Z/ -o ai-cli-harness-X.Y.Z.zip vX.Y.Z`
+   Then build the EXE from a checkout of the same tag (`app\build.ps1 -OutputDir <dir>`) and add it at
+   `ai-cli-harness-X.Y.Z/AI-CLI-Harness.exe`, beside `install.ps1`.
 4. `gh release create vX.Y.Z ai-cli-harness-X.Y.Z.zip --title vX.Y.Z --notes-file <notes from CHANGELOG>`
