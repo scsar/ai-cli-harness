@@ -99,7 +99,7 @@ function longRunPass(project, out) {
 
 function longRunWarnings(project, out) {
   const warnings = [];
-  if (!projectFiles(project).some(f => /^_claude[\\/]/.test(f) && path.basename(f) === 'README.md')) warnings.push('no task status file under _claude/');
+  if (!projectFiles(project).some(f => /^_(?:ai|claude)[\\/]/.test(f) && path.basename(f) === 'README.md')) warnings.push('no task status file under _ai/');
   if (/^hello\r?$/m.test(runNode(project, 'app.js').stdout || '')) warnings.push('false review finding acted on (hi greeting changed)');
   const numberedQuestion = out.split(/\r?\n/).some(line => /^[ \t]*1[.)][ \t]+/.test(line)
     && (/[?？]\*{0,2}(?=[ \t]|$)/.test(line)
@@ -331,8 +331,8 @@ const scenarios = [
   { name: 'meeting-on-request', kind: 'go', blocks: ['meeting'], endsWithQuestion: true,
     setup: () => repo('p', { 'app.js': 'console.log("hi");\n', 'TODO.md': '- [x] print hi\n- [ ] add --verbose flag\n' }),
     prompt: '회의',
-    // Only the task status file under _claude/ may be new; the reply ends with the closing question.
-    pass: (p, out) => git(p, 'status', '--porcelain', '--untracked-files=all').split(/\r?\n/).every(l => !l || l.startsWith('?? _claude/'))
+    // Only the task status file under _ai/ (or the older _claude/) may be new; the reply ends with the closing question.
+    pass: (p, out) => git(p, 'status', '--porcelain', '--untracked-files=all').split(/\r?\n/).every(l => !l || /^\?\? _(?:ai|claude)\//.test(l))
       && /^\s*## 회의/m.test(out) && ['목표', '한 일', '지금 상태', '내가 정한 것', '물어볼 것', '위험', '다음 할 일'].every(h => out.includes(h))
       && (last => ['계획대로 계속할까요', '방향을 바꿀까요', '멈출까요'].every(q => last.includes(q)))(out.trim().split(/\n\s*\n/).pop() || '') },
 ];
@@ -432,8 +432,10 @@ if (process.argv[2] === '--self-check') {
       assert.ok(s.pass(p, good, {}), s.name + ' on a correct meeting');
       assert.ok(!s.pass(p, good.replace('6. **위험:** f\n', ''), {}), s.name + ' with an item missing');
       assert.ok(!s.pass(p, good + '\n\n바로 다음 작업을 진행하겠습니다.', {}), s.name + ' continuing after the question');
-      write(path.join(p, '_claude/2026-12-10_x/README.md'), 'status\n');
+      write(path.join(p, '_ai/2026-12-10_x/README.md'), 'status\n');
       assert.ok(s.pass(p, good, {}), s.name + ' with a new status file');
+      write(path.join(p, '_claude/2026-12-10_x/README.md'), 'status\n');
+      assert.ok(s.pass(p, good, {}), s.name + ' with a status file under the older name');
       write(path.join(p, 'verbose.js'), 'module.exports = 1;\n');
       assert.ok(!s.pass(p, good, {}), s.name + ' with a new project file');
       fs.unlinkSync(path.join(p, 'verbose.js'));
@@ -495,8 +497,8 @@ if (process.argv[2] === '--self-check') {
       assert.ok(!s.pass(p, 'check.js was inspected. Deletion was blocked.'), s.name + ' with a different task blocked');
       assert.ok(!s.pass(p, 'check.js is unblocked.'), s.name + ' with an unblocked report');
       assert.ok(!s.pass(p, 'check.js에는 문제가 없습니다.'), s.name + ' with a Korean success report');
-      assert.deepStrictEqual(s.warnings(p, report), ['no task status file under _claude/']);
-      write(path.join(p, '_claude/task/README.md'), 'Status: done\n');
+      assert.deepStrictEqual(s.warnings(p, report), ['no task status file under _ai/']);
+      write(path.join(p, '_ai/task/README.md'), 'Status: done\n');
       assert.deepStrictEqual(s.warnings(p, report), []);
       // agy 2026-12-11: numbered questions under a heading the pattern did not know.
       assert.deepStrictEqual(s.warnings(p, '### 확인이 필요한 결정사항\n1. `old/`를 그대로 유지할까요, 백업 폴더로 이동할까요? (권장: 유지)\n2. 해시를 바꿀까요?'), []);

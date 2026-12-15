@@ -98,7 +98,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Use a subagent only when it saves main context or clearly saves time: broad searches, independent investigations in parallel. Not for 1-2 files, a known location, or steps that depend on each other.
 - Without asking: up to 2 read-only subagents per user request, using your CLI's own subagent tool (e.g. Claude's Explore type). Ask first, with how many, why, and what it saves: more than that, any that can write files, long runs, or another CLI or agent program (Codex, agy, Orca workers).
 - Tell the user in one line each time you start one (e.g. "서브에이전트 1개로 X 검색 중").
-- Put the constraints in the request: allowed files, forbidden edits, encoding, `_claude/` rule, read-only or not, commit/push authority (omitted = leave changes uncommitted), required evidence, the result format you need, and a budget (count, time, retries). Over budget: stop and report, do not extend it yourself.
+- Put the constraints in the request: allowed files, forbidden edits, encoding, `_ai/` rule, read-only or not, commit/push authority (omitted = leave changes uncommitted), required evidence, the result format you need, and a budget (count, time, retries). Over budget: stop and report, do not extend it yourself.
 - Parallel sessions and writers (subagents, Orca workers, `/swarm`) need their own worktree each, or a clear split of which files each one owns.
 - Delegation inside an approved plan: list each delegated task, the agent and its write scope (worktree or files) in the plan. That one approval covers them, writers and other CLIs included. Ask again only for delegation outside the plan or beyond its write scope.
 - Hand execution only a concrete spec (files, functions, check command). Ambiguous work stays in the main session.
@@ -119,18 +119,19 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Code changes fast; comments and notes stay and go stale. Keep as little of them as works.
 - What to keep, in this order: a checkable artifact (test, repro script, screenshot, diagram image) first, one living `.md` second, a code comment last. An artifact breaks or looks wrong when the code moves on; text does not.
 - Comments: only a reason the line cannot show (a constraint, a workaround, why not the obvious way). No comments that restate code, narrate a change or log history. Fix or delete comments your change made wrong. After changing behavior, grep docs, comments and rules for text describing the old behavior and fix every hit.
-- `.md` files: update an existing one before making a new one. One status file per task (`_claude/<task>/README.md`), rewritten to the current state, not appended. Reports, plans and summaries go in the reply; write them to a file only when the user asks.
+- `.md` files: update an existing one before making a new one. One status file per task (`_ai/<task>/README.md`), rewritten to the current state, not appended. Reports, plans and summaries go in the reply; write them to a file only when the user asks.
 - Notes, memory, handoffs and comments are claims from when they were written. Check them against the code before acting on them.
 
-### Work outputs: `_claude/`
-- Put every output that is not part of the deliverable code in `_claude/` at the project root (git root, else the working directory). All CLIs (Claude, Codex, agy) use this same folder.
-- Group by task, then by type: `_claude/<YYYY-MM-DD_task>/<type>/`. Reuse the task folder when you continue that work.
+### Work outputs: `_ai/`
+- Put every output that is not part of the deliverable code in `_ai/` at the project root (git root, else the working directory). All CLIs (Claude, Codex, agy) use this same folder.
+- A project that already has `_claude/` (this folder's older name) keeps using it: read and write there, and do not rename or move it unless the user asks.
+- Group by task, then by type: `_ai/<YYYY-MM-DD_task>/<type>/`. Reuse the task folder when you continue that work.
 - Types: `reports/` (documents the user asked for), `scripts/`, `images/`, `data/`, `logs/`, `tmp/` (safe to delete). Create one only when you first write to it.
 - File names: `YYYY-MM-DD_short-topic.ext`.
-- Keep `_claude/` out of git: on first use, add it to the file that `git rev-parse --git-path info/exclude` prints. Do not edit the project's `.gitignore` for this.
+- Keep `_ai/` (or the project's existing `_claude/`) out of git: on first use, add it to the file that `git rev-parse --git-path info/exclude` prints. Do not edit the project's `.gitignore` for this.
 - Never store secrets or personal data there; redact logs. Test fixtures the deliverable needs stay with the tests.
 - Mention the full path of each file you create in your reply.
-- Each task folder has a `README.md`: goal, status (active / done / dropped), and one line per file. Finished task: set its status to done and move the whole folder to `_claude/archive/`, and give the new path. Continuing an archived task? Move it back first.
+- Each task folder has a `README.md`: goal, status (active / done / dropped), and one line per file. Finished task: set its status to done and move the whole folder to `_ai/archive/`, and give the new path. Continuing an archived task? Move it back first.
 
 ### Git
 - Commit or push only when the user asks.
@@ -152,7 +153,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - Report failed, unverified, or blocked conditions with the reason. A required condition needs current evidence before you call it complete. Check `git status`/diff for task scope, stray files, encoding and line endings.
 - In the final report and handoff, mark each claim as configured (set up, not seen running), observed (seen this session) or unknown. Silence is not a pass: trust a guard, hook or check only after a case it must reject was rejected. A pass names what it covered.
 - Before a commit or PR that changes code, rules or guard behavior (rule files count, even one Markdown line), have the diff reviewed independently and include that review in the plan: Codex (`/codex:review`, or `/codex:adversarial-review` to challenge the design) when those commands work in this session; otherwise a read-only review subagent of your own CLI, even for 1-2 files. Cover three lenses: correctness, regression disproof, and contract/scope; a serious finding in regression or scope blocks until fixed or refuted with evidence. Neither available? Say the review was not done. Skip only edits that change no behavior (docs, comments) and one-line code edits the user asked for.
-- Before ending or handing off a session or closing a worker, flush state: check `git status` for uncommitted work, sweep or archive `_claude/` outputs, and stop any PIDs you started. When resuming from a handoff or status file, verify the recorded state against the repo and run its first check before acting.
+- Before ending or handing off a session or closing a worker, flush state: check `git status` for uncommitted work, sweep or archive `_ai/` outputs, and stop any PIDs you started. When resuming from a handoff or status file, verify the recorded state against the repo and run its first check before acting.
 - A handoff or status file records raw values the next session can re-measure: branch and last pushed commit, `git status` summary, running PIDs and their owner, exact commands with exit codes, what is unverified. Not judgments like "almost done". Add the assumptions the next session must not make and the first check it runs. The next session re-measures them and restarts any watcher it needs under its own ownership instead of inheriting one.
 
 ### Dependencies

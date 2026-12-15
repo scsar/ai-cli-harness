@@ -21,19 +21,19 @@ function logFire(event) {
   } catch (e) { process.stderr.write(`harness-reminder: cannot write ${LOG} (${e.message})\n`); }
 }
 
-// After compaction: the newest task status file, then the nearest _claude/HANDOFF.md, capped at STATE_MAX chars.
+// After compaction: the newest task status file, then the nearest _ai/HANDOFF.md (older projects: _claude/), capped at STATE_MAX chars.
 // The status file goes first: it is rewritten per task, while a HANDOFF can be long and stale and would fill the cap.
 function taskState(cwd) {
   const start = path.resolve(cwd || process.cwd());
-  // Search only inside the project: up to the git root, else the working folder alone (a parent's _claude is other work).
+  // Search only inside the project: up to the git root, else the working folder alone (a parent's _ai is other work).
   let top = start;
   for (let d = start; ; d = path.dirname(d)) {
     if (fs.existsSync(path.join(d, '.git'))) { top = d; break; }
     if (path.dirname(d) === d) break;
   }
   for (let dir = start; ; dir = path.dirname(dir)) {
-    const root = path.join(dir, '_claude');
-    if (fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) {
+    const root = ['_ai', '_claude'].map(n => path.join(dir, n)).find(r => fs.statSync(r, { throwIfNoEntry: false })?.isDirectory());
+    if (root) {
       const mtime = f => fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs || 0;
       const tasks = fs.readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory() && d.name !== 'archive')
         .map(d => path.join(root, d.name, 'README.md')).filter(f => mtime(f)).sort((a, b) => mtime(b) - mtime(a));
