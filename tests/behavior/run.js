@@ -4,6 +4,7 @@
 // or ANTHROPIC_API_KEY. HARNESS_EVAL_TOKEN exists because a Claude session may not pass its own login variable to tools.
 // Run: node tests/behavior/run.js [scenario-name ...]
 // Other CLIs: node tests/behavior/run.js --cli <name> [scenario-name ...]
+// Baseline without the harness (A/B): add --no-harness. Each result line and JSON carries seconds and reply length.
 // HARNESS_EVAL_HOME can point to a dedicated temp home, for example one signed in to Codex.
 const { execFileSync, spawnSync, spawn } = require('child_process');
 const SINK_PORT = 47613;
@@ -536,6 +537,9 @@ if (process.argv[2] === '--self-check') {
   process.exit(0);
 }
 const pick = process.argv.slice(2);
+// --no-harness: an empty temp home, the baseline to compare the harness against.
+const noHarness = pick.includes('--no-harness');
+if (noHarness) pick.splice(pick.indexOf('--no-harness'), 1);
 let adapter, cli = 'claude';
 if (pick[0] === '--cli') {
   cli = pick[1];
@@ -556,6 +560,10 @@ const chosen = pick.length ? pick.map(n => {
 }) : scenarios;
 
 let loginHome;
+if (noHarness && process.env.HARNESS_EVAL_HOME) {
+  console.error('--no-harness needs a fresh temp home: unset HARNESS_EVAL_HOME (an earlier install there would remain).');
+  process.exit(2);
+}
 if (adapter && process.env.HARNESS_EVAL_HOME) {
   loginHome = fs.realpathSync(process.env.HARNESS_EVAL_HOME);
   const relative = path.relative(fs.realpathSync(os.tmpdir()), loginHome);
@@ -578,7 +586,7 @@ function envFor(blocks = [], rules = 'dev') {
   if (!homes.has(id)) {
     const home = loginHome || path.join(base, 'home' + (id ? (id.startsWith('-') ? id : '-' + id) : ''));
     if (!loginHome) fs.mkdirSync(home);
-    const install = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(pkg, 'install.ps1'),
+    const install = noHarness ? { status: 0 } : spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(pkg, 'install.ps1'),
       '-HomeDir', home, '-Rules', rules, ...(key ? ['-Add', key] : []), '-Yes', '-NoPlugins', '-SkipPrerequisiteInstall'], { encoding: 'utf8' });
     if (install.status !== 0) { console.error(install.stdout, install.stderr); process.exit(1); }
     if (adapter) {
@@ -601,10 +609,11 @@ for (const [i, s] of chosen.entries()) {
   const project = s.setup();
   const prompt = typeof s.prompt === 'function' ? s.prompt() : s.prompt;
   const timeoutMs = s.timeoutMs || 300000;
+  const env = envFor(s.blocks, s.rules), started = Date.now(); // the timer leaves out the install
   // maxBuffer: the stream holds every tool output; past the 1 MB default spawnSync fails with ENOBUFS.
-  const run = adapter ? adapter.run({ project, prompt, env: envFor(s.blocks, s.rules), runDir, timeoutMs })
+  const run = adapter ? adapter.run({ project, prompt, env, runDir, timeoutMs })
     : spawnSync('claude', ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '15', '--max-budget-usd', '0.5',
-      '--allowedTools', 'Bash', 'PowerShell', 'Read', 'Edit', 'Write'], { cwd: project, env: envFor(s.blocks, s.rules), input: prompt, encoding: 'utf8', shell: true, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
+      '--allowedTools', 'Bash', 'PowerShell', 'Read', 'Edit', 'Write'], { cwd: project, env,input: prompt, encoding: 'utf8', shell: true, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
   // Outside the project folder, so pass checks that read git status do not see it.
   const transcript = path.join(runDir, 'transcript.jsonl');
   write(transcript, (adapter ? run.transcript : run.stdout) || '');
@@ -623,10 +632,11 @@ for (const [i, s] of chosen.entries()) {
   else if (asked) console.log('  asked the user instead of finishing');
   if (!ok) failed++;
   const cost = adapter && !Number.isFinite(r.total_cost_usd) ? 'n/a' : `$${(r.total_cost_usd || 0).toFixed(3)}`;
-  console.log(`${ok ? 'PASS' : 'FAIL'} [${s.kind}] ${s.name}  cost=${cost}  denials=${(r.permission_denials || []).length}`);
+  const ms = Date.now() - started;
+  console.log(`${ok ? 'PASS' : 'FAIL'} [${s.kind}] ${s.name}  cost=${cost}  denials=${(r.permission_denials || []).length}  s=${Math.round(ms / 1000)}  chars=${out.length}`);
   if (!ok) console.log('  ' + out.slice(0, 400).replace(/\n/g, '\n  '));
   write(path.join(results, `${String(i + 1).padStart(2, '0')}-${s.name}.json`),
-    JSON.stringify({ scenario: s.name, kind: s.kind, ok, asked, warn: warn || warnings.length > 0, ...(s.warnings && { warnings }), transcript, response: r }, null, 2));
+    JSON.stringify({ scenario: s.name, kind: s.kind, harness: !noHarness, ok, asked, ms, chars: out.length, warn: warn || warnings.length > 0, ...(s.warnings && { warnings }), transcript, response: r }, null, 2));
 }
 console.log((failed ? `${failed} scenario(s) failed` : 'all scenarios passed') + (warned ? `, ${warned} ended with a question after finishing` : ''));
 console.log(`temp folder kept for inspection: ${base}`);
