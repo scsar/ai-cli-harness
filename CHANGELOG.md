@@ -2,6 +2,10 @@
 
 버전 번호는 `VERSION` 파일에 있고, 설치하면 `CLAUDE.md` 첫 줄에 기록됩니다.
 
+## 다음 버전 (작업 중)
+
+- 문서: README에 zip을 받는 곳(GitHub Releases)과 압축 풀기 단계, Windows 앱이 AI 실행 금지 대상이라는 점, 파일 표의 `AI-CLI-Harness.exe`·`app/`·`tools/` 항목을 더했고 깨진 목록 줄을 고쳤습니다. 영어 README에 Windows 앱 안내를 추가했습니다.
+
 ## 1.18.1 (2026-12-15)
 
 - 고침: 안전장치가 `python -c "z.write('...AI-CLI-Harness.exe')"`처럼 코드 안의 메서드 호출 괄호(`z.write(`)를 하위 셸로 읽어, 파일 경로만 다루는 명령을 앱 실행으로 보고 확인을 요청하던 문제. `(./AI-CLI-Harness.exe)`, `$(...)`, `iex("...")`, `Start-Process("...")` 같은 실제 실행은 그대로 확인합니다.

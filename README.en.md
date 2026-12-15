@@ -37,13 +37,19 @@ Blocks you do not pick are turned off, both their rules and their guard checks.
 Requirements: Windows 10/11, Node.js, and at least one of Claude Code, Codex or agy. If Node.js is missing, or none
 of the three CLIs is found, the installer offers to install Node.js or Claude Code (winget).
 
-1. Download the release zip and extract it.
+1. Download `ai-cli-harness-<version>.zip` from [GitHub Releases](https://github.com/scsar/ai-cli-harness/releases/latest)
+   and extract it (right-click, Extract All). Run nothing from inside the zip.
 2. Double-click `설치하기.bat`. A window lets you pick the rule set, the blocks, strict mode and whether to skip the
    plugins. It opens with your current choices; anything you uncheck is turned off. A reinstall without the window keeps
    every choice it is not given (rule set, blocks, strict, pstack, no-plugins) and prints what it kept. An upgrade from 1.8.x or older has no plugin record, so it downloads no plugins until you
    uncheck "no plugins" in the window.
    To skip the window, run `.\install.ps1 -Rules dev` (dev) or `.\install.ps1 -Rules dev -Add unity` (dev + unity).
 3. Read the preview and type `Y`. Then restart the CLIs. If you use Codex, run `codex` once and approve the new hooks.
+
+**Windows app.** Since 1.18.0 the zip also holds `AI-CLI-Harness.exe`, beside `install.ps1`. Run it from the extracted
+folder to install, check, change guard settings, restore or uninstall in one window; install and restore show a
+preview first. It runs the same `.ps1` scripts inside the app, without extracting anything to a temp folder. It is not
+signed, so SmartScreen or Smart App Control may warn or block it; use `설치하기.bat` on such PCs. The AI cannot run it.
 
 Every file is backed up before it changes, to `%USERPROFILE%\.claude\backups\harness-install-<timestamp>\`.
 Running the installer again is safe: existing settings are kept and only missing entries are added.

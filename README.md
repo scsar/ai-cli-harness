@@ -3,7 +3,7 @@
 한국어 | [English](README.en.md)
 
 **한국어 Windows 사용자를 위한 AI 코딩 도구 안전 설치 패키지입니다.**
-Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**을 한 번에 설치하고, 꼭 지켜야 하는 규칙은 AI가 명령을 **실행하기 전에 실제로 막아 줍니다.** 설치는 `.bat` 파일을 더블클릭하는 것으로 끝납니다.
+Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**을 한 번에 설치하고, 꼭 지켜야 하는 규칙은 AI가 명령을 **실행하기 전에 실제로 막아 줍니다.** 설치는 받은 zip을 풀고 `AI-CLI-Harness.exe`나 `설치하기.bat`을 더블클릭하는 것으로 끝납니다.
 
 ### 이런 사고를 막아 줍니다
 
@@ -57,6 +57,10 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 창 없이 바로 설치하고 싶다면 PowerShell에서 `.\install.ps1 -Rules dev`(개발자용)나 `.\install.ps1 -Rules dev -Add unity`(개발자용 + `unity`)를 실행하면 됩니다. 창을 열 수 없는 PC에서는 `설치하기.bat`이 자동으로 비개발자용 콘솔 설치로 넘어갑니다.
 
 ## 설치 방법
+
+1. [GitHub Releases](https://github.com/scsar/ai-cli-harness/releases/latest)에서 `ai-cli-harness-<버전>.zip`을 받습니다.
+2. zip을 마우스 오른쪽 버튼으로 눌러 **압축 풀기**를 합니다. zip 안에서 바로 실행하면 다른 파일을 찾지 못합니다.
+3. 압축을 푼 폴더에서 아래 두 방법 중 하나로 설치합니다. 앱(`AI-CLI-Harness.exe`)이 막히는 PC에서는 배치 파일을 쓰세요.
 
 ### Windows 앱으로 설치·관리하기
 
@@ -130,7 +134,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
 | 안전장치가 내 일을 자꾸 막는다 | `안전장치-설정하기.bat`을 더블클릭하고, 끌 안전장치의 번호를 고릅니다. 최근 7일 동안 몇 번 막았는지도 보여줍니다 |
 | 원래대로 돌리고 싶다 | Claude에게 "내 규칙에서 ○○ 지워줘"라고 하거나, `안전장치-설정하기.bat`에서 다시 켭니다 |
 
-> **안전장치는 본인만 끌 수 있습니다.** AI가 스스로 안전장치를 끄지 못하도록, `안전장치-설정하기.bat`과 그 설정 파일은 AI가 실행하거나 고치려고 하면 막힙니다. 끈 안전장치는 더 이상 막아 주지 않으니, 무엇을 막는지 모르겠다면 끄지 마세요.
+> **안전장치는 본인만 끌 수 있습니다.** AI가 스스로 안전장치를 끄지 못하도록, `안전장치-설정하기.bat`·`AI-CLI-Harness.exe`와 그 설정 파일은 AI가 실행하거나 고치려고 하면 막힙니다. 끈 안전장치는 더 이상 막아 주지 않으니, 무엇을 막는지 모르겠다면 끄지 마세요.
 
 #### 고급: 직접 파일로 바꾸기
 
@@ -262,7 +266,8 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 
 > **안전 훅은 안전벨트이지 샌드박스가 아닙니다.** 명령 글자를 보고 흔한 사고를 막아 줄 뿐, 모든 우회까지 막지는 못합니다. 예를 들어 다음과 같은 경우는 막지 못합니다.
 > - `node -e`, `python -c`처럼 프로그램 안에서 직접 파일을 쓰거나 읽는 경우
-> - 경로를 변수에 담아 쓰는 경우 (`$f='a.cs'; Set-Content $f x`)> - Unity 파일이 든 폴더를 통째로 복사하거나 옮기는 경우 (`cp -r Assets/Scenes ...`)
+> - 경로를 변수에 담아 쓰는 경우 (`$f='a.cs'; Set-Content $f x`)
+> - Unity 파일이 든 폴더를 통째로 복사하거나 옮기는 경우 (`cp -r Assets/Scenes ...`)
 > - 사용자 폴더 안에서 상대 경로로 하네스 파일을 쓰는 경우 (`cd ~; echo x > .claude/guard-hook.js`), 공백이 든 상대 경로를 따옴표로 쓰는 경우
 >
 > 반대로 하네스 자기 보호는 이름만 같은 파일도 확인합니다. 예를 들어 프로젝트의 `.claude/settings.json`이나 테스트용 `.codex/config.toml`을 고칠 때도 Claude는 확인 창을 띄우고, Codex·agy는 거부합니다.
@@ -298,6 +303,8 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 
 | 파일 | 설치 위치 | 역할 |
 |---|---|---|
+| `AI-CLI-Harness.exe` | (설치 안 함) | 설치, 점검, 안전장치 설정, 복구·제거를 한 창에서 하는 Windows 앱. 같은 폴더의 `.ps1`을 앱 안에서 실행합니다. AI는 실행할 수 없습니다 |
+| `app/` | (설치 안 함) | 위 앱의 소스(`HarnessApp.cs`, `FolderPicker.cs`)와 빌드 스크립트(`build.ps1`) |
 | `설치하기.bat`, `install-ui.ps1` | (설치 안 함) | 더블클릭하면 설치 창을 띄웁니다 (규칙 종류, 분야, 엄격 모드 선택) |
 | `점검하기.bat` | (설치 안 함) | 더블클릭으로 훅을 점검하고 규칙을 복사합니다 (`sync-harness.ps1` 실행) |
 | `install.ps1` | (설치 안 함) | 실제 설치 스크립트 |
@@ -318,3 +325,5 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `harness/harness-reminder.js` | `~/.claude/` | 위 규칙을 각 프로그램 형식에 맞춰 넣어 주는 스크립트. 대화 압축(compaction) 직후에는 규칙과 최근 작업 상태 파일(`_ai/*/README.md`)·`_ai/HANDOFF.md`(예전 이름 `_claude/`도 읽음)(이 순서로 최대 2000자, git 저장소 안에서는 저장소 루트까지 찾고 밖에서는 현재 폴더만)를 한 번 다시 넣습니다(Claude, Codex. agy는 압축 이벤트가 없어 미지원). 실행 기록은 `~/.claude/reminder-log.jsonl` |
 | `harness/sync-harness.ps1` | `~/.claude/` | `CLAUDE.base.md` + `CLAUDE.local.md`로 `CLAUDE.md`를 만들어 Codex, agy로 복사하고, 빠진 훅이 없는지 점검합니다 |
 | `tools/merge-config.js` | (설치 안 함) | 설정 파일에 항목을 **더하기만** 하는 도구. 기존 설정은 지우지 않습니다 |
+| `tools/install-checks.ps1` | (설치 안 함) | 설치 스크립트와 앱이 함께 쓰는 감지 함수(설치된 AI 도구, 플러그인 고정 여부 등) |
+| `tools/check-model-drift.js` | (설치 안 함) | 대화 기록을 보고 세션 중간에 모델이 바뀌었는지 사후 점검합니다 (`--transcript <파일>`) |
