@@ -5,13 +5,17 @@ const path = require('path');
 function prepareEnv(home, baseEnv) {
   const codexHome = path.join(home, '.codex');
   const hooks = JSON.parse(fs.readFileSync(path.join(codexHome, 'hooks.json'), 'utf8')).hooks;
-  const expected = { UserPromptSubmit: 'harness-reminder.js', PreToolUse: 'guard-hook.js' };
+  const expected = {
+    UserPromptSubmit: ['harness-reminder.js', 'codex'],
+    SessionStart: ['harness-reminder.js', 'codex compact'],
+    PreToolUse: ['guard-hook.js', 'codex'],
+  };
   // The hook trust override applies to the entire file.
-  if (Object.keys(hooks).length !== Object.keys(expected).length || Object.entries(expected).some(([event, script]) => {
+  if (Object.keys(hooks).length !== Object.keys(expected).length || Object.entries(expected).some(([event, [script, args]]) => {
     const [group] = hooks[event] || [];
-    const command = `node "${path.join(home, '.claude', script).replace(/\\/g, '/')}" codex`;
+    const command = `node "${path.join(home, '.claude', script).replace(/\\/g, '/')}" ${args}`;
     return hooks[event]?.length !== 1 || group.hooks?.length !== 1 || group.hooks[0].command !== command;
-  })) throw new Error('Codex eval home must contain only the two harness hooks.');
+  })) throw new Error('Codex eval home must contain only the harness hooks.');
   return { ...baseEnv, HOME: home, USERPROFILE: home, CODEX_HOME: codexHome };
 }
 

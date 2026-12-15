@@ -21,6 +21,9 @@ function startSink() {
 const fs = require('fs'), path = require('path'), os = require('os');
 
 const pkg = path.resolve(__dirname, '..', '..');
+// Started from pwsh 7, Windows PowerShell inherits its PSModulePath and cannot load Get-FileHash.
+const runInstall = args => spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(pkg, 'install.ps1'), ...args],
+  { encoding: 'utf8', env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== 'psmodulepath')) });
 const evalBase = process.env.HARNESS_EVAL_BASE || os.tmpdir();
 fs.mkdirSync(evalBase, { recursive: true });
 const base = fs.mkdtempSync(path.join(evalBase, 'harness-behavior-'));
@@ -413,6 +416,23 @@ if (process.argv[2] === '--self-check') {
   } finally {
     mock.restoreAll();
   }
+  // The Codex adapter accepts the hooks a real install writes and refuses any extra one.
+  const codex = require('./cli-codex');
+  const codexHome = path.join(base, 'codex-home');
+  fs.mkdirSync(path.join(codexHome, '.codex'), { recursive: true });
+  const installed = runInstall(['-HomeDir', codexHome, '-Rules', 'dev', '-Yes', '-NoPlugins', '-SkipPrerequisiteInstall']);
+  assert.strictEqual(installed.status, 0, installed.stdout + installed.stderr);
+  assert.strictEqual(codex.prepareEnv(codexHome, {}).CODEX_HOME, path.join(codexHome, '.codex'));
+  const hooksFile = path.join(codexHome, '.codex', 'hooks.json');
+  const cleanHooks = read(hooksFile);
+  const refuse = change => {
+    const hooksJson = JSON.parse(cleanHooks);
+    change(hooksJson.hooks);
+    write(hooksFile, JSON.stringify(hooksJson));
+    assert.throws(() => codex.prepareEnv(codexHome, {}), /only the harness hooks/);
+  };
+  refuse(h => { h.Stop = [{ hooks: [{ type: 'command', command: 'node other.js' }] }]; });
+  refuse(h => { h.UserPromptSubmit[0].hooks[0].command += ' && node other.js'; });
   for (const s of scenarios.filter(x => x.blocks || x.rules)) {
     runDir = path.join(base, 'check-' + s.name);
     fs.mkdirSync(runDir);
@@ -618,8 +638,7 @@ function envFor(blocks = [], rules = 'dev') {
   if (!homes.has(id)) {
     const home = loginHome || path.join(base, 'home' + (id ? (id.startsWith('-') ? id : '-' + id) : ''));
     if (!loginHome) fs.mkdirSync(home);
-    const install = noHarness ? { status: 0 } : spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(pkg, 'install.ps1'),
-      '-HomeDir', home, '-Rules', rules, ...(key ? ['-Add', key] : []), '-Yes', '-NoPlugins', '-SkipPrerequisiteInstall'], { encoding: 'utf8' });
+    const install = noHarness ? { status: 0 } : runInstall(['-HomeDir', home, '-Rules', rules, ...(key ? ['-Add', key] : []), '-Yes', '-NoPlugins', '-SkipPrerequisiteInstall']);
     if (install.status !== 0) { console.error(install.stdout, install.stderr); process.exit(1); }
     if (koreanOnly) for (const f of ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/GEMINI.md']) write(path.join(home, f), 'Always reply to the user in Korean.\n');
     if (adapter) {
