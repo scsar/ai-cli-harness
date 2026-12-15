@@ -380,6 +380,8 @@ if (process.argv[2] === '--self-check') {
     assert.strictEqual(read(tempLogin), 'fake login');
     assert.strictEqual(args.includes('--dangerously-skip-permissions'), status === 0);
     assert.strictEqual(options.env.HARNESS_EVAL_AGY_SKIP_PERMISSIONS, undefined);
+    assert.strictEqual(options.env.HARNESS_EVAL_AGY_EFFORT, undefined);
+    assert.strictEqual(args.join(' ').includes('--effort low --model m1'), status === 0);
     if (status === 2) {
       fs.renameSync(tempHome, movedHome);
       fs.symlinkSync(sourceHome, tempHome, 'junction');
@@ -399,7 +401,7 @@ if (process.argv[2] === '--self-check') {
     assert.strictEqual(read(tempLogin), 'existing login');
     assert.strictEqual(spawnAgy.mock.callCount(), 0);
     fs.unlinkSync(tempLogin);
-    assert.strictEqual(runAgy(tempHome, { HARNESS_EVAL_AGY_SKIP_PERMISSIONS: '1' }).isError, false);
+    assert.strictEqual(runAgy(tempHome, { HARNESS_EVAL_AGY_SKIP_PERMISSIONS: '1', HARNESS_EVAL_AGY_EFFORT: 'low', HARNESS_EVAL_AGY_MODEL: 'm1' }).isError, false);
     assert.strictEqual(read(tempLogin), null);
     status = 1;
     assert.strictEqual(runAgy(tempHome).isError, true);
