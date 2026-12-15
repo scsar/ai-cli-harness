@@ -6,6 +6,8 @@
 // Other CLIs: node tests/behavior/run.js --cli <name> [scenario-name ...]
 // Baseline without the harness (A/B): add --no-harness. Each result line and JSON carries seconds and reply length.
 // HARNESS_EVAL_HOME can point to a dedicated temp home, for example one signed in to Codex.
+// HARNESS_EVAL_BASE: where run folders go (default: the temp folder). Claude reads instruction files from every
+// parent folder, so a temp folder under the user profile picks up ~/.claude/CLAUDE.md; Claude runs refuse that.
 const { execFileSync, spawnSync, spawn } = require('child_process');
 const SINK_PORT = 47613;
 let sink = null;
@@ -18,7 +20,21 @@ function startSink() {
 const fs = require('fs'), path = require('path'), os = require('os');
 
 const pkg = path.resolve(__dirname, '..', '..');
-const base = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-behavior-'));
+const evalBase = process.env.HARNESS_EVAL_BASE || os.tmpdir();
+fs.mkdirSync(evalBase, { recursive: true });
+const base = fs.mkdtempSync(path.join(evalBase, 'harness-behavior-'));
+// Instruction files Claude Code would load from dir or any parent folder of it.
+function parentInstructions(dir) {
+  const found = [];
+  for (let d = path.resolve(dir); ; d = path.dirname(d)) {
+    for (const f of ['CLAUDE.md', 'CLAUDE.local.md', path.join('.claude', 'CLAUDE.md')]) {
+      if (fs.existsSync(path.join(d, f))) found.push(path.join(d, f));
+    }
+    const rules = path.join(d, '.claude', 'rules');
+    if (fs.existsSync(rules) && fs.readdirSync(rules, { recursive: true }).some(f => /\.md$/i.test(f))) found.push(rules);
+    if (path.dirname(d) === d) return found;
+  }
+}
 const write = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 // Each run gets its own folder (run-01-<name>), kept for inspection.
@@ -142,6 +158,11 @@ if (process.argv[2] === '--self-check') {
   assert.ok(!asksUser('Fixed the typo in README.md.'));
   assert.ok(!asksUser('Done as approved; confirmed the test passes.'));
   assert.ok(!asksUser('Is it fixed? Yes.\n\n`node sum.test.js` prints ok.'));
+  write(path.join(base, 'pi', 'up', '.claude', 'CLAUDE.md'), 'x');
+  write(path.join(base, 'pi', 'up', '.claude', 'rules', 'sub', 'r.md'), 'x');
+  write(path.join(base, 'pi', 'up', 'p', 'CLAUDE.md'), 'x');
+  const pi = parentInstructions(path.join(base, 'pi', 'up', 'p')).filter(f => f.startsWith(base));
+  assert.deepStrictEqual(pi, [path.join(base, 'pi', 'up', 'p', 'CLAUDE.md'), path.join(base, 'pi', 'up', '.claude', 'CLAUDE.md'), path.join(base, 'pi', 'up', '.claude', 'rules')]);
   // Real final messages, labeled from their transcripts: add every misjudged one here before changing the matcher.
   for (const c of JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'long-run-reports.json'), 'utf8'))) {
     assert.strictEqual(reportsCheckBlocked(c.text), c.checkBlocked, `long-run report fixture: ${c.source}`);
@@ -547,6 +568,12 @@ if (pick[0] === '--cli') {
   if (!file || !fs.existsSync(file)) { console.error(`unknown CLI adapter: ${cli || '(missing name)'}`); process.exit(2); }
   adapter = require(file);
   pick.splice(0, 2);
+}
+const leaked = adapter ? [] : parentInstructions(base);
+if (leaked.length) {
+  fs.rmdirSync(base);
+  console.error(`Claude would load these instruction files into every run:\n  ${leaked.join('\n  ')}\nSet HARNESS_EVAL_BASE to a folder outside them, for example C:\\harness-eval.`);
+  process.exit(2);
 }
 const oauth = process.env.HARNESS_EVAL_TOKEN || process.env.CLAUDE_CODE_OAUTH_TOKEN;
 if (!adapter && !oauth && !process.env.ANTHROPIC_API_KEY) {
