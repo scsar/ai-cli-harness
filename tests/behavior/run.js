@@ -591,7 +591,7 @@ const chosen = pick.length ? pick.map(n => {
 
 let loginHome;
 if (noHarness && process.env.HARNESS_EVAL_HOME) {
-  console.error('--no-harness needs a fresh temp home: unset HARNESS_EVAL_HOME (an earlier install there would remain).');
+  console.error('--no-harness and --korean-only need a fresh temp home: unset HARNESS_EVAL_HOME (an earlier install there would remain).');
   process.exit(2);
 }
 if (adapter && process.env.HARNESS_EVAL_HOME) {
