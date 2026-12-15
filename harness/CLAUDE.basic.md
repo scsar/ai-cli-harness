@@ -83,17 +83,18 @@ The user is not a developer. Assume they do not know code or command lines.
 - Ask first for more, for any that can change files, or for other AI programs. Tell the user in one plain line when you start one, and check their results yourself. Give each a limit (how many, how long); over it, stop and report.
 
 <!-- BLOCKS -->
-## 4. Work outputs: `_claude/`
+## 4. Work outputs: `_ai/`
 
 - Keep as few notes as works: show results (a screenshot, a finished file) rather than describe them, and keep one notes file per task, updated, not a new file each time. Write reports to a file only when the user asks.
-- Put every output that is not the requested deliverable (notes, one-off scripts, screenshots, logs) in `_claude/` in the working folder:
-  - `_claude/reports/` analysis, plans, notes (`.md`)
-  - `_claude/scripts/` one-off scripts
-  - `_claude/images/` screenshots, diagrams
-  - `_claude/data/` exported data (`.csv`, `.json`)
-  - `_claude/logs/` command output
-  - `_claude/tmp/` throwaway files
-  - `_claude/backups/` originals moved aside before overwriting or deleting
+- Put every output that is not the requested deliverable (notes, one-off scripts, screenshots, logs) in `_ai/` in the working folder:
+  - `_ai/reports/` analysis, plans, notes (`.md`)
+  - `_ai/scripts/` one-off scripts
+  - `_ai/images/` screenshots, diagrams
+  - `_ai/data/` exported data (`.csv`, `.json`)
+  - `_ai/logs/` command output
+  - `_ai/tmp/` throwaway files
+  - `_ai/backups/` originals moved aside before overwriting or deleting
+- A folder that already has `_claude/` (the older name) keeps using it. Do not rename or move it unless the user asks.
 - File names: `YYYY-MM-DD_short-topic.ext`.
 - Never store secrets or personal data there.
 - Mention the full path of each file you create.

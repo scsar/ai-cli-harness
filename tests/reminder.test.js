@@ -79,10 +79,21 @@ try {
   fs.writeFileSync(path.join(loose, '_claude', 't', 'README.md'), 'LOOSE TASK\n');
   assert.doesNotMatch(JSON.parse(run(['claude', 'compact'], { cwd: path.join(loose, 'sub') }).stdout).hookSpecificOutput.additionalContext, /LOOSE|compacted/, 'no git: no walk up');
   assert.match(JSON.parse(run(['claude', 'compact'], { cwd: loose }).stdout).hookSpecificOutput.additionalContext, /LOOSE TASK/, 'no git: own _claude');
+  // _ai/ is the folder's name; an older project's _claude/ is still read, and _ai/ wins when both exist.
+  const renamed = path.join(base, 'renamed');
+  fs.mkdirSync(path.join(renamed, '_ai', 't'), { recursive: true });
+  fs.writeFileSync(path.join(renamed, '_ai', 't', 'README.md'), 'AI TASK\n');
+  assert.match(JSON.parse(run(['claude', 'compact'], { cwd: renamed }).stdout).hookSpecificOutput.additionalContext, /AI TASK/, '_ai read');
+  fs.mkdirSync(path.join(renamed, '_claude', 't'), { recursive: true });
+  fs.writeFileSync(path.join(renamed, '_claude', 't', 'README.md'), 'OLD NAME TASK\n');
+  const both = JSON.parse(run(['claude', 'compact'], { cwd: renamed }).stdout).hookSpecificOutput.additionalContext;
+  assert.ok(/AI TASK/.test(both) && !/OLD NAME/.test(both), '_ai wins over _claude');
+  fs.rmSync(path.join(renamed, '_ai', 't'), { recursive: true });
+  assert.match(JSON.parse(run(['claude', 'compact'], { cwd: renamed }).stdout).hookSpecificOutput.additionalContext, /OLD NAME TASK/, 'an empty _ai does not hide _claude');
   assert.match(emojiDate, /\(last written \d{4}-\d{2}-\d{2}\) ---/);
 
   const log = fs.readFileSync(path.join(hookDir, 'reminder-log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
-  assert.deepStrictEqual(log.map(r => `${r.host} ${r.event}`), ['claude prompt', 'codex compact', 'codex compact', 'claude compact','claude compact', 'claude compact', 'claude compact', 'claude compact', 'claude compact', 'claude compact']);
+  assert.deepStrictEqual(log.map(r => `${r.host} ${r.event}`), ['claude prompt', 'codex compact', 'codex compact', ...Array(10).fill('claude compact')]);
   assert.match(run(['--summary']).stdout, /reminder last fired: claude compact .*, claude prompt .*, codex compact /);
 
   // The log stays bounded.
