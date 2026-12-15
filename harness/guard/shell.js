@@ -186,7 +186,9 @@ const HOME_DIR = new RegExp(HOME + String.raw`(?:\.claude|\.codex|\.gemini|\.gem
 // Starting the app or guard switch needs the same approval as editing the protected settings.
 // Only an invocation counts (start of a command, -File, &, cmd /c, start); reading or searching the file is fine.
 const USER_SETTINGS_ENTRY = String.raw`(?:guard-settings\.ps1|안전장치-설정하기\.bat|harness-manager\.ps1|AI-CLI-Harness\.exe)`;
-const RUNS_GUARD_SWITCH = new RegExp(String.raw`(?:^|[;&|(]|-File\s+|&\s*|\/c\s+|\bstart\s+|\bStart-Process\s+(?:-FilePath\s+)?)\s*` +
+// A file method's ( (z.write('...exe') in python -c) is not a subshell. Only methods that never run their argument:
+// os.system(, .Run(, .execSync( do, so any other glued ( still counts; so does a write to a process's stdin.
+const RUNS_GUARD_SWITCH = new RegExp(String.raw`(?:^|[;&|]|(?<!(?<!stdin|StandardInput)\.(?:write|writestr|copyFileSync|copyfile|copy2?|move|rename))\(|-File\s+|&\s*|\/c\s+|\bstart\s+|\bStart-Process\s+(?:-FilePath\s+)?)\s*` +
   String.raw`(?:"[^"\r\n]*${USER_SETTINGS_ENTRY}"|'[^'\r\n]*${USER_SETTINGS_ENTRY}'|[^\s;&|"']*${USER_SETTINGS_ENTRY}(?=\s|[;&|)]|$))`, 'im');
 const isHarnessFile = (p) => {
   const n = String(p).replace(/['"]/g, '').replace(/\\/g, '/');

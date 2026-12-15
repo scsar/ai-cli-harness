@@ -608,6 +608,21 @@ for (const [c, want] of [
   ['Get-Item ./AI-CLI-Harness.exe', 'allow'],
   ['cat guard-settings.ps1', 'allow'],
   ['git add guard-settings.ps1 안전장치-설정하기.bat', 'allow'],
+  // A file method's ( is not a subshell; a real subshell, a glued runner or an executing method still is.
+  ['python -c "\nimport zipfile\nz=zipfile.ZipFile(\'a.zip\',\'a\'); z.write(\'stage/AI-CLI-Harness.exe\',\'x/AI-CLI-Harness.exe\')\n"', 'allow'],
+  ['node -e "fs.copyFileSync(\'a/AI-CLI-Harness.exe\',\'b\')"', 'allow'],
+  ['python -c "\nimport os\nos.system(\'./AI-CLI-Harness.exe\')\n"', 'ask'],
+  ['node -e "require(\'child_process\').execSync(\'./AI-CLI-Harness.exe\')"', 'ask'],
+  ['$sh.Run("./AI-CLI-Harness.exe")', 'ask'],
+  ['$p.StandardInput.Write("./AI-CLI-Harness.exe")', 'ask'],
+  ['node -e "p.stdin.write(\'./AI-CLI-Harness.exe\')"', 'ask'],
+  ['$ExecutionContext.InvokeCommand.InvokeScript("./AI-CLI-Harness.exe")', 'ask'],
+  ['iex("./AI-CLI-Harness.exe")', 'ask'],
+  ['Start-Process("./AI-CLI-Harness.exe")', 'ask'],
+  ['cmd /c(./AI-CLI-Harness.exe)', 'ask'],
+  ['(./AI-CLI-Harness.exe)', 'ask'],
+  ['echo $(./AI-CLI-Harness.exe)', 'ask'],
+  ['x; (./guard-settings.ps1 -Off ps-write)', 'ask'],
 ]) assert.strictEqual((decide({ tool_name: 'Bash', tool_input: { command: c } }, 'claude', { blocks: [] }) || ['allow'])[0], want, `guard switch: ${c}`);
 assert.strictEqual(decide({ tool_name: 'PowerShell', tool_input: { command: '& "C:\\pkg\\guard-settings.ps1" -Off ps-write' } }, 'codex', { blocks: [] })[0], 'deny', 'guard switch: Codex deny');
 assert.strictEqual(decide(unityEdit, 'claude', { blocks: ['data'] }), null, 'decide: unity rule off when block not chosen');
