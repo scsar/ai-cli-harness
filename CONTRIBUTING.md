@@ -27,6 +27,8 @@ Build and exercise the Windows app from Windows PowerShell 5.1:
 .\tests\windows-app.test.ps1 -AppExe <output-dir>\AI-CLI-Harness.exe
 ```
 
+The EXE (`app/HarnessApp.cs`) runs the `.ps1` scripts in-process through a hosted PowerShell runspace and finds the package in its own folder, then in parent folders, so build into a folder under the checkout. Test-only switches: `--self-test` (opens the window hidden and checks it), `--job` (runs the job in the `AI_CLI_HARNESS_JOB` environment variable, as the window does), `--home <dir>` (use another home).
+
 ## Rules for changes
 
 - **Encoding:** `.ps1` files that contain Korean text must be UTF-8 **with BOM** (PowerShell 5.1 misreads them

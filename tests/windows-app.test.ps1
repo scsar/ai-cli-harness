@@ -1,8 +1,8 @@
-﻿# Exercise the same worker the Windows app uses against a disposable home.
-param([string]$AppExe)
+﻿# Exercise the Windows app's job runner (AI-CLI-Harness.exe --job) against a disposable home.
+param([Parameter(Mandatory)][string]$AppExe)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
-$manager = Join-Path $root 'app\harness-manager.ps1'
+$appExe = (Resolve-Path -LiteralPath $AppExe).Path
 $tmp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
 $fixture = Join-Path $tmp ('harness-app-test-' + [guid]::NewGuid().ToString('N'))
 $homeDir = Join-Path $fixture '한글 홈'
@@ -23,8 +23,7 @@ function Run($action, $options, $expectCode = 0, [switch]$WithoutNode) {
     $env:AI_CLI_HARNESS_JOB = @{ Action = $action; HomeDir = $homeDir; Arguments = $options } | ConvertTo-Json -Compress
     try {
         $process = New-Object Diagnostics.ProcessStartInfo -Property @{
-            FileName = Join-Path $PSHOME 'powershell.exe'
-            Arguments = ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -Job' -f $manager)
+            FileName = $appExe; Arguments = '--job'
             RedirectStandardOutput = $true; RedirectStandardError = $true
             UseShellExecute = $false; CreateNoWindow = $true
             StandardOutputEncoding = [Text.Encoding]::UTF8; StandardErrorEncoding = [Text.Encoding]::UTF8
@@ -97,8 +96,8 @@ try {
     Check ($saved.protectedFolders -contains $originals -and $saved.off -contains 'unity-scene-change') 'folder and toggle choices survive reinstall and invalid input'
     Check ([IO.File]::ReadAllText((Join-Path $claude 'settings.json')).Contains('mcp__unityMCP__manage_scene')) 'Claude routes Unity scene calls to the hook'
 
-    & (Join-Path $PSHOME 'powershell.exe') -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File $manager -HomeDir $homeDir -SelfTest
-    Check ($LASTEXITCODE -eq 0) 'WinForms shows installed domain hooks and displays the restore preview'
+    $selfTest = Start-Process -FilePath $appExe -ArgumentList '--self-test', '--home', ('"{0}"' -f $homeDir) -WindowStyle Hidden -Wait -PassThru
+    Check ($selfTest.ExitCode -eq 0) 'WinForms shows installed domain hooks and displays the restore preview'
 
     [void][IO.Directory]::CreateDirectory($originals)
     $originalFixture = Join-Path $originals 'keep.csv'
@@ -129,10 +128,8 @@ try {
     Check (-not (Test-HarnessAttention "hooks OK (skipped: .codex, .gemini)`nNote: Codex re-approval is needed")) 'Test-HarnessAttention allows hooks OK with skipped CLIs'
     Check (-not (Test-HarnessAttention "note: update check skipped (offline or GitHub unreachable)`nhooks OK")) 'Test-HarnessAttention allows offline update skip'
 
-    if ($AppExe) {
-        $process = Start-Process -FilePath (Resolve-Path -LiteralPath $AppExe).Path -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
-        Check ($process.ExitCode -eq 0) 'single EXE extracts its bundle and opens the Windows app'
-    }
+    $unknown = Start-Process -FilePath $appExe -ArgumentList '--bogus' -WindowStyle Hidden -Wait -PassThru
+    Check ($unknown.ExitCode -eq 2) 'unknown arguments exit with 2'
 } finally {
     $path = [IO.Path]::GetFullPath($fixture)
     if ([IO.Path]::GetDirectoryName($path) -eq $tmp -and (Test-Path -LiteralPath $path)) {

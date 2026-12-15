@@ -127,6 +127,9 @@ foreach ($name in $selectedPlugins) {
 
 function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
 function Stop-Install($msg) { Write-Host "`n[중단] $msg" -ForegroundColor Yellow; exit 1 }
+# Without a console (the Windows app hosts PowerShell) a tool's stderr line becomes an error, and 'Stop' would abort
+# the install on a mere warning (npm warn ...). Callers still check $LASTEXITCODE.
+function Invoke-Native([scriptblock]$Command) { $ErrorActionPreference = 'Continue'; & $Command }
 function Merge { param([Parameter(ValueFromRemainingArguments)]$a)
     $out = & node $merge @a $(if ($dry) { '--dry-run' }) 2>&1
     if ($LASTEXITCODE -ne 0) { throw "설정 파일 수정 실패: $out" }
@@ -141,7 +144,7 @@ function Install-WithWinget($cmd, $id, $name) {
     if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Write-Host "  $name 이(가) 없고, 자동 설치 도구(winget)도 찾지 못했습니다." -ForegroundColor Yellow; return $false }
     if (-not $Yes -and (Read-Host "$name 이(가) 필요합니다. 지금 설치할까요? (Y/N)") -notmatch '^[yY]') { return $false }
     Write-Host "$name 을(를) 설치합니다. 관리자 권한을 묻는 창이 뜨면 '예'를 누르세요." -ForegroundColor Cyan
-    winget install -e --id $id --accept-source-agreements --accept-package-agreements | Out-Host
+    Invoke-Native { winget install -e --id $id --accept-source-agreements --accept-package-agreements | Out-Host }
     # New installs land in the registry PATH; reload it so this window finds the command without a restart
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
     if (Get-Command $cmd -ErrorAction SilentlyContinue) { return $true }
@@ -387,13 +390,13 @@ elseif ($PSCmdlet.ShouldProcess(($selectedPlugins -join ', '), 'install plugins'
     # The Claude desktop app alone has no `claude` command; plugins installed by the CLI also reach the app's Code tab
     if (-not $has.claude) { '  건너뜀: Claude 없음 (Claude 플러그인)' }
     elseif (Install-WithWinget claude 'Anthropic.ClaudeCode' 'Claude Code(플러그인 설치용)') {
-        try { $known = @((claude plugin marketplace list --json) -join "`n" | ConvertFrom-Json) } catch { $known = @() }
+        try { $known = @((Invoke-Native { claude plugin marketplace list --json }) -join "`n" | ConvertFrom-Json) } catch { $known = @() }
         foreach ($name in $selectedPlugins) {
             $pl = $pluginSources[$name]; $m = if ($pl.market) { $pl.market } else { $name }
             $cur = $known | Where-Object { $_.name -eq $m }
-            if (-not $cur) { claude plugin marketplace add "$($pl.repo)#$($pl.sha)" }
+            if (-not $cur) { Invoke-Native { claude plugin marketplace add "$($pl.repo)#$($pl.sha)" } }
             elseif (-not (Test-Pinned $cur $pl)) { $unpinned += "Claude $name" }
-            claude plugin install "$name@$m"
+            Invoke-Native { claude plugin install "$name@$m" }
             if ($LASTEXITCODE -ne 0) { Write-Warning "Claude 플러그인 설치 실패: $name" }
         }
     } else { Write-Warning '건너뜀: claude 명령이 없어 Claude 플러그인을 설치하지 못했습니다. 규칙은 설치됩니다. 나중에 Claude Code를 설치하고 설치하기.bat를 다시 실행하세요.' }
@@ -404,17 +407,17 @@ elseif ($PSCmdlet.ShouldProcess(($selectedPlugins -join ', '), 'install plugins'
         $toml = Join-Path $HomeDir '.codex\config.toml'
         $cfg = if (Test-Path $toml) { [IO.File]::ReadAllText($toml) } else { '' }
         $pinned = Test-CodexPinned $cfg $pl
-        if ($null -eq $pinned) { codex plugin marketplace add $pl.repo --ref $pl.sha }
+        if ($null -eq $pinned) { Invoke-Native { codex plugin marketplace add $pl.repo --ref $pl.sha } }
         elseif (-not $pinned) { $unpinned += 'Codex ponytail' }
-        codex plugin add 'ponytail@ponytail'
+        Invoke-Native { codex plugin add 'ponytail@ponytail' }
         if ($LASTEXITCODE -ne 0) { Write-Warning 'Codex 플러그인 설치 실패: ponytail' }
     }
     if ($has.codex -and $selectedPlugins -contains 'caveman' -and (Get-Command codex -ErrorAction SilentlyContinue)) {
         # caveman has no Codex marketplace; its own installer adds the Codex skills + SessionStart hook
-        npx -y "github:$($pluginSources.caveman.repo)#$($pluginSources.caveman.sha)" -- --only codex
+        Invoke-Native { npx -y "github:$($pluginSources.caveman.repo)#$($pluginSources.caveman.sha)" -- --only codex }
         if ($LASTEXITCODE -ne 0) { Write-Warning 'Codex 플러그인 설치 실패: caveman' }
     }
-    if ($has.agy -and -not $explicitPlugins) { & $(if (Get-Command agy -ErrorAction SilentlyContinue) { 'agy' } else { $agyExe }) plugin import claude }
+    if ($has.agy -and -not $explicitPlugins) { Invoke-Native { & $(if (Get-Command agy -ErrorAction SilentlyContinue) { 'agy' } else { $agyExe }) plugin import claude } }
     # Autonomous on Claude needs pstack; a failed plugin step must not look like a finished install.
     if ($blocks -contains 'autonomous' -and (Get-Command claude -ErrorAction SilentlyContinue)) {
         if (-not (Test-UserPstack)) { Write-Warning '자율형 규칙은 설치했지만 pstack 플러그인이 설치되지 않았습니다. Claude는 pstack 없이 자율형 규칙만 따릅니다. 인터넷 연결을 확인하고 설치하기.bat을 다시 실행하거나 README "pstack"의 명령으로 설치하세요.' }

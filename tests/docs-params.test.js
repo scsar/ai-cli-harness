@@ -9,7 +9,7 @@ const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
 const section = readme.split(/^## 고급: 명령줄 옵션/m)[1].split(/^#{2,3} /m)[0];
 const COMMON = ['WhatIf', 'Confirm', 'Verbose'];
 
-// Not for users: -HomeDir is for tests; the rest are passed by the install window or the Windows app (app/harness-manager.ps1).
+// Not for users: -HomeDir is for tests; the rest are passed by the install window or the Windows app (app/HarnessApp.cs).
 const SCRIPTS = {
   'install.ps1': ['HomeDir', 'InstallMissingNode', 'InstallMissingClaude'],
   'restore.ps1': ['HomeDir'],
