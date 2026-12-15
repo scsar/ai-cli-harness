@@ -315,6 +315,6 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `harness/guard/*.js`, `harness/guard/config.json` | `~/.claude/guard/` | 안전 훅 본체: 명령 해석(`shell.js`), 검사 규칙(`checks.js`), 판정(`decide.js`), 기록(`log.js`), 설정 읽기(`settings.js`), 기본으로 꺼진 규칙 목록(`config.json`) |
 | `harness/guard-hook.test.js` | `~/.claude/` | 안전 훅 자체 점검 (`node guard-hook.test.js`) |
 | `harness/check-codex-hooks.js` | `~/.claude/` | Codex가 우리 훅을 승인(신뢰)했는지 Codex에 물어 확인합니다. 승인 전이면 점검 때 `WARN`으로 알려줍니다 |
-| `harness/harness-reminder.js` | `~/.claude/` | 위 규칙을 각 프로그램 형식에 맞춰 넣어 주는 스크립트. 대화 압축(compaction) 직후에는 규칙과 최근 작업 상태 파일(`_claude/*/README.md`)·`_claude/HANDOFF.md`(이 순서로 최대 2000자)를 한 번 다시 넣습니다(Claude, Codex. agy는 압축 이벤트가 없어 미지원). 실행 기록은 `~/.claude/reminder-log.jsonl` |
+| `harness/harness-reminder.js` | `~/.claude/` | 위 규칙을 각 프로그램 형식에 맞춰 넣어 주는 스크립트. 대화 압축(compaction) 직후에는 규칙과 최근 작업 상태 파일(`_claude/*/README.md`)·`_claude/HANDOFF.md`(이 순서로 최대 2000자, git 저장소 안에서는 저장소 루트까지 찾고 밖에서는 현재 폴더만)를 한 번 다시 넣습니다(Claude, Codex. agy는 압축 이벤트가 없어 미지원). 실행 기록은 `~/.claude/reminder-log.jsonl` |
 | `harness/sync-harness.ps1` | `~/.claude/` | `CLAUDE.base.md` + `CLAUDE.local.md`로 `CLAUDE.md`를 만들어 Codex, agy로 복사하고, 빠진 훅이 없는지 점검합니다 |
 | `tools/merge-config.js` | (설치 안 함) | 설정 파일에 항목을 **더하기만** 하는 도구. 기존 설정은 지우지 않습니다 |

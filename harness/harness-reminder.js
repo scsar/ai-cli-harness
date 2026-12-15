@@ -21,11 +21,17 @@ function logFire(event) {
   } catch (e) { process.stderr.write(`harness-reminder: cannot write ${LOG} (${e.message})\n`); }
 }
 
-// After compaction: the newest task status file, then the nearest _claude/HANDOFF.md (up to the repo root), capped at STATE_MAX chars.
+// After compaction: the newest task status file, then the nearest _claude/HANDOFF.md, capped at STATE_MAX chars.
 // The status file goes first: it is rewritten per task, while a HANDOFF can be long and stale and would fill the cap.
 function taskState(cwd) {
-  let dir = path.resolve(cwd || process.cwd());
-  for (;;) {
+  const start = path.resolve(cwd || process.cwd());
+  // Search only inside the project: up to the git root, else the working folder alone (a parent's _claude is other work).
+  let top = start;
+  for (let d = start; ; d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, '.git'))) { top = d; break; }
+    if (path.dirname(d) === d) break;
+  }
+  for (let dir = start; ; dir = path.dirname(dir)) {
     const root = path.join(dir, '_claude');
     if (fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) {
       const mtime = f => fs.statSync(f, { throwIfNoEntry: false })?.mtimeMs || 0;
@@ -40,10 +46,7 @@ function taskState(cwd) {
       const cut = /[\uD800-\uDBFF]/.test(out[STATE_MAX - 1]) ? STATE_MAX - 1 : STATE_MAX;
       return out.slice(0, cut) + `\n[cut at ${STATE_MAX} chars: read the files]`;
     }
-    // the repo root ends the search: a parent folder's _claude belongs to other work
-    const up = path.dirname(dir);
-    if (up === dir || fs.existsSync(path.join(dir, '.git'))) return '';
-    dir = up;
+    if (dir === top) return '';
   }
 }
 const fail = (msg) => { process.stderr.write(`harness-reminder: ${msg}\n`); process.stdout.write('{}'); };
