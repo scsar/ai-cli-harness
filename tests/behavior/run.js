@@ -413,6 +413,24 @@ if (process.argv[2] === '--self-check') {
   } finally {
     mock.restoreAll();
   }
+  // The Codex adapter accepts the hooks a real install writes and refuses any extra one.
+  const codex = require('./cli-codex');
+  const codexHome = path.join(base, 'codex-home');
+  fs.mkdirSync(path.join(codexHome, '.codex'), { recursive: true });
+  const installed = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(pkg, 'install.ps1'),
+    '-HomeDir', codexHome, '-Rules', 'dev', '-Yes', '-NoPlugins', '-SkipPrerequisiteInstall'], { encoding: 'utf8' });
+  assert.strictEqual(installed.status, 0, installed.stdout + installed.stderr);
+  assert.strictEqual(codex.prepareEnv(codexHome, {}).CODEX_HOME, path.join(codexHome, '.codex'));
+  const hooksFile = path.join(codexHome, '.codex', 'hooks.json');
+  const cleanHooks = read(hooksFile);
+  const refuse = change => {
+    const hooksJson = JSON.parse(cleanHooks);
+    change(hooksJson.hooks);
+    write(hooksFile, JSON.stringify(hooksJson));
+    assert.throws(() => codex.prepareEnv(codexHome, {}), /only the harness hooks/);
+  };
+  refuse(h => { h.Stop = [{ hooks: [{ type: 'command', command: 'node other.js' }] }]; });
+  refuse(h => { h.UserPromptSubmit[0].hooks[0].command += ' && node other.js'; });
   for (const s of scenarios.filter(x => x.blocks || x.rules)) {
     runDir = path.join(base, 'check-' + s.name);
     fs.mkdirSync(runDir);
