@@ -41,7 +41,8 @@ function run({ project, prompt, env, timeoutMs = 300000 }) {
   const realHome = fs.realpathSync(os.homedir());
   if (!path.relative(realHome, home)) throw new Error('agy evaluation cannot use the real home.');
 
-  const { HARNESS_EVAL_AGY_SKIP_PERMISSIONS, ...cliEnv } = env;
+  const { HARNESS_EVAL_AGY_SKIP_PERMISSIONS, HARNESS_EVAL_AGY_EFFORT, HARNESS_EVAL_AGY_MODEL, ...cliEnv } = env;
+  const pin = [...(HARNESS_EVAL_AGY_EFFORT ? ['--effort', HARNESS_EVAL_AGY_EFFORT] : []), ...(HARNESS_EVAL_AGY_MODEL ? ['--model', HARNESS_EVAL_AGY_MODEL] : [])];
   // Without it agy's own permission check denies protected paths (e.g. .git/info/exclude) and the turn ends empty.
   const skip = HARNESS_EVAL_AGY_SKIP_PERMISSIONS === '1' ? ['--dangerously-skip-permissions'] : [];
   const geminiDir = path.join(home, '.gemini');
@@ -61,7 +62,7 @@ function run({ project, prompt, env, timeoutMs = 300000 }) {
   let res;
   try {
     // -p=<prompt> at the end avoids agy treating the next flag as the prompt value.
-    res = spawnSync('agy', ['--output-format', 'stream-json', '--mode', 'auto', ...skip, `-p=${prompt}`], {
+    res = spawnSync('agy', ['--output-format', 'stream-json', '--mode', 'auto', ...skip, ...pin, `-p=${prompt}`], {
       cwd: project,
       env: prepareEnv(home, cliEnv),
       encoding: 'utf8',

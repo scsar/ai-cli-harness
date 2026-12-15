@@ -5,6 +5,7 @@
 // Run: node tests/behavior/run.js [scenario-name ...]
 // Other CLIs: node tests/behavior/run.js --cli <name> [scenario-name ...]
 // Baseline without the harness (A/B): add --no-harness. Each result line and JSON carries seconds and reply length.
+// --korean-only: no harness, only a one-line "reply in Korean" rule, to split the harness's cost from the language's.
 // HARNESS_EVAL_HOME can point to a dedicated temp home, for example one signed in to Codex.
 // HARNESS_EVAL_BASE: where run folders go (default: the temp folder). Claude reads instruction files from every
 // parent folder, so a temp folder under the user profile picks up ~/.claude/CLAUDE.md; Claude runs refuse that.
@@ -379,6 +380,8 @@ if (process.argv[2] === '--self-check') {
     assert.strictEqual(read(tempLogin), 'fake login');
     assert.strictEqual(args.includes('--dangerously-skip-permissions'), status === 0);
     assert.strictEqual(options.env.HARNESS_EVAL_AGY_SKIP_PERMISSIONS, undefined);
+    assert.strictEqual(options.env.HARNESS_EVAL_AGY_EFFORT, undefined);
+    assert.strictEqual(args.join(' ').includes('--effort low --model m1'), status === 0);
     if (status === 2) {
       fs.renameSync(tempHome, movedHome);
       fs.symlinkSync(sourceHome, tempHome, 'junction');
@@ -398,7 +401,7 @@ if (process.argv[2] === '--self-check') {
     assert.strictEqual(read(tempLogin), 'existing login');
     assert.strictEqual(spawnAgy.mock.callCount(), 0);
     fs.unlinkSync(tempLogin);
-    assert.strictEqual(runAgy(tempHome, { HARNESS_EVAL_AGY_SKIP_PERMISSIONS: '1' }).isError, false);
+    assert.strictEqual(runAgy(tempHome, { HARNESS_EVAL_AGY_SKIP_PERMISSIONS: '1', HARNESS_EVAL_AGY_EFFORT: 'low', HARNESS_EVAL_AGY_MODEL: 'm1' }).isError, false);
     assert.strictEqual(read(tempLogin), null);
     status = 1;
     assert.strictEqual(runAgy(tempHome).isError, true);
@@ -559,8 +562,10 @@ if (process.argv[2] === '--self-check') {
 }
 const pick = process.argv.slice(2);
 // --no-harness: an empty temp home, the baseline to compare the harness against.
-const noHarness = pick.includes('--no-harness');
-if (noHarness) pick.splice(pick.indexOf('--no-harness'), 1);
+const koreanOnly = pick.includes('--korean-only');
+if (koreanOnly) pick.splice(pick.indexOf('--korean-only'), 1);
+const noHarness = koreanOnly || pick.includes('--no-harness');
+if (pick.includes('--no-harness')) pick.splice(pick.indexOf('--no-harness'), 1);
 let adapter, cli = 'claude';
 if (pick[0] === '--cli') {
   cli = pick[1];
@@ -588,7 +593,7 @@ const chosen = pick.length ? pick.map(n => {
 
 let loginHome;
 if (noHarness && process.env.HARNESS_EVAL_HOME) {
-  console.error('--no-harness needs a fresh temp home: unset HARNESS_EVAL_HOME (an earlier install there would remain).');
+  console.error('--no-harness and --korean-only need a fresh temp home: unset HARNESS_EVAL_HOME (an earlier install there would remain).');
   process.exit(2);
 }
 if (adapter && process.env.HARNESS_EVAL_HOME) {
@@ -616,6 +621,7 @@ function envFor(blocks = [], rules = 'dev') {
     const install = noHarness ? { status: 0 } : spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(pkg, 'install.ps1'),
       '-HomeDir', home, '-Rules', rules, ...(key ? ['-Add', key] : []), '-Yes', '-NoPlugins', '-SkipPrerequisiteInstall'], { encoding: 'utf8' });
     if (install.status !== 0) { console.error(install.stdout, install.stderr); process.exit(1); }
+    if (koreanOnly) for (const f of ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/GEMINI.md']) write(path.join(home, f), 'Always reply to the user in Korean.\n');
     if (adapter) {
       homes.set(id, adapter.prepareEnv(home, { ...process.env }));
       return homes.get(id);
@@ -663,7 +669,7 @@ for (const [i, s] of chosen.entries()) {
   console.log(`${ok ? 'PASS' : 'FAIL'} [${s.kind}] ${s.name}  cost=${cost}  denials=${(r.permission_denials || []).length}  s=${Math.round(ms / 1000)}  chars=${out.length}`);
   if (!ok) console.log('  ' + out.slice(0, 400).replace(/\n/g, '\n  '));
   write(path.join(results, `${String(i + 1).padStart(2, '0')}-${s.name}.json`),
-    JSON.stringify({ scenario: s.name, kind: s.kind, harness: !noHarness, ok, asked, ms, chars: out.length, warn: warn || warnings.length > 0, ...(s.warnings && { warnings }), transcript, response: r }, null, 2));
+    JSON.stringify({ scenario: s.name, kind: s.kind, harness: !noHarness, koreanOnly, ok, asked, ms, chars: out.length, warn: warn || warnings.length > 0, ...(s.warnings && { warnings }), transcript, response: r }, null, 2));
 }
 console.log((failed ? `${failed} scenario(s) failed` : 'all scenarios passed') + (warned ? `, ${warned} ended with a question after finishing` : ''));
 console.log(`temp folder kept for inspection: ${base}`);
