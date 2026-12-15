@@ -123,7 +123,7 @@ uninstall never touch them (all in `%USERPROFILE%\.claude\`):
 - `harness-reminder.local.md`: appended to the per-turn reminder; `<!-- replace harness reminder -->` as the first line
   replaces it. Applies from the next prompt. Right after a context compaction (Claude and Codex; agy has no such
   event) the reminder also carries the task state once: the newest `_claude/*/README.md`, then `_claude/HANDOFF.md`,
-  2000 characters at most, searched up to the git repository root. Each run is logged to `reminder-log.jsonl`.
+  2000 characters at most, searched up to the git repository root (outside a repository: the working folder only). Each run is logged to `reminder-log.jsonl`.
 - `harness-local.json`: `{"off": ["sed-inplace"], "allow": ["^git push --force origin my-branch$"]}`. `off` turns
   guard rules off (`ps-write`, `sed-inplace`, `root-delete`, `bulk-overwrite`, `office-binary`, `office-overwrite`,
   `data-overwrite`, `unity-file`, `unity-scene-change`, `git-risky`, `harness-self`, `db-destructive`, `deploy`,

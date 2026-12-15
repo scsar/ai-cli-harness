@@ -18,6 +18,7 @@ try {
   fs.mkdirSync(path.join(project, '_claude', 'new-task'), { recursive: true });
   fs.mkdirSync(path.join(project, '_claude', 'archive', 'x'), { recursive: true });
   fs.mkdirSync(path.join(project, 'src'));
+  fs.mkdirSync(path.join(project, '.git')); // a repo: the search may go up from src/ to its root
   fs.writeFileSync(path.join(project, '_claude', 'HANDOFF.md'), 'Start here: fix X\n');
   fs.writeFileSync(path.join(project, '_claude', 'old-task', 'README.md'), 'OLD TASK\n');
   fs.writeFileSync(path.join(project, '_claude', 'archive', 'x', 'README.md'), 'ARCHIVED\n');
@@ -71,10 +72,17 @@ try {
   fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
   const inRepo = JSON.parse(run(['claude', 'compact'], { cwd: repo }).stdout).hookSpecificOutput.additionalContext;
   assert.doesNotMatch(inRepo, /NEW TASK|compacted/, 'walk stops at the repo root');
+  // Outside git the working folder is the project: a parent's _claude stays out, the folder's own is read.
+  const loose = path.join(base, 'loose');
+  fs.mkdirSync(path.join(loose, '_claude', 't'), { recursive: true });
+  fs.mkdirSync(path.join(loose, 'sub'));
+  fs.writeFileSync(path.join(loose, '_claude', 't', 'README.md'), 'LOOSE TASK\n');
+  assert.doesNotMatch(JSON.parse(run(['claude', 'compact'], { cwd: path.join(loose, 'sub') }).stdout).hookSpecificOutput.additionalContext, /LOOSE|compacted/, 'no git: no walk up');
+  assert.match(JSON.parse(run(['claude', 'compact'], { cwd: loose }).stdout).hookSpecificOutput.additionalContext, /LOOSE TASK/, 'no git: own _claude');
   assert.match(emojiDate, /\(last written \d{4}-\d{2}-\d{2}\) ---/);
 
   const log = fs.readFileSync(path.join(hookDir, 'reminder-log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
-  assert.deepStrictEqual(log.map(r => `${r.host} ${r.event}`), ['claude prompt', 'codex compact', 'codex compact', 'claude compact','claude compact', 'claude compact', 'claude compact', 'claude compact']);
+  assert.deepStrictEqual(log.map(r => `${r.host} ${r.event}`), ['claude prompt', 'codex compact', 'codex compact', 'claude compact','claude compact', 'claude compact', 'claude compact', 'claude compact', 'claude compact', 'claude compact']);
   assert.match(run(['--summary']).stdout, /reminder last fired: claude compact .*, claude prompt .*, codex compact /);
 
   // The log stays bounded.
