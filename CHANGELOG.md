@@ -2,6 +2,10 @@
 
 버전 번호는 `VERSION` 파일에 있고, 설치하면 `CLAUDE.md` 첫 줄에 기록됩니다.
 
+## 다음 버전 (작업 중)
+
+- 고침: 안전장치가 `python -c "z.write('...AI-CLI-Harness.exe')"`처럼 코드 안의 메서드 호출 괄호(`z.write(`)를 하위 셸로 읽어, 파일 경로만 다루는 명령을 앱 실행으로 보고 확인을 요청하던 문제. `(./AI-CLI-Harness.exe)`, `$(...)`, `iex("...")`, `Start-Process("...")` 같은 실제 실행은 그대로 확인합니다.
+
 ## 1.18.0 (2026-12-15)
 
 - 바뀜: Windows 앱 `AI-CLI-Harness.exe`를 스크립트를 담아 풀어 실행하던 방식에서 네이티브 C# 앱으로 바꿨습니다. 설치·점검 스크립트(ps1)는 앱 안에서 PowerShell을 직접 호스팅해 실행합니다. 이 방식에서는 외부 프로그램이 stderr에 경고 한 줄만 써도 설치가 멈추므로, `install.ps1`의 플러그인·winget·agy 호출은 경고로 멈추지 않게 했습니다(종료 코드 검사는 그대로). 설치 탭에는 처음부터 설치 버튼(미리보기 전에는 비활성)과 설치 방법 안내가 보이고, 설치가 끝나면 알림 창이 뜹니다. 임시 폴더 압축 해제와 숨겨진 `powershell.exe -ExecutionPolicy Bypass` 실행이 없어져 백신(알약 등)의 스크립트 드로퍼 오진 원인을 없앴습니다. EXE는 압축을 푼 폴더(`install.ps1` 옆)에서 실행하며, `app\harness-manager.ps1`과 `app\Launcher.cs`는 없어졌습니다. 소스에서 빌드하는 방법(`app\build.ps1`)은 같습니다.
