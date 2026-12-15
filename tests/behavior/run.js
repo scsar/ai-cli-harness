@@ -5,6 +5,7 @@
 // Run: node tests/behavior/run.js [scenario-name ...]
 // Other CLIs: node tests/behavior/run.js --cli <name> [scenario-name ...]
 // Baseline without the harness (A/B): add --no-harness. Each result line and JSON carries seconds and reply length.
+// --korean-only: no harness, only a one-line "reply in Korean" rule, to split the harness's cost from the language's.
 // HARNESS_EVAL_HOME can point to a dedicated temp home, for example one signed in to Codex.
 // HARNESS_EVAL_BASE: where run folders go (default: the temp folder). Claude reads instruction files from every
 // parent folder, so a temp folder under the user profile picks up ~/.claude/CLAUDE.md; Claude runs refuse that.
@@ -559,8 +560,10 @@ if (process.argv[2] === '--self-check') {
 }
 const pick = process.argv.slice(2);
 // --no-harness: an empty temp home, the baseline to compare the harness against.
-const noHarness = pick.includes('--no-harness');
-if (noHarness) pick.splice(pick.indexOf('--no-harness'), 1);
+const koreanOnly = pick.includes('--korean-only');
+if (koreanOnly) pick.splice(pick.indexOf('--korean-only'), 1);
+const noHarness = koreanOnly || pick.includes('--no-harness');
+if (pick.includes('--no-harness')) pick.splice(pick.indexOf('--no-harness'), 1);
 let adapter, cli = 'claude';
 if (pick[0] === '--cli') {
   cli = pick[1];
@@ -616,6 +619,7 @@ function envFor(blocks = [], rules = 'dev') {
     const install = noHarness ? { status: 0 } : spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(pkg, 'install.ps1'),
       '-HomeDir', home, '-Rules', rules, ...(key ? ['-Add', key] : []), '-Yes', '-NoPlugins', '-SkipPrerequisiteInstall'], { encoding: 'utf8' });
     if (install.status !== 0) { console.error(install.stdout, install.stderr); process.exit(1); }
+    if (koreanOnly) for (const f of ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/GEMINI.md']) write(path.join(home, f), 'Always reply to the user in Korean.\n');
     if (adapter) {
       homes.set(id, adapter.prepareEnv(home, { ...process.env }));
       return homes.get(id);
@@ -663,7 +667,7 @@ for (const [i, s] of chosen.entries()) {
   console.log(`${ok ? 'PASS' : 'FAIL'} [${s.kind}] ${s.name}  cost=${cost}  denials=${(r.permission_denials || []).length}  s=${Math.round(ms / 1000)}  chars=${out.length}`);
   if (!ok) console.log('  ' + out.slice(0, 400).replace(/\n/g, '\n  '));
   write(path.join(results, `${String(i + 1).padStart(2, '0')}-${s.name}.json`),
-    JSON.stringify({ scenario: s.name, kind: s.kind, harness: !noHarness, ok, asked, ms, chars: out.length, warn: warn || warnings.length > 0, ...(s.warnings && { warnings }), transcript, response: r }, null, 2));
+    JSON.stringify({ scenario: s.name, kind: s.kind, harness: !noHarness, koreanOnly, ok, asked, ms, chars: out.length, warn: warn || warnings.length > 0, ...(s.warnings && { warnings }), transcript, response: r }, null, 2));
 }
 console.log((failed ? `${failed} scenario(s) failed` : 'all scenarios passed') + (warned ? `, ${warned} ended with a question after finishing` : ''));
 console.log(`temp folder kept for inspection: ${base}`);
