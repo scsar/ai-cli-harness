@@ -110,7 +110,7 @@ try {
   const kinds = (sid, count, args = ['claude']) => Array.from({ length: count }, () => (isFull(ctxOf(args, { session_id: sid })) ? 'F' : 'S')).join('');
 
   assert.strictEqual(kinds('s1', 12), 'F' + 'S'.repeat(9) + 'FS', 'default N=10');
-  assert.match(ctxOf(['claude'], { session_id: 's1' }), /every 10 turns/);
+  assert.match(ctxOf(['claude'], { session_id: 's1' }), /every 10 turns[^\n]*\n1\. rule$/, 'short turn keeps item 1 (reply language)');
   fs.writeFileSync(cfgFile, '{"every":3}');
   assert.strictEqual(kinds('s2', 7), 'FSSFSSF', 'every=3');
   assert.match(ctxOf(['claude'], { session_id: 's2' }), /every 3 turns/);

@@ -122,8 +122,10 @@ if (host === '--summary') {
         const every = everyN();
         const state = loadState();
         const n = state[sid]?.n || 0;
-        // the short line must stay neutral: install.ps1 rewrites reminder lines 2 and 6, so it restates no rule
-        if (n % every !== 0) ctx = `HARNESS: the last full HARNESS REMINDER still applies (full text again every ${every} turns and after compaction).`;
+        // Short turn keeps only item 1 (reply language; English-only prompts drifted without it). install.ps1 rewrites
+        // items 2 and 6 for the autonomous block, so the rest of the line restates no rule.
+        const lang = (text.match(/^1\. [^\r\n]*/m) || [''])[0];
+        if (n % every !== 0) ctx = `HARNESS: the last full HARNESS REMINDER still applies (full text again every ${every} turns and after compaction).${lang ? '\n' + lang : ''}`;
         saveState(state, sid, n + 1);
       }
       out = { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: ctx } };
