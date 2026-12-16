@@ -57,7 +57,9 @@ if (-not $Yes -and -not $dry) {
 
 # 2. Back up everything this script changes (hook configs, rule files); harness files are moved there in step 3.
 Step '2/3 백업'
-$backup = Join-Path $claudeDir "backups\harness-uninstall-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$backup = Join-Path $claudeDir "backups\harness-uninstall-$stamp"
+for ($i = 2; Test-Path $backup; $i++) { $backup = Join-Path $claudeDir "backups\harness-uninstall-$stamp-$i" }  # same-second rerun
 foreach ($rel in $hookFiles + $ruleFiles) {
     if ($PSCmdlet.ShouldProcess((Join-Path $HomeDir $rel), "backup to $backup")) {
         New-Item -ItemType Directory -Force (Split-Path (Join-Path $backup $rel)) | Out-Null
