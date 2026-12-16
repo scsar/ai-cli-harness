@@ -44,6 +44,8 @@ const cases = [
   ['Edit', { file_path: 'E:/p/Assets/Main.unity' }, 'deny'],
   ['Write', { file_path: 'E:/p/Assets/A.prefab.meta' }, 'deny'],
   ['Edit', { file_path: 'E:/p/Assets/A.cs' }, 'allow'],
+  ['NotebookEdit', { notebook_path: 'E:/p/Assets/A.prefab' }, 'deny'],
+  ['NotebookEdit', { notebook_path: 'E:/p/a.ipynb' }, 'allow'],
   ['Read', { file_path: 'E:/p/Assets/Main.unity' }, 'allow'],
   // Guard fuzz 2026-12-09 (tests/guard-fuzz.js): one must-block form and its look-alike per cause.
   // 1: an operator glued to the last word.

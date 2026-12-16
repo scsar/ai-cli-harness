@@ -281,6 +281,7 @@ function normalize(input, host) {
     return { ps: tool === 'PowerShell' || host === 'codex' || NESTED_PS.test(dropProse(cmd)), cmd, allowCmd: allowText(ti.command), writePaths };
   }
   if (['Edit', 'Write', 'MultiEdit'].includes(tool)) writePaths.push(String(ti.file_path || ''));
+  if (tool === 'NotebookEdit') writePaths.push(String(ti.notebook_path || ''));
   if (tool === 'Read') return { writePaths, readPaths: [String(ti.file_path || '')] };
   if (tool === 'Grep') return { writePaths, readPaths: [String(ti.path || '')] };
   return { writePaths };

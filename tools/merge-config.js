@@ -22,9 +22,18 @@ const finish = (changed, what, obj) => {
   if (changed && obj !== undefined) writeText(JSON.stringify(obj, null, 2) + '\n');
   console.log(`${changed ? (dry ? 'would change' : 'changed') : 'unchanged'}: ${file} (${what})`);
 };
-const hasScript = (groups, name) =>
-  (groups || []).some((g) => (g.hooks || [g]).some((h) => String(h.command || '').includes(name)));
+// Our script as a whole file name, so a user's my-guard-hook.js is never taken for ours.
+const runs = (h, name) => new RegExp(`(^|[\\\\/"'\\s])${name.replace('.', '\\.')}(["'\\s]|$)`).test(String(h.command || ''));
+const hasScript = (groups, name) => (groups || []).some((g) => (g.hooks || [g]).some((h) => runs(h, name)));
 const hasReminder = (groups) => hasScript(groups, 'harness-reminder.js');
+// Reinstall from another folder (or a moved home): point our existing hook at the new script path.
+const fixCommand = (groups, name, cmd) => {
+  let changed = false;
+  for (const g of groups || []) for (const h of g.hooks || [g]) {
+    if (runs(h, name) && h.command !== cmd) { h.command = cmd; changed = true; }
+  }
+  return changed;
+};
 // Built here, not in PowerShell: PS 5.1 strips embedded quotes from native-command args,
 // which breaks paths with spaces. a1 = path to the hook script, a2 = host name.
 const hookCommand = () => `node "${a1.replace(/\\/g, '/')}" ${a2}`;
@@ -46,7 +55,7 @@ const ops = {
     const j = readJson();
     j.hooks = j.hooks || {};
     const list = (j.hooks.UserPromptSubmit = j.hooks.UserPromptSubmit || []);
-    if (hasReminder(list)) return finish(false, 'reminder hook');
+    if (hasReminder(list)) { const c = fixCommand(list, 'harness-reminder.js', hookCommand()); return finish(c, `reminder hook${c ? ' path updated' : ''}`, j); }
     list.push({ hooks: [{ type: 'command', command: hookCommand(), timeout: 10 }] });
     finish(true, 'reminder hook', j);
   },
@@ -55,14 +64,17 @@ const ops = {
     const j = readJson();
     j.hooks = j.hooks || {};
     const list = (j.hooks.SessionStart = j.hooks.SessionStart || []);
-    if (hasReminder(list)) return finish(false, 'compact hook');
+    if (hasReminder(list)) { const c = fixCommand(list, 'harness-reminder.js', `${hookCommand()} compact`); return finish(c, `compact hook${c ? ' path updated' : ''}`, j); }
     list.push({ matcher: 'compact', hooks: [{ type: 'command', command: `${hookCommand()} compact`, timeout: 10 }] });
     finish(true, 'compact hook', j);
   },
   // agy hooks.json: named hook with PreInvocation
   'agy-hook': () => {
     const j = readJson();
-    if (j['harness-reminder'] && hasReminder(j['harness-reminder'].PreInvocation)) return finish(false, 'reminder hook');
+    if (j['harness-reminder'] && hasReminder(j['harness-reminder'].PreInvocation)) {
+      const c = fixCommand(j['harness-reminder'].PreInvocation, 'harness-reminder.js', hookCommand());
+      return finish(c, `reminder hook${c ? ' path updated' : ''}`, j);
+    }
     j['harness-reminder'] = { PreInvocation: [{ type: 'command', command: hookCommand(), timeout: 10 }] };
     finish(true, 'reminder hook', j);
   },
@@ -73,15 +85,18 @@ const ops = {
     const list = (j.hooks.PreToolUse = j.hooks.PreToolUse || []);
     const previousMatcher = 'Bash|PowerShell|Edit|Write|MultiEdit|Read|Grep';
     const sceneMatcher = previousMatcher + '|mcp__unityMCP__manage_scene';
-    const matcher = sceneMatcher + '|mcp__unityMCP__execute_menu_item'; // Read, Grep: secret-file guard
+    const menuMatcher = sceneMatcher + '|mcp__unityMCP__execute_menu_item'; // Read, Grep: secret-file guard
+    const matcher = menuMatcher + '|NotebookEdit';
     const found = list.find((g) => hasScript([g], 'guard-hook.js'));
     if (found) {
+      const done = [];
+      if (fixCommand([found], 'guard-hook.js', hookCommand())) done.push('path updated');
       // Upgrade only a matcher an older install wrote; a matcher the user changed is kept.
-      if (a2 === 'claude' && ['Bash|PowerShell|Edit|Write|MultiEdit', 'Bash|PowerShell|Edit|Write|MultiEdit|Read', previousMatcher, sceneMatcher].includes(found.matcher)) {
+      if (a2 === 'claude' && ['Bash|PowerShell|Edit|Write|MultiEdit', 'Bash|PowerShell|Edit|Write|MultiEdit|Read', previousMatcher, sceneMatcher, menuMatcher].includes(found.matcher)) {
         found.matcher = matcher;
-        return finish(true, 'guard hook matcher updated', j);
+        done.push('matcher updated');
       }
-      return finish(false, 'guard hook');
+      return finish(done.length > 0, ['guard hook', ...done].join(' '), j);
     }
     const group = { hooks: [{ type: 'command', command: hookCommand(), timeout: 10 }] };
     if (a2 === 'claude') group.matcher = matcher;
@@ -91,7 +106,10 @@ const ops = {
   // agy hooks.json: named group with PreToolUse
   'agy-guard': () => {
     const j = readJson();
-    if (j['harness-guard'] && hasScript(j['harness-guard'].PreToolUse, 'guard-hook.js')) return finish(false, 'guard hook');
+    if (j['harness-guard'] && hasScript(j['harness-guard'].PreToolUse, 'guard-hook.js')) {
+      const c = fixCommand(j['harness-guard'].PreToolUse, 'guard-hook.js', hookCommand());
+      return finish(c, `guard hook${c ? ' path updated' : ''}`, j);
+    }
     j['harness-guard'] = { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: hookCommand(), timeout: 10 }] }] };
     finish(true, 'guard hook', j);
   },
@@ -99,7 +117,7 @@ const ops = {
   // Other hooks stay; a group or event list emptied by this is dropped too.
   'remove-hooks': () => {
     const j = readJson();
-    const ours = (h) => /harness-reminder\.js|guard-hook\.js/.test(String(h.command || ''));
+    const ours = (h) => runs(h, 'harness-reminder.js') || runs(h, 'guard-hook.js');
     let n = 0;
     for (const key of ['harness-reminder', 'harness-guard']) if (key in j) { delete j[key]; n++; }
     for (const [ev, groups] of Object.entries(j.hooks || {})) {

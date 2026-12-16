@@ -118,7 +118,6 @@ $pluginSources = [ordered]@{
 }
 # pstack lives in Cursor's marketplace (name cursor-plugins); Claude only.
 if ($Pstack) { $pluginSources.pstack = @{ repo = 'cursor/plugins'; tag = 'v0.15.50'; sha = '398a4386fc824cb5e5aa538b156fccc93c73857a'; market = 'cursor-plugins' } }
-$explicitPlugins = $PSBoundParameters.ContainsKey('Plugins')
 $selectedPlugins = @(if (-not $NoPlugins) { @($Plugins -split ',') + @(if ($Pstack) { 'pstack' }) | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ } | Select-Object -Unique })
 $NoPlugins = -not $selectedPlugins.Count
 foreach ($name in $selectedPlugins) {
@@ -185,7 +184,6 @@ Node.js를 직접 설치해 주세요.
 '@
 }
 
-$agyExe = Join-Path $env:LOCALAPPDATA 'agy\bin\agy.exe'
 $has = Get-HarnessClients $HomeDir
 # Any one of the three CLIs is enough (the rule source lives in ~/.claude either way). With none, offer Claude Code.
 if (-not ($has.claude -or $has.codex -or $has.agy)) {
@@ -219,7 +217,7 @@ if (-not $selectedPlugins.Count) {
 else {
     Write-Host '  - 선택한 플러그인을 인터넷(GitHub)에서 받아 설치합니다. 버전은 고정되어 있습니다.'
     foreach ($k in $selectedPlugins) { Write-Host "      $k $($pluginSources[$k].tag)  https://github.com/$($pluginSources[$k].repo)" }
-    if ($has.agy -and $explicitPlugins) { Write-Host '    Antigravity CLI에는 규칙과 훅만 적용합니다. 플러그인 일괄 가져오기는 사용하지 않습니다.' }
+    if ($has.agy) { Write-Host '    Antigravity CLI에는 규칙과 훅만 적용합니다. 플러그인 일괄 가져오기는 사용하지 않습니다.' }
 }
 if ($Strict) {
     Write-Host '  - 엄격 모드(-Strict): Claude 자체 차단 규칙을 추가합니다. 비밀 파일(.env, .env.example 포함, 키) 읽기, Unity 파일 쓰기,'
@@ -417,7 +415,6 @@ elseif ($PSCmdlet.ShouldProcess(($selectedPlugins -join ', '), 'install plugins'
         Invoke-Native { npx -y "github:$($pluginSources.caveman.repo)#$($pluginSources.caveman.sha)" -- --only codex }
         if ($LASTEXITCODE -ne 0) { Write-Warning 'Codex 플러그인 설치 실패: caveman' }
     }
-    if ($has.agy -and -not $explicitPlugins) { Invoke-Native { & $(if (Get-Command agy -ErrorAction SilentlyContinue) { 'agy' } else { $agyExe }) plugin import claude } }
     # Autonomous on Claude needs pstack; a failed plugin step must not look like a finished install.
     if ($blocks -contains 'autonomous' -and (Get-Command claude -ErrorAction SilentlyContinue)) {
         if (-not (Test-UserPstack)) { Write-Warning '자율형 규칙은 설치했지만 pstack 플러그인이 설치되지 않았습니다. Claude는 pstack 없이 자율형 규칙만 따릅니다. 인터넷 연결을 확인하고 설치하기.bat을 다시 실행하거나 README "pstack"의 명령으로 설치하세요.' }

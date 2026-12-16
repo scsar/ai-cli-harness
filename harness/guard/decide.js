@@ -131,6 +131,4 @@ function decide(input, host = 'claude', opts = {}) {
   return null;
 }
 
-// Secret values a command may carry inline; masked before the guard log keeps any command text.
-
 module.exports = { decide };
