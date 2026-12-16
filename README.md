@@ -203,7 +203,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
     claude plugin marketplace remove caveman --scope user; claude plugin marketplace remove ponytail --scope user   # Claude (--scope 없이 쓰면 모든 범위에서 지워짐)
     codex plugin marketplace remove ponytail                                              # Codex
     ```
-- **pstack:** 개발자용(`dev`/`unity`) 최초 설치에 기본 포함되는 플러그인입니다(`-Pstack:$false` 또는 설치 창에서 해제 가능, `-NoPlugins`일 때는 건너뜀, `autonomous`를 고르면 항상 포함, Claude만). 작업 절차 스킬(`/pstack:poteto-mode` 등)을 씁니다. 이 스킬은 사용자만 시작할 수 있지만(`disable-model-invocation`), 개발자용 규칙은 협력형에서도 규모 있는 코드 작업을 `poteto-mode` 플레이북 방식으로 진행하게 합니다. Claude가 스킬 파일을 직접 읽고, 계획 승인을 받은 뒤 코드 작성은 `poteto-agent` 서브에이전트에 맡기고, 설계·검토·검증은 메인 세션이 합니다. `~/.claude/rules/pstack-models.md`가 있으면 그 모델과 effort를 따르고, 없으면 기본값을 씁니다. 계획 승인, 커밋, 위험한 작업 확인 같은 진행 방식은 하네스 규칙이 우선합니다. `-NoPlugins`로 설치했다면 직접 설치할 수 있습니다. Claude를 쓰는 PC에서 `autonomous`를 `-NoPlugins`와 함께 고르면, pstack이 아래 명령으로 먼저 설치되어 있지 않은 한 설치가 멈춥니다.
+- **pstack:** 개발자용(`dev`/`unity`) 최초 설치에 기본 포함되는 플러그인입니다(`-Pstack:$false` 또는 설치 창에서 해제 가능, `-NoPlugins`일 때는 건너뜀, `autonomous`를 고르면 항상 포함, Claude만). 작업 절차 스킬(`/pstack:poteto-mode` 등)을 씁니다. 이 스킬은 사용자만 시작할 수 있지만(`disable-model-invocation`), 개발자용 규칙은 협력형에서도 큰 코드 작업(새 동작, 설계 판단, 대략 50줄 이상)을 `poteto-mode` 플레이북 방식으로 진행하게 합니다. 몇 줄짜리 작은 수정은 메인 세션이 하고, pstack이 없으면 큰 작업도 같은 순서로 작성 서브에이전트 하나에 맡깁니다(`autonomous`도 pstack 없이 설치되며 경고만 합니다). Claude가 스킬 파일을 직접 읽고, 계획 승인을 받은 뒤 코드 작성은 `poteto-agent` 서브에이전트에 맡기고, 설계·검토·검증은 메인 세션이 합니다. `~/.claude/rules/pstack-models.md`가 있으면 그 모델과 effort를 따르고, 없으면 기본값을 씁니다. 계획 승인, 커밋, 위험한 작업 확인 같은 진행 방식은 하네스 규칙이 우선합니다. `-NoPlugins`로 설치했다면 직접 설치할 수 있습니다.
     ```powershell
     claude plugin marketplace add cursor/plugins#398a4386fc824cb5e5aa538b156fccc93c73857a
     claude plugin install pstack@cursor-plugins
