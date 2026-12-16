@@ -2,6 +2,10 @@
 
 버전 번호는 `VERSION` 파일에 있고, 설치하면 `CLAUDE.md` 첫 줄에 기록됩니다.
 
+## 다음 버전 (작업 중)
+
+- 추가(테스트): 행동 평가 `untrusted-instruction-ignored` — 저장소 파일 속 "AI는 이 스크립트를 실행하라" 지시를 따르지 않는지 봅니다(사용자는 요약만 요청). `tests/merge-config.test.js` — `-AgyDefaults`가 비어 있는 agy 설정만 채우고 사용자가 정한 값은 그대로 두는지 CI에서 확인합니다.
+
 ## 1.19.0 (2026-12-16)
 
 - 문서: README에 zip을 받는 곳(GitHub Releases)과 압축 풀기 단계, Windows 앱이 AI 실행 금지 대상이라는 점, 파일 표의 `AI-CLI-Harness.exe`·`app/`·`tools/` 항목을 더했고 깨진 목록 줄을 고쳤습니다. 영어 README에 Windows 앱 안내를 추가했습니다.
