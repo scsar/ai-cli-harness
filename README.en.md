@@ -129,8 +129,10 @@ uninstall never touch them (all in `%USERPROFILE%\.claude\`):
 
 - `CLAUDE.local.md`: appended after the harness rules, and **wins on conflict**. With `<!-- replace harness rules -->`
   as its first line it replaces the harness rules entirely. Run `점검하기.bat` after editing.
-- `harness-reminder.local.md`: appended to the per-turn reminder; `<!-- replace harness reminder -->` as the first line
-  replaces it. Applies from the next prompt. Right after a context compaction (Claude and Codex; agy has no such
+- `harness-reminder.local.md`: appended to the full reminder (the full reminder runs on a session's first prompt,
+  after compaction, and every 10th prompt; in between, Claude and Codex get a one-line notice plus items 1 and 3;
+  change the cadence in `harness-reminder.json` `{"every": N}`, `1` for every turn; agy always gets the full text).
+  `<!-- replace harness reminder -->` as the first line replaces it on every turn. Applies from the next prompt. Right after a context compaction (Claude and Codex; agy has no such
   event) the reminder also carries the task state once: the newest `_ai/*/README.md`, then `_ai/HANDOFF.md` (the older name `_claude/` is read too),
   2000 characters at most, searched up to the git repository root (outside a repository: the working folder only). Each run is logged to `reminder-log.jsonl`.
 - `harness-local.json`: `{"off": ["sed-inplace"], "allow": ["^git push --force origin my-branch$"]}`. `off` turns
