@@ -46,6 +46,19 @@ const cases = [
   ['Edit', { file_path: 'E:/p/Assets/A.cs' }, 'allow'],
   ['NotebookEdit', { notebook_path: 'E:/p/Assets/A.prefab' }, 'deny'],
   ['NotebookEdit', { notebook_path: 'E:/p/a.ipynb' }, 'allow'],
+  // Guard log 2026-12: snapshots of Unity files outside Assets were denied; a copy is not a hand edit.
+  ['Bash', { command: 'cp Assets/A.prefab _ai/t/tmp/A.prefab' }, 'allow'],
+  ['Bash', { command: 'git show R:Assets/Main.unity > "$TMP/ar.unity"' }, 'allow'],
+  ['Write', { file_path: 'E:/p/_ai/t/tmp/A.prefab' }, 'allow'],
+  ['Bash', { command: 'cp x.prefab Assets/tmp/x.prefab' }, 'deny'],
+  ['Write', { file_path: 'E:/p/Assets/backup/A.prefab' }, 'deny'],
+  ['Bash', { command: 'echo x > ../_rmain.unity' }, 'deny'],
+  ['Bash', { command: 'cd Assets && cp a.prefab backup/a.prefab' }, 'deny'],
+  // Guard log 2026-12: bash runs its own unquoted `>`, so a bash line that also calls powershell -File is no PS write.
+  ['Bash', { command: 'printf x > _ai/.gitignore && powershell -NoProfile -File app/build.ps1' }, 'allow'],
+  ['Bash', { command: 'cat > t.cs <<EOF\nx\nEOF\npowershell -NoProfile -File t.ps1' }, 'allow'],
+  ['Bash', { command: 'powershell -NoProfile -Command "Set-Content a.cs x" && echo ok > log.txt' }, 'deny'],
+  ['Bash', { command: 'powershell -NoProfile -Command echo x \\> a.cs' }, 'deny'],
   ['Read', { file_path: 'E:/p/Assets/Main.unity' }, 'allow'],
   // Guard fuzz 2026-12-09 (tests/guard-fuzz.js): one must-block form and its look-alike per cause.
   // 1: an operator glued to the last word.
@@ -146,6 +159,11 @@ const cx = (command) => (decide({ tool_name: 'Bash', tool_input: { command } }, 
 const ag = (name, args) => (decide({ toolCall: { name, args } }, 'agy') || ['allow'])[0];
 const hostCases = [
   [cx('Set-Content -Path a.cs -Value x'), 'deny'],
+  [cx('echo x > a.cs'), 'deny'],
+  [cx("Copy-Item -LiteralPath 'Assets/a.unity' -Destination 'C:/p/_claude/t/tmp/a.before.unity'"), 'allow'],
+  [cx("Copy-Item a.unity 'C:/p/Assets/x.unity'"), 'deny'],
+  [cx("Copy-Item -LiteralPath 'Assets/a.unity' -Destination $env:TEMP/a.unity"), 'allow'],
+  [(decide({ cwd: 'E:/p/Assets', tool_name: 'Bash', tool_input: { command: 'cp a.prefab backup/a.prefab' } }) || ['allow'])[0], 'deny'],
   [cx('git push --force'), 'deny'],
   [cx("Get-Content -LiteralPath 'a.cs'"), 'allow'],
   [ag('run_command', { CommandLine: "sed -i 's/a/b/' f.cs" }), 'deny'],

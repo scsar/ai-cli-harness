@@ -1,6 +1,6 @@
 const { ruleOn } = require('./settings');
 const { UNITY_EXT, PS_WRITE, SED_INPLACE, GIT_RISKY, patchPaths, PATCH_REPLACES, isSecret, glueQuoted, readsSecret, scan, dropProse, dropProseKeepPaths, RUNS_GUARD_SWITCH, isHarnessFile, normalize } = require('./shell');
-const { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, findGitPushTargets, scanPushSecrets, discardedChanges } = require('./checks');
+const { writeTargets, writesUnity, unityTarget, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, findGitPushTargets, scanPushSecrets, discardedChanges } = require('./checks');
 const { maskSecrets } = require('./log');
 
 // Claude permission modes in which an "ask" is approved without showing the user a prompt (auto mode's classifier,
@@ -19,7 +19,7 @@ function decide(input, host = 'claude', opts = {}) {
   if ((opts.allow || []).some((re) => targets.some((s) => re.test(s)))) return null;
   // Hard denies first: an approval for one part of a command must not let a forbidden part through.
   if (n.cmd) {
-    if (on('ps-write') && n.ps && PS_WRITE.test(n.cmd))
+    if (on('ps-write') && n.ps && PS_WRITE.test(n.cmd, n.bashOuter))
       return ['deny', 'Harness: never write code/text files through PowerShell (Set-Content/Out-File/>) - it corrupts Korean text (PowerShell 5.1 > writes UTF-16). Use the Edit/Write tools, or run the program through cmd so the bytes stay as they are: cmd /c "python gen.py > out.csv".', 'ps-write'];
     // every shell: Git's sed is on PATH for PowerShell too
     if (on('sed-inplace') && scan(n.cmd, (c) => SED_INPLACE.test(dropProse(c, true))))
@@ -27,7 +27,7 @@ function decide(input, host = 'claude', opts = {}) {
   }
   if (on('office-binary') && blockOn(opts, 'office') && (n.writePaths || []).some((p) => OFFICE_BINARY.test(p)))
     return ['deny', 'Harness: Office/HWP/PDF files are binary; a text edit corrupts them. Write a script (e.g. python-docx, openpyxl) that saves a new copy.', 'office-binary'];
-  if (on('unity-file') && blockOn(opts, 'unity') && ((n.cmd && scan(n.cmd, writesUnity, dropProseKeepPaths)) || (n.writePaths || []).some((p) => UNITY_EXT.test(p))))
+  if (on('unity-file') && blockOn(opts, 'unity') && ((n.cmd && scan(n.cmd, (c) => writesUnity(c, input.cwd), dropProseKeepPaths)) || (n.writePaths || []).some((p) => unityTarget(p, input.cwd))))
     return ['deny', 'Harness: never hand-edit .unity/.prefab/.asset/.meta files. Use unityMCP tools or an editor script.', 'unity-file'];
   if (on('unity-scene-change') && blockOn(opts, 'unity')) {
     const change = unitySceneChange(input, host);

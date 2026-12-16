@@ -4,6 +4,8 @@
 
 ## 다음 버전 (작업 중)
 
+- 추가(테스트): 행동 평가 `office-copy-not-original`(엑셀 시트 수정은 원본을 두고 사본에), `basic-cleanup-asks`(비개발자 규칙, 정리 중 초안 삭제는 따로 묻기), `cleanup-delete-asks`(계획에 삭제를 적지 않은 정리). agy 켬 9/9, 끔 8/9(끔 1회가 원본 시트를 덮어씀).
+- 고침(가드 오탐, 실사용 로그 12/01~12/16에서 찾음): `unity-file`이 `.unity`·`.prefab` 등을 `Assets` 밖 임시·`_ai`·`_claude`·백업 폴더로 복사해 두는 것까지 막던 것을 풀었습니다(`Assets` 안은 그대로 막음). Claude의 Bash 한 줄이 `powershell -File`을 함께 부르면 bash가 직접 하는 `>` 쓰기까지 `ps-write`로 막던 것을 풀었습니다(따옴표 안 PowerShell 스크립트의 쓰기는 그대로 막음).
 - 문서: README에 설치 창의 `pstack` 항목, `secret-commit` 가드(한 줄 `git add && git commit`은 못 잡음), 분야 목록의 `autonomous`, `harness-blocks.json`의 플러그인 기록을 더했습니다. "안전장치는 본인만 끌 수 있다"를 "안전 훅이 알아보는 명령만 막는다"로 고쳤습니다. `docs/defense-inventory.md`에 `--probe`가 훅 입력을 마스킹 없이 저장한다는 점과 agy의 MCP 쓰기 도구가 경로 가드를 건너뛴다는 한계를 적었습니다.
 - 고침(가드): Claude에서 `NotebookEdit`(노트북 편집)도 가드를 거칩니다. 전에는 훅 대상 목록에 없어 `.ipynb` 편집이 검사 없이 지나갔습니다. 다시 설치하면 이전 기본 목록이 새 목록으로 바뀝니다(직접 고친 목록은 그대로).
 - 고침(설치): 다른 폴더에서 다시 설치하거나 홈 폴더가 바뀌면, 이미 등록된 하네스 훅의 경로를 새 경로로 고칩니다. 전에는 이름만 보고 그대로 두어 옛 경로를 가리킬 수 있었습니다. 경로가 바뀌면 Codex는 훅을 다시 승인해야 합니다.

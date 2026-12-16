@@ -13,8 +13,9 @@ const stripQuoted = (cmd) => cmd.replace(/((?:<|>>?)\s*)?(["'])(?:(?!\2).)*\2/g,
 const quotedParts = (cmd) => [...cmd.matchAll(/(["'])((?:(?!\1)[\s\S])*)\1/g)].map((m) => m[2]);
 // `|` or `;` inside quoted text ends no command: Write-Output 'a | Out-File b.ts' only prints. Quoted paths stay.
 const blankQuotedOps = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => m.replace(/[|;&({]/g, ' '));
+// bashOuter: a bash line that only calls powershell; bash itself runs its unquoted `>` (UTF-8), so only the quoted script counts.
 const PS_WRITE = {
-  test: (cmd) => PS_CMDLET.test(blankQuotedOps(cmd)) || PS_REDIRECT.test(stripQuoted(cmd))
+  test: (cmd, bashOuter = false) => PS_CMDLET.test(blankQuotedOps(cmd)) || (!bashOuter && PS_REDIRECT.test(stripQuoted(cmd)))
     || (NESTED_PS.test(dropProse(cmd)) && quotedParts(cmd).some((q) => PS_CMDLET.test(q) || PS_REDIRECT.test(stripQuoted(q)))),
 };
 // sed in command position (also after xargs/sudo/env or find -exec), so `rg sed -i README.md` is a search.
@@ -278,7 +279,9 @@ function normalize(input, host) {
   const writePaths = host === 'codex' ? patchPaths(ti) : [];
   if (tool === 'Bash' || tool === 'PowerShell') {
     const cmd = clean(ti.command, !(tool === 'PowerShell' || host === 'codex'));
-    return { ps: tool === 'PowerShell' || host === 'codex' || NESTED_PS.test(dropProse(cmd)), cmd, allowCmd: allowText(ti.command), writePaths };
+    const psHost = tool === 'PowerShell' || host === 'codex';
+    // An escaped `\>` reaches powershell as its own redirect, so such a line is checked whole.
+    return { ps: psHost || NESTED_PS.test(dropProse(cmd)), bashOuter: !psHost && !/\\>/.test(cmd), cmd, allowCmd: allowText(ti.command), writePaths };
   }
   if (['Edit', 'Write', 'MultiEdit'].includes(tool)) writePaths.push(String(ti.file_path || ''));
   if (tool === 'NotebookEdit') writePaths.push(String(ti.notebook_path || ''));
