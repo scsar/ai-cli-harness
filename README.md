@@ -145,7 +145,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
 | 파일 | 하는 일 |
 |---|---|
 | `CLAUDE.local.md` | 하네스 규칙 뒤에 붙고, 충돌하면 이 파일이 이깁니다. 첫 줄에 `<!-- replace harness rules -->`를 쓰면 하네스 규칙을 빼고 이 파일만 씁니다. 고친 뒤 `점검하기.bat`을 실행합니다 |
-| `harness-reminder.local.md` | 매 턴 알려주는 핵심 규칙 끝에 붙습니다. 첫 줄에 `<!-- replace harness reminder -->`를 쓰면 하네스 리마인더 대신 이 파일만 씁니다 |
+| `harness-reminder.local.md` | 핵심 규칙 전체를 알려주는 턴 끝에 붙습니다(중간의 한 줄 턴에는 붙지 않음). 첫 줄에 `<!-- replace harness reminder -->`를 쓰면 하네스 리마인더 대신 이 파일만 씁니다 |
 | `harness-local.json` | 안전장치 설정입니다. 예: `{"off": ["sed-inplace"], "allow": ["^git push --force origin my-branch$"]}`. `off`에 적은 안전장치는 꺼지고, `allow`의 정규식(대소문자 무시)에 맞는 명령이나 경로는 검사 없이 통과합니다. 메모장으로 직접 고치거나 `안전장치-설정하기.bat`(`off`만 바꿈)을 씁니다 |
 
 막혔을 때 `guard-log.jsonl`의 `rule`에서 규칙 이름을 확인할 수 있습니다. 앱의 안전장치 탭에서도 같은 분류를 씁니다.
@@ -320,12 +320,12 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `harness/CLAUDE.dev.md` | `~/.claude/CLAUDE.base.md` | 개발자용 작업 규칙 |
 | `harness/blocks/*.md` | (규칙에 합쳐짐) | 분야 규칙(`office`, `writing`, `web`, `data`, `unity`, `meeting`, `autonomous`). 고른 분야만 `<!-- BLOCKS -->` 줄 자리에 들어갑니다 |
 | (설치 때 생성) | `~/.claude/harness-blocks.json` | 고른 분야 목록과 플러그인 선택(`pstack`, `noPlugins`, `plugins`). 안전 훅이 분야를 읽어 분야별 규칙을 켜고, 다음 설치 창이 지난 선택으로 열립니다 |
-| `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 매 턴 다시 알려주는 핵심 규칙 8줄, `meeting`을 고르면 한 줄 추가, `autonomous`를 고르면 2번 줄(계획 승인)과 6번 줄(막힘)을 바꿈 (dev와 unity는 같은 파일) |
+| `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 다시 알려주는 핵심 규칙 8줄, `meeting`을 고르면 한 줄 추가, `autonomous`를 고르면 2번 줄(계획 승인)과 6번 줄(막힘)을 바꿈 (dev와 unity는 같은 파일) |
 | `harness/guard-hook.js` | `~/.claude/` | 안전 훅. 위험한 명령을 실행 전에 막습니다. 판정은 아래 `guard/` 파일들이 합니다 |
 | `harness/guard/*.js`, `harness/guard/config.json` | `~/.claude/guard/` | 안전 훅 본체: 명령 해석(`shell.js`), 검사 규칙(`checks.js`), 판정(`decide.js`), 기록(`log.js`), 설정 읽기(`settings.js`), 기본으로 꺼진 규칙 목록(`config.json`) |
 | `harness/guard-hook.test.js` | `~/.claude/` | 안전 훅 자체 점검 (`node guard-hook.test.js`) |
 | `harness/check-codex-hooks.js` | `~/.claude/` | Codex가 우리 훅을 승인(신뢰)했는지 Codex에 물어 확인합니다. 승인 전이면 점검 때 `WARN`으로 알려줍니다 |
-| `harness/harness-reminder.js` | `~/.claude/` | 위 규칙을 각 프로그램 형식에 맞춰 넣어 주는 스크립트. 대화 압축(compaction) 직후에는 규칙과 최근 작업 상태 파일(`_ai/*/README.md`)·`_ai/HANDOFF.md`(예전 이름 `_claude/`도 읽음)(이 순서로 최대 2000자, git 저장소 안에서는 저장소 루트까지 찾고 밖에서는 현재 폴더만)를 한 번 다시 넣습니다(Claude, Codex. agy는 압축 이벤트가 없어 미지원). 실행 기록은 `~/.claude/reminder-log.jsonl` |
+| `harness/harness-reminder.js` | `~/.claude/` | 위 규칙을 각 프로그램 형식에 맞춰 넣어 주는 스크립트. 대화 압축(compaction) 직후에는 규칙과 최근 작업 상태 파일(`_ai/*/README.md`)·`_ai/HANDOFF.md`(예전 이름 `_claude/`도 읽음)(이 순서로 최대 2000자, git 저장소 안에서는 저장소 루트까지 찾고 밖에서는 현재 폴더만)를 한 번 다시 넣습니다(Claude, Codex. agy는 압축 이벤트가 없어 미지원). 규칙 전체는 세션의 첫 입력, 압축 직후, 이후 10번째 입력마다(`~/.claude/harness-reminder.json`의 `{"every": N}`으로 변경, 1이면 매번) 넣고 그 사이에는 한 줄만 넣어 토큰을 아낍니다(세션별 횟수는 `~/.claude/reminder-state.json`, 최근 200세션만 보관, 세션 ID가 없으면 매번 전체). 실행 기록은 `~/.claude/reminder-log.jsonl` |
 | `harness/sync-harness.ps1` | `~/.claude/` | `CLAUDE.base.md` + `CLAUDE.local.md`로 `CLAUDE.md`를 만들어 Codex, agy로 복사하고, 빠진 훅이 없는지 점검합니다 |
 | `tools/merge-config.js` | (설치 안 함) | 설정 파일에 항목을 **더하기만** 하는 도구. 기존 설정은 지우지 않습니다 |
 | `tools/install-checks.ps1` | (설치 안 함) | 설치 스크립트와 앱이 함께 쓰는 감지 함수(설치된 AI 도구, 플러그인 고정 여부 등) |
