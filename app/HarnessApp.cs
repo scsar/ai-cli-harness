@@ -246,7 +246,7 @@ namespace Harness
         public readonly FlowLayoutPanel FolderButtons;
         public bool Busy;
         public Pending PendingJob;
-        private bool meetingTouched;
+        private bool meetingTouched, pstackTouched;
         public string StatusText { get { return status.Text; } }
         public string LogText { get { return log.Text; } }
         public int FolderCount { get { return foldersList.Items.Count; } }
@@ -307,7 +307,8 @@ namespace Harness
             install.Controls.Add(profile);
             var domains = new[]
             {
-                new[] { "office", "엑셀·워드·한글" }, new[] { "web", "웹·데이터베이스" }, new[] { "data", "데이터 분석" },
+                new[] { "office", "엑셀·워드·한글" }, new[] { "writing", "문서 작성·번역" },
+                new[] { "web", "웹·데이터베이스" }, new[] { "data", "데이터 분석" },
                 new[] { "unity", "Unity" }, new[] { "meeting", "긴 작업 중간 점검" }, new[] { "autonomous", "자율형 · 개발자 전용" }
             };
             domainOrder = domains.Select(d => d[0]).ToArray();
@@ -325,16 +326,18 @@ namespace Harness
             Func<string, bool> pluginOn = name => !previous.NoPlugins && (previous.Plugins.Length == 0 || previous.Plugins.Contains(name));
             caveman = Box(pluginRow, "caveman · 짧은 답변", pluginOn("caveman"));
             ponytail = Box(pluginRow, "ponytail · 필요한 만큼만 코드 변경", pluginOn("ponytail"));
-            pstack = Box(pluginRow, "pstack · 작업 절차 스킬 (개발자, 자율형은 항상)", previous.Pstack);
+            pstack = Box(pluginRow, "pstack · 작업 절차 스킬 (개발자 기본, 자율형은 항상)", previous.Pstack);
+            pstackTouched = !previous.Fresh;
+            pstack.Click += (s, e) => pstackTouched = true;
             Heading(install, "설치 방법");
             AddText(install, "1. 아래 '설치 미리보기'를 눌러 바뀔 내용을 확인합니다.\n2. 버튼이 '설치 적용'으로 바뀌면 눌러 설치합니다. 위 선택을 바꾸면 미리보기를 다시 해야 합니다.");
-            // Autonomous and pstack are developer-only; autonomous always brings pstack and drops the automatic meeting.
+            // Autonomous and pstack are developer-only; dev starts with pstack on (until touched); autonomous always locks it on and drops the automatic meeting.
             Action syncDev = () =>
             {
                 bool dev = profile.SelectedIndex == 1;
                 var auto = blockBoxes["autonomous"];
                 auto.Enabled = dev; if (!dev) auto.Checked = false;
-                if (auto.Checked) pstack.Checked = true;
+                if (auto.Checked || (dev && !pstackTouched)) pstack.Checked = true;
                 pstack.Enabled = dev && !auto.Checked; if (!dev) pstack.Checked = false;
             };
             syncDev();

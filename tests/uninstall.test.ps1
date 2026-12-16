@@ -29,7 +29,7 @@ Check ((& $read "$h\.claude\settings.json") -match 'mcp__unityMCP__execute_menu_
 $old = Join-Path $h 'old-settings.json'
 [IO.File]::WriteAllText($old, '{"hooks":{"PreToolUse":[{"matcher":"Bash|PowerShell|Edit|Write|MultiEdit|Read|Grep|mcp__unityMCP__manage_scene","hooks":[{"type":"command","command":"node x/guard-hook.js claude"}]}]}}', $utf8)
 & node (Join-Path $Pkg 'tools\merge-config.js') guard-hook $old "$h\.claude\guard-hook.js" claude | Out-Null
-Check ((& $read $old) -match 'mcp__unityMCP__execute_menu_item') 'A: upgrade adds Unity menu saves to the previous default matcher'
+Check ((& $read $old) -match 'mcp__unityMCP__execute_menu_item\|NotebookEdit') 'A: upgrade adds Unity menu saves and NotebookEdit to the previous default matcher'
 Remove-Item -LiteralPath $old
 Check ((Get-ChildItem "$h\.claude\guard" -File).Count -eq 6) 'A: install copied the 6 guard module files'
 

@@ -53,6 +53,7 @@ $pkg = $PSScriptRoot
 $prev = Get-PreviousChoice $HOME
 $desc = @{
     office = '엑셀, 워드, 한글, PDF 문서 작업'
+    writing = '문서 작성·번역'
     web    = '웹 개발 (DB 초기화나 배포 전에 확인)'
     data   = '데이터 분석, 머신러닝'
     unity  = 'Unity 개발 (Unity 파일은 직접 고치지 않음)'
@@ -105,16 +106,21 @@ try {
     Add-Label '3. 추가 보호' $true
     $strict = New-Object Windows.Forms.CheckBox -Property @{ Text = 'Strict 모드 (비밀 파일 읽기, 강제 push 등을 Claude 자체 규칙으로도 막음)'; AutoSize = $true; Checked = $prev.Strict }
     $noPlugins = New-Object Windows.Forms.CheckBox -Property @{ Text = '플러그인 없이 설치 (caveman, ponytail을 GitHub에서 받지 않음. 회사 PC용)'; AutoSize = $true; Checked = $prev.NoPlugins }
-    $pstackBox = New-Object Windows.Forms.CheckBox -Property @{ Text = 'pstack 플러그인 (작업 절차 스킬, 개발자 전용, 자율형은 항상 포함)'; AutoSize = $true; Checked = $prev.Pstack }
-    # Developer rules only; autonomous always includes it, so it is checked and locked then.
+    $pstackBox = New-Object Windows.Forms.CheckBox -Property @{ Text = 'pstack 플러그인 (작업 절차 스킬, 개발자 기본, 자율형은 항상 포함)'; AutoSize = $true; Checked = $prev.Pstack }
+    # Developer rules only; dev starts with it on (first install, until touched); autonomous always locks it on.
+    $script:pstackTouched = -not $prev.Fresh
+    $pstackBox.Add_Click({ $script:pstackTouched = $true })
     $syncPstack = {
         $on = $autoBox -and $autoBox.Checked
-        if ($on) { $pstackBox.Checked = $true }
+        # Until touched, pstack follows '플러그인 없이 설치' so an untouched default is not saved as pstack: true.
+        if ($on -or ($rDev.Checked -and -not $script:pstackTouched -and -not $noPlugins.Checked)) { $pstackBox.Checked = $true }
+        elseif (-not $script:pstackTouched) { $pstackBox.Checked = $false }
         $pstackBox.Enabled = $rDev.Checked -and -not $on
         if (-not $rDev.Checked) { $pstackBox.Checked = $false }
     }
     & $syncPstack
     $rDev.Add_CheckedChanged($syncPstack)
+    $noPlugins.Add_CheckedChanged($syncPstack)
     if ($autoBox) { $autoBox.Add_CheckedChanged($syncPstack) }
     $flow.Controls.AddRange(@($strict, $noPlugins, $pstackBox))
 

@@ -37,7 +37,7 @@ Check ((& $body $u.home) -match '### Unity' -and (& $body $u.home) -notmatch '<!
 
 # B. Plain basic: no block text, no marker, empty block list
 $p = Install @('-Rules', 'basic')
-Check ((& $body $p.home) -notmatch '### Unity|<!-- BLOCKS -->') 'B: basic has no blocks and no marker'
+Check ((& $body $p.home) -notmatch '### Unity|### Writing and translation|<!-- BLOCKS -->') 'B: basic has no blocks and no marker'
 Check (@(& $blocksOf $p.home).Count -eq 0) 'B: harness-blocks.json is empty'
 Check ((& $read "$($p.home)\.claude\CLAUDE.base.md") -match '^<!-- ai-cli-harness v\S+ rules=basic -->') 'B: no blocks= in stamp'
 Check ($p.out -notmatch 'update check skipped|update: ai-cli-harness') 'B: -NoPlugins install skips the update check'
@@ -49,8 +49,14 @@ Check ($nu -notmatch 'update check skipped|update: ai-cli-harness' -and $nu -mat
 Check ((& $read (Join-Path $Pkg 'install.ps1')) -match '-NoUpdateCheck:\$NoPlugins') 'B: install passes -NoUpdateCheck with -NoPlugins'
 
 # C. basic takes blocks too; unknown block stops before changing anything
-$b = Install @('-Rules', 'basic', '-Add', 'unity')
+$b = Install @('-Rules', 'basic', '-Add', 'unity,writing')
 Check ((& $body $b.home) -match '### Unity' -and (& $body $b.home) -notmatch '<!-- BLOCKS -->') 'C: basic + block filled'
+$writing = & $read (Join-Path $Pkg 'harness\blocks\writing.md')
+Check ($b.exit -eq 0 -and ((& $body $b.home).Contains($writing)) -and ((& $blocksOf $b.home) -join ',') -eq 'unity,writing') 'C: selecting writing installs its full rules and records the choice'
+$null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $b.home -Yes -NoPlugins 2>&1
+Check ($LASTEXITCODE -eq 0 -and ((& $body $b.home).Contains($writing)) -and ((& $blocksOf $b.home) -join ',') -eq 'unity,writing') 'C: reinstall keeps writing'
+$null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $b.home -Yes -NoPlugins -Add unity 2>&1
+Check ($LASTEXITCODE -eq 0 -and ((& $body $b.home) -notmatch '### Writing and translation') -and ((& $blocksOf $b.home) -join ',') -eq 'unity') 'C: explicit deselection removes writing'
 $x = Install @('-Rules', 'dev', '-Add', 'nosuchblock')
 Check ($x.exit -ne 0 -and $x.out -match 'nosuchblock' -and -not (Test-Path "$($x.home)\.claude\CLAUDE.base.md")) 'C: unknown block stops, nothing written'
 
@@ -206,6 +212,19 @@ $after = (Get-FileHash -LiteralPath $localReminder).Hash
 Check ($after -ne $before -and (& $rem) -match $condition) 'H: the same check passes for the new fixture version'
 [IO.File]::WriteAllText($localReminder, "<!-- replace harness reminder -->`nONLY MINE`n", $utf8)
 Check ((Get-FileHash -LiteralPath $localReminder).Hash -ne $after -and (& $rem) -notmatch $condition) 'H: prior pass is stale after the checked input changes'
+
+# P. pstack default-on for fresh dev installs (unless -NoPlugins or -Pstack:$false); reinstall keeps opt-out
+$pf = Join-Path $env:TEMP "harness-blocks-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+New-Item -ItemType Directory -Force "$pf\.claude" | Out-Null; $script:homes += $pf
+$pfDefault = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $pf -Rules dev -Yes -WhatIf 2>&1 | Out-String
+Check ($LASTEXITCODE -eq 0 -and $pfDefault -match 'github\.com/cursor/plugins') 'P: fresh dev install includes pstack by default'
+$pfOff = (& (Join-Path $Pkg 'install.ps1') -HomeDir $pf -Rules dev -Pstack:$false -Yes -WhatIf 6>&1 2>&1 | Out-String)
+Check ($LASTEXITCODE -eq 0 -and $pfOff -notmatch 'github\.com/cursor/plugins') 'P: -Pstack:$false opts out on fresh dev install'
+$pfList = (& (Join-Path $Pkg 'install.ps1') -HomeDir $pf -Rules dev -Plugins caveman -Yes -WhatIf 6>&1 2>&1 | Out-String)
+Check ($LASTEXITCODE -eq 0 -and $pfList -notmatch 'github\.com/cursor/plugins') 'P: an explicit -Plugins list adds no default pstack'
+Check (-not ((& $read "$($d.home)\.claude\harness-blocks.json") | ConvertFrom-Json).pstack) 'P: fresh dev with -NoPlugins keeps pstack off'
+$pfKeepOff = (& (Join-Path $Pkg 'install.ps1') -HomeDir $d.home -Rules dev -NoPlugins:$false -Yes -WhatIf 6>&1 2>&1 | Out-String)
+Check ($LASTEXITCODE -eq 0 -and $pfKeepOff -notmatch 'github\.com/cursor/plugins') 'P: reinstall keeps prior pstack=false choice'
 
 if ($fail) { "temp homes kept for inspection: $($homes -join ' ')"; "$fail check(s) failed"; exit 1 }
 Remove-Item -Recurse -Force $homes

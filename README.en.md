@@ -24,6 +24,7 @@ Pick `basic` (non-developers) or `dev` (developers), then add domain blocks; eac
 | Block | For | Guard |
 |---|---|---|
 | `office` | Excel, Word, 한글 (HWP) and PDF. Work on a copy, check that formulas and charts survive, save CSV as UTF-8 with BOM, reopen the result to check it | Blocks writing office files (`.xlsx`, `.docx`, `.hwp`, `.pdf`, ...) with edit tools; asks before overwriting an existing Excel, Word or PDF file with converted output (`office-overwrite`) |
+| `writing` | Writing, editing and translation. Write for the intended audience, preserve the author's voice when editing, and check terminology, names, figures, units and links against the source when translating | None |
 | `web` | Web apps. Keep secrets out of browser-exposed env vars, print the target DB before touching it, never edit an applied migration | Asks before DB resets, `DROP TABLE` through a DB client, and production deploys or publishes (a standalone `--dry-run` flag is fine for both) |
 | `data` | Analysis and ML. Treat inputs as read-only, inspect data before analysis, compare row counts around joins, split before preprocessing | Asks before overwriting an existing CSV, TSV or Parquet file (`data-overwrite`) |
 | `unity` | Unity. Never hand-edit scenes or prefabs; use unityMCP | Blocks writing `.unity`, `.prefab`, `.asset`, `.meta` |
@@ -49,10 +50,12 @@ of the three CLIs is found, the installer offers to install Node.js or Claude Co
 **Windows app.** Since 1.18.0 the zip also holds `AI-CLI-Harness.exe`, beside `install.ps1`. Run it from the extracted
 folder to install, check, change guard settings, restore or uninstall in one window; install and restore show a
 preview first. It runs the same `.ps1` scripts inside the app, without extracting anything to a temp folder. It is not
-signed, so SmartScreen or Smart App Control may warn or block it; use `설치하기.bat` on such PCs. The AI cannot run it.
+signed, so SmartScreen or Smart App Control may warn or block it; use `설치하기.bat` on such PCs. The guard stops the AI from
+running it (for the commands it recognizes; not an OS lock).
 
 Every file is backed up before it changes, to `%USERPROFILE%\.claude\backups\harness-install-<timestamp>\`.
-Running the installer again is safe: existing settings are kept and only missing entries are added.
+Running the installer again is safe: your own settings are kept; only the harness's own entries are added or updated.
+agy always gets the rules and hooks only, never plugins.
 
 Command line (PowerShell):
 
@@ -62,10 +65,10 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes          # no Y/N qu
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes -KeepExistingRules   # move a hand-written CLAUDE.md into CLAUDE.local.md without asking (-Yes alone keeps it in the backup only)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -SkipPrerequisiteInstall  # never install Node.js or Claude Code with winget (stops if Node.js or every AI CLI is missing)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # basic (default) | dev | unity (= dev -Add unity)
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # blocks: office, web, data, unity, meeting, autonomous
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # blocks: office, writing, web, data, unity, meeting, autonomous
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip caveman + ponytail and the update check (winget may still offer Node.js if missing)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Plugins caveman   # only these plugins (default: caveman,ponytail); kept for later installs
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # also the pstack plugin (cursor/plugins), developer rules and Claude only; autonomous includes it
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # pstack plugin (cursor/plugins), developer rules and Claude only; default on for fresh dev installs unless -NoPlugins (`-Pstack:$false` to skip); autonomous always includes it
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks less (sandboxed commands)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add Claude's own deny rules (see below)
 .\install.ps1 -Rules dev -Add '' -Strict:$false -Pstack:$false -NoPlugins:$false   # turn every previous choice off (in PowerShell itself; powershell -File cannot pass :$false; options not given are kept)

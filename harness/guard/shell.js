@@ -9,13 +9,14 @@ const PS_CMDLET = new RegExp(`(?:^|[;&|({])\\s*(Set-Content|Add-Content|Out-File
 const PS_REDIRECT = new RegExp(`(^|[^0-9&]|\\s1)>>?\\s*['"]?[^\\s'"|;]*${CODE_TARGET}`, 'i');
 // Drop quoted strings (e.g. a search pattern "> a.txt") unless they are the redirect target itself.
 const stripQuoted = (cmd) => cmd.replace(/((?:<|>>?)\s*)?(["'])(?:(?!\2).)*\2/g, (m, redir) => (redir ? m : '""'));
-// Nested PowerShell (powershell -Command "echo x > a.cs"): the script sits inside quotes, so check each quoted part too.
 const quotedParts = (cmd) => [...cmd.matchAll(/(["'])((?:(?!\1)[\s\S])*)\1/g)].map((m) => m[2]);
 // `|` or `;` inside quoted text ends no command: Write-Output 'a | Out-File b.ts' only prints. Quoted paths stay.
 const blankQuotedOps = (cmd) => cmd.replace(/(["'])(?:(?!\1).)*\1/g, (m) => m.replace(/[|;&({]/g, ' '));
+// bashOuter: a bash line that only calls powershell; bash itself runs its unquoted `>` (UTF-8), so only the quoted script counts.
 const PS_WRITE = {
-  test: (cmd) => PS_CMDLET.test(blankQuotedOps(cmd)) || PS_REDIRECT.test(stripQuoted(cmd))
-    || (NESTED_PS.test(dropProse(cmd)) && quotedParts(cmd).some((q) => PS_CMDLET.test(q) || PS_REDIRECT.test(stripQuoted(q)))),
+  test: (cmd, bashOuter = false) => PS_CMDLET.test(blankQuotedOps(cmd)) || (!bashOuter && PS_REDIRECT.test(stripQuoted(cmd)))
+    // Nested PowerShell scripts can sit inside quotes, so also check quoted parts outside -File arguments.
+    || (NESTED_PS.test(dropProse(cmd)) && quotedParts(maskPowerShellFileArgs(cmd)).some((q) => PS_CMDLET.test(q) || PS_REDIRECT.test(stripQuoted(q)))),
 };
 // sed in command position (also after xargs/sudo/env or find -exec), so `rg sed -i README.md` is a search.
 const SED_INPLACE = /(?:^|[;&|(]|-exec)\s*(?:(?:xargs|sudo|env|command)(?:\.exe)?\s+(?:-\S+\s+)*)?sed(?:\.exe)?(?:\s[^|;&\n]*?)?\s(-[a-zA-Z]*i[a-zA-Z.]*|--in-place)(\s|=|$|['"])/m;
@@ -113,6 +114,31 @@ const SHELL_REDIRECT = new RegExp(String.raw`(${QUOTED_WORD})|(?:(?<!\S)\d+)?(?:
 // PowerShell options that take a value (-WorkingDirectory "C:/Program Files").
 const PS_VALUE_OPT = /^-(ExecutionPolicy|ep|ex|WorkingDirectory|wd|WindowStyle|w|OutputFormat|of|o|InputFormat|if|in|Version|v|ConfigurationName|config|SettingsFile|PSConsoleFile|CustomPipeName)$/i;
 const wordValue = ([raw, doubleQuoted, singleQuoted]) => doubleQuoted ?? singleQuoted ?? raw;
+const isPowerShell = (shell) => shell === 'powershell' || shell === 'pwsh';
+const PS_FILE = /^-f(i(le?)?)?$/i;
+const PS_COMMAND = /^-c(o(m(m(a(n(d)?)?)?)?)?)?$/i;
+const PS_COMMAND_WITH_ARGS = /^-(?:cwa|commandwithargs)$/i;
+const powerShellEntry = (shell, tokens) => {
+  for (let i = 0; i < tokens.length; i++) {
+    const arg = wordValue(tokens[i]);
+    if (PS_FILE.test(arg) || PS_COMMAND.test(arg) || (shell === 'pwsh' && PS_COMMAND_WITH_ARGS.test(arg))) return i;
+    if (PS_VALUE_OPT.test(arg)) i++;
+    else if (!arg.startsWith('-')) return i;
+  }
+  return -1;
+};
+// Quoted literal arguments after a -File path are data. Keep expandable arguments for the write check.
+const maskPowerShellFileArgs = (cmd) => cmd.replace(SHELL_AT, (invocation, shell, args) => {
+  if (!shell || !isPowerShell(shell.toLowerCase())) return invocation;
+  const tokens = [...args.matchAll(WORD)];
+  const entry = powerShellEntry(shell.toLowerCase(), tokens);
+  const path = tokens[entry + 1];
+  if (entry < 0 || !path || !PS_FILE.test(wordValue(tokens[entry]))) return invocation;
+  const tail = invocation.length - args.length + path.index + path[0].length;
+  return invocation.slice(0, tail) + invocation.slice(tail).replace(/"[^"]*"|'[^']*'/g, (arg) => (
+    arg.startsWith('"') && /[$`\\]/.test(arg) ? arg : '""'
+  ));
+});
 // cmd strips the first and last double quotes when the command starts with a quote and has multiple pairs.
 const cmdScript = (args, first) => {
   if (!first) return null;
@@ -124,20 +150,21 @@ const cmdScript = (args, first) => {
 const scriptOf = (shell, commandArgs) => {
   const args = commandArgs.replace(SHELL_REDIRECT, (_, quoted) => quoted ?? ' ');
   const tokens = [...args.matchAll(WORD)];
+  if (isPowerShell(shell)) {
+    const entry = powerShellEntry(shell, tokens);
+    if (entry < 0) return null;
+    const arg = wordValue(tokens[entry]);
+    if (shell === 'pwsh' && PS_COMMAND_WITH_ARGS.test(arg)) return tokens[entry + 1] ? wordValue(tokens[entry + 1]) : null;
+    if (PS_COMMAND.test(arg)) return tokens.slice(entry + 1).map(wordValue).join(' ');
+    if (PS_FILE.test(arg)) return null;
+    // Windows PowerShell defaults to -Command. pwsh defaults to -File.
+    return shell === 'powershell' ? tokens.slice(entry).map(wordValue).join(' ') : null;
+  }
   for (let i = 0; i < tokens.length; i++) {
     const a = wordValue(tokens[i]);
     if (shell === 'cmd') {
       if (/^\/[ck]$/i.test(a)) return cmdScript(args, tokens[i + 1]);
       continue;
-    }
-    if (shell === 'powershell' || shell === 'pwsh') {
-      if (shell === 'pwsh' && /^-(?:cwa|commandwithargs)$/i.test(a)) return tokens[i + 1] ? wordValue(tokens[i + 1]) : null;
-      if (/^-c(o(m(m(a(n(d)?)?)?)?)?)?$/i.test(a)) return tokens.slice(i + 1).map(wordValue).join(' ');
-      if (/^-f(i(le?)?)?$/i.test(a)) return null;
-      if (PS_VALUE_OPT.test(a)) { i++; continue; }
-      if (a.startsWith('-')) continue;
-      // Windows PowerShell defaults to -Command. pwsh defaults to -File.
-      return shell === 'powershell' ? tokens.slice(i).map(wordValue).join(' ') : null;
     }
     if (/^-[a-z]*c[a-z]*$/.test(a)) return tokens[i + 1] ? wordValue(tokens[i + 1]) : null;
     if (/^(?:[-+][oO]|--rcfile|--init-file)$/.test(a)) { i++; continue; }
@@ -278,9 +305,12 @@ function normalize(input, host) {
   const writePaths = host === 'codex' ? patchPaths(ti) : [];
   if (tool === 'Bash' || tool === 'PowerShell') {
     const cmd = clean(ti.command, !(tool === 'PowerShell' || host === 'codex'));
-    return { ps: tool === 'PowerShell' || host === 'codex' || NESTED_PS.test(dropProse(cmd)), cmd, allowCmd: allowText(ti.command), writePaths };
+    const psHost = tool === 'PowerShell' || host === 'codex';
+    // An escaped `\>` reaches powershell as its own redirect, so such a line is checked whole.
+    return { ps: psHost || NESTED_PS.test(dropProse(cmd)), bashOuter: !psHost && !/\\>/.test(cmd), cmd, allowCmd: allowText(ti.command), writePaths };
   }
   if (['Edit', 'Write', 'MultiEdit'].includes(tool)) writePaths.push(String(ti.file_path || ''));
+  if (tool === 'NotebookEdit') writePaths.push(String(ti.notebook_path || ''));
   if (tool === 'Read') return { writePaths, readPaths: [String(ti.file_path || '')] };
   if (tool === 'Grep') return { writePaths, readPaths: [String(ti.path || '')] };
   return { writePaths };

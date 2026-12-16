@@ -21,7 +21,13 @@ const writeTargets = (c, withDelete = false) => {
   if (withDelete) for (const m of c.matchAll(DELETER)) out.push(...words(m[1]).filter((a) => !a.startsWith('-')));
   return out.filter(Boolean);
 };
-const writesUnity = (c) => writeTargets(c).some((a) => UNITY_EXT.test(a));
+// A copy into a temp, _ai/_claude or backup folder outside Assets is a snapshot, not a hand edit of the project.
+// A relative path counts from the hook's cwd; a command that cd's into Assets gets no exemption.
+const SCRATCH = /(^|[\\/])(_ai|_claude|te?mp|backups?)[\\/]|^["']?(\$\{?(TMP|TEMP)\b|\$env:(TEMP|TMP)\b|%TEMP%)/i;
+const IN_ASSETS = /(^|[\\/])Assets([\\/]|$)/i;
+const unityTarget = (p, cwd = '') => UNITY_EXT.test(p)
+  && !(SCRATCH.test(p) && !IN_ASSETS.test(p) && !(!/^(["']?[\\/$%~]|[a-z]:)/i.test(p) && IN_ASSETS.test(cwd)));
+const writesUnity = (c, cwd = '') => writeTargets(c).some((p) => unityTarget(p, /\bcd\b[^;&|]*Assets/i.test(c) ? 'Assets' : cwd));
 
 
 // office block: Office/HWP/PDF files are binary (zip or OLE); a text edit tool writing one always corrupts it.
@@ -664,4 +670,4 @@ function scanPushSecrets(dir) {
   return { status: findings.length ? 'findings' : 'clean', findings, rules: ruleCount };
 }
 
-module.exports = { writeTargets, writesUnity, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, findGitPushTargets, scanPushSecrets, discardedChanges };
+module.exports = { writeTargets, writesUnity, unityTarget, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, findGitPushTargets, scanPushSecrets, discardedChanges };
