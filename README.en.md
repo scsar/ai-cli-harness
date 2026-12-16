@@ -49,10 +49,12 @@ of the three CLIs is found, the installer offers to install Node.js or Claude Co
 **Windows app.** Since 1.18.0 the zip also holds `AI-CLI-Harness.exe`, beside `install.ps1`. Run it from the extracted
 folder to install, check, change guard settings, restore or uninstall in one window; install and restore show a
 preview first. It runs the same `.ps1` scripts inside the app, without extracting anything to a temp folder. It is not
-signed, so SmartScreen or Smart App Control may warn or block it; use `설치하기.bat` on such PCs. The AI cannot run it.
+signed, so SmartScreen or Smart App Control may warn or block it; use `설치하기.bat` on such PCs. The guard stops the AI from
+running it (for the commands it recognizes; not an OS lock).
 
 Every file is backed up before it changes, to `%USERPROFILE%\.claude\backups\harness-install-<timestamp>\`.
-Running the installer again is safe: existing settings are kept and only missing entries are added.
+Running the installer again is safe: your own settings are kept; only the harness's own entries are added or updated.
+agy always gets the rules and hooks only, never plugins.
 
 Command line (PowerShell):
 
