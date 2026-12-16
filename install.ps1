@@ -11,7 +11,7 @@
   .\install.ps1 -Rules dev -Add web,data   # plus domain blocks from harness\blocks\ (rules + their guard rules)
   .\install.ps1 -NoPlugins     # skip caveman + ponytail and the update check (no GitHub access)
   .\install.ps1 -Strict        # also add Claude's own deny rules (secrets, Unity files, force push) + agy sandbox defaults
-  .\install.ps1 -Rules dev -Pstack   # plus the pstack plugin (developer rules only; -Add autonomous includes it)
+  .\install.ps1 -Rules dev -Pstack   # pstack plugin (default for fresh dev/unity unless -NoPlugins; -Pstack:`$false to skip; -Add autonomous always includes it)
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -65,11 +65,15 @@ if (Test-Path $bm) {
 $kept = @()
 if (-not $PSBoundParameters.ContainsKey('Rules') -and $prevRules) { $Rules = $prevRules; $kept += "규칙 $Rules" }
 if (-not $PSBoundParameters.ContainsKey('Strict') -and (Test-Path (Join-Path $HomeDir '.claude\harness-strict.json'))) { $Strict = [switch]$true; $kept += '-Strict' }
-if (-not $PSBoundParameters.ContainsKey('Pstack') -and $prev.pstack -and $Rules -ne 'basic') { $Pstack = [switch]$true; $kept += '-Pstack' }
 $pc = Get-PreviousChoice $HomeDir
 if (-not $PSBoundParameters.ContainsKey('NoPlugins') -and $pc.NoPlugins) {
     $NoPlugins = [switch]$true; $kept += '-NoPlugins'
     if ($pc.LegacyNoPlugins) { Write-Host "1.8.x 이하 설치에는 플러그인 선택 기록이 없어 이번에는 플러그인을 받지 않습니다. 받으려면 설치 창에서 '플러그인 없이 설치'를 해제하거나 PowerShell에서 .\install.ps1 -NoPlugins:`$false 로 실행하세요." -ForegroundColor Yellow }
+}
+if (-not $PSBoundParameters.ContainsKey('Pstack') -and $Rules -ne 'basic') {
+    if ($prev.pstack) { $Pstack = [switch]$true; $kept += '-Pstack' }
+    # An explicit -Plugins list is the whole list (README): no default pstack on top of it.
+    elseif (-not (Test-Path $bm) -and -not $NoPlugins -and -not $PSBoundParameters.ContainsKey('Plugins')) { $Pstack = [switch]$true }
 }
 if (-not $PSBoundParameters.ContainsKey('Plugins') -and @($pc.Plugins).Count) {
     $Plugins = @($pc.Plugins) -join ','

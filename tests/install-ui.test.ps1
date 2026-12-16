@@ -12,10 +12,13 @@ Check ((Fmt 'basic' @() $false) -eq "-Add '' -NoPlugins:`$false -Pstack:`$false 
 Check ((Fmt 'dev' @('web', 'data') $false) -match '^-Add web,data .*-Rules dev') 'B: dev + two blocks'
 Check ((Fmt 'basic' @('office') $true) -match '^-Add office .*-Strict$') 'C: block + strict'
 Check ((Fmt 'dev' @($null) $true) -match "^-Add '' .*-Strict$") 'D: empty block list'
-# E: every block file has a Korean description in the window
+# E: every block file is listed in both install windows
 $src = [IO.File]::ReadAllText((Join-Path $Pkg 'install-ui.ps1'))
+$app = [IO.File]::ReadAllText((Join-Path $Pkg 'app\HarnessApp.cs'))
 foreach ($f in Get-ChildItem (Join-Path $Pkg 'harness\blocks') -Filter *.md) {
-    Check ($src -match "(?m)^\s+$($f.BaseName)\s+= '") "E: description for $($f.BaseName)"
+    $name = [regex]::Escape($f.BaseName)
+    Check ($src -match "(?m)^\s+$name\s+= '") "E: description for $($f.BaseName)"
+    Check ($app -match ('new\[\]\s*\{\s*"' + $name + '",')) "E: Windows app lists $($f.BaseName)"
 }
 # F: install.ps1 binds the arguments when splatted in-process, the way the window calls it (dry run in a temp home)
 $h = Join-Path $env:TEMP "harness-ui-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))"

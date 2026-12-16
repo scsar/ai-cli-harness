@@ -57,7 +57,11 @@ const cases = [
   // Guard log 2026-12: bash runs its own unquoted `>`, so a bash line that also calls powershell -File is no PS write.
   ['Bash', { command: 'printf x > _ai/.gitignore && powershell -NoProfile -File app/build.ps1' }, 'allow'],
   ['Bash', { command: 'cat > t.cs <<EOF\nx\nEOF\npowershell -NoProfile -File t.ps1' }, 'allow'],
+  ['Bash', { command: "powershell -NoProfile -File organize.ps1 -Label 'Sample > report.csv'" }, 'allow'],
+  ['Bash', { command: 'powershell -NoProfile -File organize.ps1 -Label "Sample > report.csv"' }, 'allow'],
+  ['Bash', { command: "pwsh -File organize.ps1 -Label 'Set-Content report.csv example'" }, 'allow'],
   ['Bash', { command: 'powershell -NoProfile -Command "Set-Content a.cs x" && echo ok > log.txt' }, 'deny'],
+  ['Bash', { command: 'powershell -File organize.ps1 -Label "Sample > report.csv"; powershell -Command "Write-Output x > report.csv"' }, 'deny'],
   ['Bash', { command: 'powershell -NoProfile -Command echo x \\> a.cs' }, 'deny'],
   ['Read', { file_path: 'E:/p/Assets/Main.unity' }, 'allow'],
   // Guard fuzz 2026-12-09 (tests/guard-fuzz.js): one must-block form and its look-alike per cause.

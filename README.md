@@ -16,7 +16,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 | AI가 `.env`나 SSH 키를 읽어서 **비밀번호가 대화에 그대로 드러나는** 경우 | 읽기 전에 확인 창을 띄우거나 막습니다 |
 | AI가 훅 설정이나 규칙 파일을 고쳐 **안전 훅을 스스로 꺼 버리는** 경우 | 확인 창을 띄우거나 막습니다 |
 
-비개발자용·개발자용 중 하나를 고르고, 분야(office, web, data, unity, autonomous, meeting)를 더하면 그 분야 전용 규칙과 안전 훅이 붙습니다.
+비개발자용·개발자용 중 하나를 고르고, 분야(office, writing, web, data, unity, autonomous, meeting)를 더하면 해당 분야의 작업 규칙과 관련 안전 훅이 적용됩니다.
 
 ### 설계 원칙
 
@@ -43,6 +43,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
    | 분야 | 이런 작업에 | 더해지는 규칙 | 안전 훅 |
    |---|---|---|---|
    | `office` | 엑셀, 워드, 한글, PDF | 원본은 두고 사본에서 작업하고, 수식이나 차트가 사라지지 않는지 먼저 확인합니다. CSV는 엑셀에서 깨지지 않도록 BOM이 붙은 UTF-8로 저장합니다. 작업이 끝나면 결과 파일을 다시 열어 확인하고, 스캔한 PDF는 원본 이미지와 대조합니다 | 편집 도구로 문서 파일(`.xlsx`, `.docx`, `.hwp`, `.pdf` 등)을 직접 쓰려고 하면 막습니다. 기존 엑셀·워드·PDF에 변환 결과를 덮어쓰기 전에 확인합니다(`office-overwrite`) |
+   | `writing` | 문서 작성·번역 | 독자와 목적에 맞춰 작성합니다. 편집할 때 글쓴이의 어조와 의도를 유지하고, 번역할 때 용어를 통일하며 이름·숫자·단위·링크를 원문과 대조합니다 | 없음 |
    | `web` | 웹 개발 | 비밀 값을 브라우저에 노출되는 환경 변수에 넣지 않습니다. DB 작업 전에는 어느 DB에 연결되어 있는지 먼저 확인하고, 이미 적용된 마이그레이션은 고치지 않습니다. 수정한 뒤에는 실행 중인 앱에서 직접 확인합니다 | DB 초기화나 `DROP TABLE`, 운영 배포나 패키지 배포 전에 확인을 받습니다 |
    | `data` | 데이터 분석, 머신러닝 | 원본 데이터는 읽기만 하고, 분석 전에 데이터 형태부터 확인합니다. 데이터를 합치기 전후로 행 수를 비교하고, 전처리 전에 학습용과 검증용 데이터를 나눕니다. 노트북은 새 커널에서 처음부터 다시 실행해 봅니다 | 기존 CSV·TSV·Parquet에 결과를 덮어쓰기 전에 확인합니다(`data-overwrite`) |
    | `unity` | Unity 개발 | 씬과 프리팹은 직접 고치지 않고, unityMCP를 쓰는 방법 등을 따릅니다 | `.unity`, `.prefab`, `.asset`, `.meta`를 직접 고치려고 하면 막습니다 |
@@ -202,7 +203,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
     claude plugin marketplace remove caveman --scope user; claude plugin marketplace remove ponytail --scope user   # Claude (--scope 없이 쓰면 모든 범위에서 지워짐)
     codex plugin marketplace remove ponytail                                              # Codex
     ```
-- **pstack:** 개발자용 선택 플러그인입니다(`-Pstack`, `autonomous`를 고르면 자동 포함, Claude만). 작업 절차 스킬(`/pstack:poteto-mode` 등)을 씁니다. 이 스킬은 사용자만 시작할 수 있지만(`disable-model-invocation`), 개발자용 규칙은 협력형에서도 규모 있는 코드 작업을 `poteto-mode` 플레이북 방식으로 진행하게 합니다. Claude가 스킬 파일을 직접 읽고, 계획 승인을 받은 뒤 코드 작성은 `poteto-agent` 서브에이전트에 맡기고, 설계·검토·검증은 메인 세션이 합니다. 모델과 effort는 `~/.claude/rules/pstack-models.md`를 따릅니다. 계획 승인, 커밋, 위험한 작업 확인 같은 진행 방식은 하네스 규칙이 우선합니다. `-NoPlugins`로 설치했다면 직접 설치할 수 있습니다. Claude를 쓰는 PC에서 `autonomous`를 `-NoPlugins`와 함께 고르면, pstack이 아래 명령으로 먼저 설치되어 있지 않은 한 설치가 멈춥니다.
+- **pstack:** 개발자용(`dev`/`unity`) 최초 설치에 기본 포함되는 플러그인입니다(`-Pstack:$false` 또는 설치 창에서 해제 가능, `-NoPlugins`일 때는 건너뜀, `autonomous`를 고르면 항상 포함, Claude만). 작업 절차 스킬(`/pstack:poteto-mode` 등)을 씁니다. 이 스킬은 사용자만 시작할 수 있지만(`disable-model-invocation`), 개발자용 규칙은 협력형에서도 규모 있는 코드 작업을 `poteto-mode` 플레이북 방식으로 진행하게 합니다. Claude가 스킬 파일을 직접 읽고, 계획 승인을 받은 뒤 코드 작성은 `poteto-agent` 서브에이전트에 맡기고, 설계·검토·검증은 메인 세션이 합니다. `~/.claude/rules/pstack-models.md`가 있으면 그 모델과 effort를 따르고, 없으면 기본값을 씁니다. 계획 승인, 커밋, 위험한 작업 확인 같은 진행 방식은 하네스 규칙이 우선합니다. `-NoPlugins`로 설치했다면 직접 설치할 수 있습니다. Claude를 쓰는 PC에서 `autonomous`를 `-NoPlugins`와 함께 고르면, pstack이 아래 명령으로 먼저 설치되어 있지 않은 한 설치가 멈춥니다.
     ```powershell
     claude plugin marketplace add cursor/plugins#398a4386fc824cb5e5aa538b156fccc93c73857a
     claude plugin install pstack@cursor-plugins
@@ -222,10 +223,10 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes -KeepExistingRules  
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -SkipPrerequisiteInstall  # Node.js·Claude Code가 없어도 winget으로 설치하지 않음 (Node.js나 AI 프로그램이 하나도 없으면 설치를 멈춤)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy가 덜 묻도록 기본값 설정
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # 규칙 종류: basic(기본) | dev | unity(= dev -Add unity)
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, web, data, unity, meeting, autonomous (쉼표로 여러 개)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, writing, web, data, unity, meeting, autonomous (쉼표로 여러 개)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail을 받지 않고 설치 중 새 버전 확인도 하지 않음 (Node.js 등 필수 프로그램이 없으면 winget 설치는 따로 물어봄)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Plugins caveman   # 고른 플러그인만 받기 (기본: caveman,ponytail). 다음 설치에도 유지
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # pstack 플러그인(작업 절차 스킬, cursor/plugins)도 설치. 개발자용만, Claude만. autonomous를 고르면 자동 포함
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # pstack 플러그인(작업 절차 스킬, cursor/plugins). 개발자용 최초 설치 기본 포함(-NoPlugins 제외, 끄려면 -Pstack:$false), Claude만. autonomous를 고르면 항상 포함
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # 엄격 모드: Claude 자체 차단 규칙 추가 (아래 "엄격 모드")
 .\install.ps1 -Rules dev -Add '' -Strict:$false -Pstack:$false -NoPlugins:$false   # 지난번 선택을 모두 끄고 다시 고르기 (PowerShell 창에서 직접 실행. powershell -File로는 :$false가 안 됨. 옵션을 안 주면 지난번 선택 유지)
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # 되돌리기: 바뀔 내용만 보기
@@ -317,7 +318,7 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `README.en.md`, `CONTRIBUTING.md`, `SECURITY.md` | (설치 안 함) | 영어 안내 / 기여 방법과 테스트 / 보안 문제 신고 방법 |
 | `harness/CLAUDE.basic.md` | `~/.claude/CLAUDE.base.md` | 비개발자용 작업 규칙 |
 | `harness/CLAUDE.dev.md` | `~/.claude/CLAUDE.base.md` | 개발자용 작업 규칙 |
-| `harness/blocks/*.md` | (규칙에 합쳐짐) | 분야 규칙(`office`, `web`, `data`, `unity`, `meeting`, `autonomous`). 고른 분야만 `<!-- BLOCKS -->` 줄 자리에 들어갑니다 |
+| `harness/blocks/*.md` | (규칙에 합쳐짐) | 분야 규칙(`office`, `writing`, `web`, `data`, `unity`, `meeting`, `autonomous`). 고른 분야만 `<!-- BLOCKS -->` 줄 자리에 들어갑니다 |
 | (설치 때 생성) | `~/.claude/harness-blocks.json` | 고른 분야 목록과 플러그인 선택(`pstack`, `noPlugins`, `plugins`). 안전 훅이 분야를 읽어 분야별 규칙을 켜고, 다음 설치 창이 지난 선택으로 열립니다 |
 | `harness/harness-reminder.basic.md`, `harness-reminder.dev.md` | `~/.claude/harness-reminder.md` | 매 턴 다시 알려주는 핵심 규칙 8줄, `meeting`을 고르면 한 줄 추가, `autonomous`를 고르면 2번 줄(계획 승인)과 6번 줄(막힘)을 바꿈 (dev와 unity는 같은 파일) |
 | `harness/guard-hook.js` | `~/.claude/` | 안전 훅. 위험한 명령을 실행 전에 막습니다. 판정은 아래 `guard/` 파일들이 합니다 |
