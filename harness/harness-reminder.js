@@ -122,10 +122,10 @@ if (host === '--summary') {
         const every = everyN();
         const state = loadState();
         const n = state[sid]?.n || 0;
-        // Short turn keeps only item 1 (reply language; English-only prompts drifted without it). install.ps1 rewrites
-        // items 2 and 6 for the autonomous block, so the rest of the line restates no rule.
-        const lang = (text.match(/^1\. [^\r\n]*/m) || [''])[0];
-        if (n % every !== 0) ctx = `HARNESS: the last full HARNESS REMINDER still applies (full text again every ${every} turns and after compaction).${lang ? '\n' + lang : ''}`;
+        // Short turn keeps items 1 (reply language) and 3 (destructive/outward approval), which drifted on short turns.
+        // install.ps1 rewrites items 2 and 6 for the autonomous block, so neither kept item is rewritten.
+        const kept = [/^1\. [^\r\n]*/m, /^3\. [^\r\n]*/m].map(re => text.match(re)?.[0]).filter(Boolean);
+        if (n % every !== 0) ctx = `HARNESS: the last full HARNESS REMINDER still applies (full text again every ${every} turns and after compaction).${kept.length ? '\n' + kept.join('\n') : ''}`;
         saveState(state, sid, n + 1);
       }
       out = { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: ctx } };

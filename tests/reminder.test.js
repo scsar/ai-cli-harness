@@ -12,7 +12,7 @@ try {
   fs.mkdirSync(hookDir, { recursive: true });
   const js = path.join(hookDir, 'harness-reminder.js');
   fs.copyFileSync(path.join(__dirname, '..', 'harness', 'harness-reminder.js'), js);
-  fs.writeFileSync(path.join(hookDir, 'harness-reminder.md'), 'HARNESS REMINDER\n1. rule\n');
+  fs.writeFileSync(path.join(hookDir, 'harness-reminder.md'), 'HARNESS REMINDER\n1. rule\n2. plan\n3. ask separately\n');
   const project = path.join(base, 'proj');
   fs.mkdirSync(path.join(project, '_claude', 'old-task'), { recursive: true });
   fs.mkdirSync(path.join(project, '_claude', 'new-task'), { recursive: true });
@@ -110,7 +110,7 @@ try {
   const kinds = (sid, count, args = ['claude']) => Array.from({ length: count }, () => (isFull(ctxOf(args, { session_id: sid })) ? 'F' : 'S')).join('');
 
   assert.strictEqual(kinds('s1', 12), 'F' + 'S'.repeat(9) + 'FS', 'default N=10');
-  assert.match(ctxOf(['claude'], { session_id: 's1' }), /every 10 turns[^\n]*\n1\. rule$/, 'short turn keeps item 1 (reply language)');
+  assert.match(ctxOf(['claude'], { session_id: 's1' }), /every 10 turns[^\n]*\n1\. rule\n3\. ask separately$/, 'short turn keeps items 1 (reply language) and 3 (destructive/outward approval)');
   fs.writeFileSync(cfgFile, '{"every":3}');
   assert.strictEqual(kinds('s2', 7), 'FSSFSSF', 'every=3');
   assert.match(ctxOf(['claude'], { session_id: 's2' }), /every 3 turns/);
