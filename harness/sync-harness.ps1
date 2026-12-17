@@ -49,7 +49,7 @@ if (Test-Path $base) {
     if (-not $NoUpdateCheck) { try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $latest = (Invoke-RestMethod 'https://api.github.com/repos/scsar/ai-cli-harness/releases/latest' -TimeoutSec 5 -UserAgent 'ai-cli-harness').tag_name
-        if ([version]$latest.TrimStart('v') -gt [version]$ver.TrimStart('v')) { "update: ai-cli-harness $latest available - https://github.com/scsar/ai-cli-harness/releases/latest" }
+        if ([version]$latest.TrimStart('v') -gt [version]$ver.TrimStart('v')) { "update: ai-cli-harness $latest available - run: powershell -ExecutionPolicy Bypass -File `"$HomeDir\.claude\update-harness.ps1`" -HomeDir `"$HomeDir`" (or https://github.com/scsar/ai-cli-harness/releases/latest)" }
     } catch { 'note: update check skipped (offline or GitHub unreachable)' } }
 } else {
     "WARN $base missing: CLAUDE.md is not built from the package (installed before v1.0?). Rerun the installer to use CLAUDE.local.md."; $warn++

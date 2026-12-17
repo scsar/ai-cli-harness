@@ -449,6 +449,9 @@ const selfCases = [
   [{ tool_name: 'Bash', tool_input: { command: 'cp a.json /c/Users/me/.codex/hooks.json' } }, 'claude', 'ask'],
   [{ tool_name: 'Bash', tool_input: { command: 'rm -f ~/.claude/harness-reminder.js' } }, 'claude', 'ask'],
   [{ tool_name: 'PowerShell', tool_input: { command: 'Remove-Item -Force "$env:USERPROFILE\\.claude\\harness-strict.json"' } }, 'claude', 'ask'],
+  // The updater runs whatever package it is pointed at: editing it is as good as editing the hooks.
+  [{ tool_name: 'Edit', tool_input: { file_path: 'C:/Users/me/.claude/update-harness.ps1' } }, 'claude', 'ask'],
+  [{ tool_name: 'Edit', tool_input: { file_path: 'C:/repo/ai-cli-harness/harness/update-harness.ps1' } }, 'claude', 'allow'],
   [{ tool_name: 'Bash', tool_input: { command: 'cat ~/.claude/settings.json' } }, 'claude', 'allow'],
   [{ tool_name: 'Bash', tool_input: { command: 'cp ~/.claude/settings.json backup/' } }, 'claude', 'allow'],
   // The guard's modules under ~/.claude/guard/ switch it off just as well as guard-hook.js does.

@@ -66,7 +66,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 
 ### Windows 앱으로 설치·관리하기
 
-`AI-CLI-Harness.exe`를 실행하면 설치, 점검, 안전장치 설정, 복구·제거를 한 창에서 할 수 있습니다. 설치와 복구·제거는 미리보기에서 바뀔 내용을 보고 적용합니다. 실행 결과와 경고는 같은 창 아래에 표시됩니다.
+`AI-CLI-Harness.exe`를 실행하면 설치, 점검, 안전장치 설정, 복구·제거를 한 창에서 할 수 있습니다. 설치와 복구·제거는 미리보기에서 바뀔 내용을 보고 적용합니다. 실행 결과와 경고는 같은 창 아래에 표시됩니다. 앱을 열 때 GitHub에 새 릴리스가 있으면 창 위쪽에 안내와 [업데이트] 버튼이 나타납니다(인터넷이 안 되면 아무 안내도 없습니다).
 
 1.18.0부터 릴리스 zip 안(`install.ps1` 옆)에 `AI-CLI-Harness.exe`가 들어 있습니다. 압축을 푼 폴더에서 실행하세요. 이전 EXE는 하네스 파일을 안에 담아 임시 폴더에 풀고 PowerShell을 숨겨 실행해, 일부 백신(알약 등)이 악성으로 오진해 지웠습니다. 지금 EXE는 스크립트를 담지 않고 PowerShell을 앱 안에서 실행합니다. 서명하지 않은 EXE라 Windows SmartScreen이나 스마트 앱 컨트롤이 실행을 막거나 경고할 수 있습니다. 그런 PC에서는 zip의 배치 파일로 설치하세요.
 
@@ -234,6 +234,7 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -Yes          # 질문 �
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -BackupName harness-install-20261214-103000   # 이 백업으로 되돌리기 (이름은 사용자 폴더\.claude\backups 안의 폴더 이름, Y/N은 그대로 묻고 -Yes를 더하면 묻지 않음)
 powershell -ExecutionPolicy Bypass -File .\uninstall.ps1 -WhatIf     # 제거: 뺄 목록만 보기 (-Yes: 질문 없이 제거)
 powershell -ExecutionPolicy Bypass -File .\guard-settings.ps1 -Off sed-inplace   # 안전장치 끄기 (쉼표로 여러 개, -On으로 다시 켜기). AI는 실행할 수 없음
+powershell -ExecutionPolicy Bypass -File $HOME\.claude\update-harness.ps1   # 업데이트: 최신 릴리스를 받아 설치 (Y/N을 묻고, -Yes: 묻지 않음. 이전 선택 유지)
 powershell -ExecutionPolicy Bypass -File $HOME\.claude\sync-harness.ps1 -Rebuild   # 점검: 직접 고친 CLAUDE.md도 다시 만들기 (기존 파일은 백업). -NoUpdateCheck: 새 버전 확인 안 함
 ```
 
@@ -249,7 +250,7 @@ powershell -ExecutionPolicy Bypass -File $HOME\.claude\sync-harness.ps1 -Rebuild
 | 운영 배포나 공개: `vercel --prod`, `netlify deploy --prod`, `wrangler deploy`, `fly deploy`, `firebase deploy`, `npm publish`, `terraform apply`·`destroy`, `cdk deploy` 등(독립된 `--dry-run` 플래그는 허용합니다). 큰따옴표 안의 `"$(vercel --prod)"`나 `x=$(npm publish)`처럼 실제로 실행되는 경우도 확인합니다. **`web` 분야를 골랐을 때만** | 되돌리기 어렵고 외부에 바로 반영됩니다 | 확인 창 | 거부 |
 | `git push --force`(`+브랜치` 형태 포함), `reset --hard`, `--no-verify`, `--no-gpg-sign` | 되돌리기 어렵습니다 | 확인 창 | 거부 |
 | 커밋하지 않은 작업을 버리는 Git 명령: `git clean -f`, `git stash drop/clear`, `git branch -D`, `git checkout/switch -f`, `git worktree remove --force`, 변경이 있는 파일의 `git restore`·`git checkout -- <경로>` (변경 없는 파일과 `--staged`만은 허용) | 저장하지 않은 작업이 사라집니다 | 확인 창 | 거부 |
-| 하네스 자신의 파일을 고치거나 지우는 것: 훅 설정(`.claude/settings*.json`(프로젝트 폴더 포함), `.codex/hooks.json`·`config.toml`, `.gemini/config/hooks.json`, `.gemini/antigravity-cli/settings.json`), 사용자 폴더의 `guard-hook.js`·`harness-reminder.*`·`CLAUDE.md`·`AGENTS.md`·`GEMINI.md` 등. 편집 도구와 `>`·`cp`·`mv`·`rm`·`Remove-Item`이 대상이며, 읽기와 밖으로 백업 복사는 괜찮습니다. 내 규칙(`CLAUDE.local.md`)은 막지 않습니다 | AI가 훅을 끄거나 규칙을 지우면 나머지 보호가 모두 사라집니다 | 확인 창 | 거부 |
+| 하네스 자신의 파일을 고치거나 지우는 것: 훅 설정(`.claude/settings*.json`(프로젝트 폴더 포함), `.codex/hooks.json`·`config.toml`, `.gemini/config/hooks.json`, `.gemini/antigravity-cli/settings.json`), 사용자 폴더의 `guard-hook.js`·`harness-reminder.*`·`update-harness.ps1`·`CLAUDE.md`·`AGENTS.md`·`GEMINI.md` 등. 편집 도구와 `>`·`cp`·`mv`·`rm`·`Remove-Item`이 대상이며, 읽기와 밖으로 백업 복사는 괜찮습니다. 내 규칙(`CLAUDE.local.md`)은 막지 않습니다 | AI가 훅을 끄거나 규칙을 지우면 나머지 보호가 모두 사라집니다 | 확인 창 | 거부 |
 | 비밀 파일 읽기 (`.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `credentials*.json`, `.npmrc`, `.pypirc`) | 키나 비밀번호가 대화에 드러납니다 | 확인 창 | 거부 |
 | 커밋·push 전 시크릿 스캔 (`git push` 시에는 아직 원격에 없는 커밋의 추가된 줄과 커밋 메시지도 확인; `git commit` 시 스테이징된 비밀 파일, 개인키, 주요 API 키·토큰, JWT, URL 자격증명; `node guard-hook.js --scan-staged`로 직접 실행 가능) | 비밀번호나 키가 Git 이력에 남습니다 | 확인 창 | 거부 |
 
@@ -326,6 +327,7 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `harness/guard-hook.test.js` | `~/.claude/` | 안전 훅 자체 점검 (`node guard-hook.test.js`) |
 | `harness/check-codex-hooks.js` | `~/.claude/` | Codex가 우리 훅을 승인(신뢰)했는지 Codex에 물어 확인합니다. 승인 전이면 점검 때 `WARN`으로 알려줍니다 |
 | `harness/harness-reminder.js` | `~/.claude/` | 위 규칙을 각 프로그램 형식에 맞춰 넣어 주는 스크립트. 대화 압축(compaction) 직후에는 규칙과 최근 작업 상태 파일(`_ai/*/README.md`)·`_ai/HANDOFF.md`(예전 이름 `_claude/`도 읽음)(이 순서로 최대 2000자, git 저장소 안에서는 저장소 루트까지 찾고 밖에서는 현재 폴더만)를 한 번 다시 넣습니다(Claude, Codex. agy는 압축 이벤트가 없어 미지원). 규칙 전체는 세션의 첫 입력, 압축 직후, 이후 10번째 입력마다(`~/.claude/harness-reminder.json`의 `{"every": N}`으로 변경, 1이면 매번) 넣고 그 사이에는 한 줄 안내와 1번(답변 언어)·3번(삭제·외부 전송 별도 승인) 줄만 넣어 토큰을 아낍니다(세션별 횟수는 `~/.claude/reminder-state.json`, 최근 200세션만 보관, 세션 ID가 없으면 매번 전체). 실행 기록은 `~/.claude/reminder-log.jsonl` |
+| `harness/update-harness.ps1` | `~/.claude/` | 최신 릴리스 zip을 내려받아 확인한 뒤 그 `install.ps1`을 실행합니다(이전 선택 유지, 백업 포함). 받은 파일은 `~/.claude/harness-package/`에 남습니다 |
 | `harness/sync-harness.ps1` | `~/.claude/` | `CLAUDE.base.md` + `CLAUDE.local.md`로 `CLAUDE.md`를 만들어 Codex, agy로 복사하고, 빠진 훅이 없는지 점검합니다 |
 | `tools/merge-config.js` | (설치 안 함) | 설정 파일에 항목을 **더하기만** 하는 도구. 기존 설정은 지우지 않습니다 |
 | `tools/install-checks.ps1` | (설치 안 함) | 설치 스크립트와 앱이 함께 쓰는 감지 함수(설치된 AI 도구, 플러그인 고정 여부 등) |

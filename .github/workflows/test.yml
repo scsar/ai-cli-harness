@@ -39,6 +39,9 @@ jobs:
       - name: Restore (temp home)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\restore.test.ps1; exit $LASTEXITCODE
+      - name: Update (temp home, local zip)
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\update.test.ps1; exit $LASTEXITCODE
       - name: Uninstall (temp homes)
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\uninstall.test.ps1; exit $LASTEXITCODE

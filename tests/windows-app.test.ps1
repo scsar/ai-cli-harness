@@ -96,8 +96,11 @@ try {
     Check ($saved.protectedFolders -contains $originals -and $saved.off -contains 'unity-scene-change') 'folder and toggle choices survive reinstall and invalid input'
     Check ([IO.File]::ReadAllText((Join-Path $claude 'settings.json')).Contains('mcp__unityMCP__manage_scene')) 'Claude routes Unity scene calls to the hook'
 
-    $selfTest = Start-Process -FilePath $appExe -ArgumentList '--self-test', '--home', ('"{0}"' -f $homeDir) -WindowStyle Hidden -Wait -PassThru
-    Check ($selfTest.ExitCode -eq 0) 'WinForms shows installed domain hooks and displays the restore preview'
+    $oldTag = $env:AI_CLI_HARNESS_LATEST_TAG
+    $env:AI_CLI_HARNESS_LATEST_TAG = 'v99.0.0'
+    try { $selfTest = Start-Process -FilePath $appExe -ArgumentList '--self-test', '--home', ('"{0}"' -f $homeDir) -WindowStyle Hidden -Wait -PassThru }
+    finally { $env:AI_CLI_HARNESS_LATEST_TAG = $oldTag }
+    Check ($selfTest.ExitCode -eq 0) 'WinForms shows installed domain hooks, the update notice and the restore preview'
 
     [void][IO.Directory]::CreateDirectory($originals)
     $originalFixture = Join-Path $originals 'keep.csv'
@@ -120,6 +123,7 @@ try {
         [IO.File]::ReadAllText($personal) -eq $original) 'uninstall removes hook and keeps personal rules'
     $errorReport = Run Check @{ NoUpdateCheck = $true } 1
     Check ($errorReport.Contains('하네스를 먼저 설치하세요')) 'worker reports an actionable error after uninstall'
+    Check ((Run Update @{ Yes = $true } 1).Contains('설치하기.bat')) 'update without the installed script says to reinstall'
 
     . (Join-Path (Split-Path $PSScriptRoot) 'tools\install-checks.ps1')
     Check (Test-HarnessAttention "hooks UNKNOWN (unknown: codex-trust)") 'Test-HarnessAttention flags hooks UNKNOWN'
