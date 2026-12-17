@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Drawing;
 using System.IO;
+using System.Net;
 using System.Linq;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
@@ -16,7 +17,50 @@ using System.Windows.Forms;
 
 namespace Harness
 {
-    internal enum HarnessAction { Install, Check, Guard, Restore, Uninstall }
+    internal enum HarnessAction { Install, Check, Guard, Restore, Uninstall, Update }
+
+    // Looks for a newer GitHub release than the installed one. Never throws; no result means no notice.
+    internal static class UpdateCheck
+    {
+        // Returns the newer version (without "v") or null when latestTag is not strictly newer or either input is not a version.
+        public static string UpdateNotice(string installedFirstLine, string latestTag)
+        {
+            if (installedFirstLine == null || latestTag == null) return null;
+            var installed = Regex.Match(installedFirstLine, @"^<!-- ai-cli-harness v(\d+\.\d+\.\d+)");
+            var latest = Regex.Match(latestTag.Trim(), @"^v(\d+\.\d+\.\d+)$");
+            if (!installed.Success || !latest.Success) return null;
+            return new Version(latest.Groups[1].Value) > new Version(installed.Groups[1].Value) ? latest.Groups[1].Value : null;
+        }
+
+        public static string InstalledLine(string home)
+        {
+            foreach (var name in new[] { "CLAUDE.base.md", "CLAUDE.md" })
+            {
+                string path = Path.Combine(home, ".claude", name);
+                if (!File.Exists(path)) continue;
+                using (var reader = new StreamReader(path)) return reader.ReadLine();
+            }
+            return null;
+        }
+
+        public static string LatestTag()
+        {
+            // test-only: AI_CLI_HARNESS_LATEST_TAG replaces the network call.
+            string forced = Environment.GetEnvironmentVariable("AI_CLI_HARNESS_LATEST_TAG");
+            if (!string.IsNullOrEmpty(forced)) return forced;
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+            var request = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/scsar/ai-cli-harness/releases/latest");
+            request.UserAgent = "ai-cli-harness";
+            request.Timeout = 5000;
+            request.ReadWriteTimeout = 5000;
+            using (var response = request.GetResponse())
+            using (var reader = new StreamReader(response.GetResponseStream()))
+            {
+                var match = Regex.Match(reader.ReadToEnd(), "\"tag_name\"\\s*:\\s*\"(v\\d+\\.\\d+\\.\\d+)\"");
+                return match.Success ? match.Groups[1].Value : null;
+            }
+        }
+    }
 
     internal sealed class RunResult
     {
@@ -62,6 +106,7 @@ namespace Harness
             {
                 case HarnessAction.Install: return Path.Combine(Root, "install.ps1");
                 case HarnessAction.Check: return Path.Combine(Home, @".claude\sync-harness.ps1");
+                case HarnessAction.Update: return Path.Combine(Home, @".claude\update-harness.ps1");
                 case HarnessAction.Guard: return Path.Combine(Root, "guard-settings.ps1");
                 case HarnessAction.Restore: return Path.Combine(Root, "restore.ps1");
                 default: return Path.Combine(Root, "uninstall.ps1");
@@ -92,7 +137,7 @@ namespace Harness
         {
             string file = ScriptPath(action);
             var result = new RunResult();
-            if (!File.Exists(file)) { result.Code = 1; result.Errors = "하네스를 먼저 설치하세요."; return result; }
+            if (!File.Exists(file)) { result.Code = 1; result.Errors = action == HarnessAction.Update ? "업데이트 스크립트가 없는 예전 설치입니다. 새 zip의 설치하기.bat으로 다시 설치하세요." : "하네스를 먼저 설치하세요."; return result; }
             var all = new Hashtable { { "HomeDir", Home } };
             foreach (DictionaryEntry entry in arguments) all[entry.Key] = entry.Value;
             if (preview) all["WhatIf"] = true;
@@ -228,10 +273,15 @@ namespace Harness
     {
         private readonly Engine engine;
         private readonly string version;
-        private readonly Label homeStatus, status, nodeStatus, clientStatus, setupHelp, plannedRules;
+        private readonly Label updateLabel, homeStatus, status, nodeStatus, clientStatus, setupHelp, plannedRules;
         public readonly TabControl tabs, ruleTabs;
         private readonly FlowLayoutPanel commands, foldersPanel;
-        public readonly Button apply, installPreview;
+        public readonly Button apply, installPreview, updateButton;
+        private readonly FlowLayoutPanel updateRow;
+        private string newVersion;
+        private bool installChanged;  // set after any real run: the startup check result is stale then
+        public bool UpdateNoticeVisible { get { return updateRow.Visible; } }
+        public string UpdateNoticeText { get { return updateLabel.Text; } }
         private readonly Button firstRecoveryButton;
         private readonly TextBox log;
         private readonly CheckBox nodeSetup, claudeSetup, strict, keep, caveman, ponytail, pstack;
@@ -270,7 +320,17 @@ namespace Harness
             Controls.Add(layout);
 
             homeStatus = new Label { AutoSize = true, Margin = new Padding(0, 0, 0, 10) };
-            layout.Controls.Add(homeStatus, 0, 0);
+            // The notice sits above the tabs, beside the home status, so it shows on every tab.
+            var top = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0) };
+            top.Controls.Add(homeStatus);
+            updateRow = new FlowLayoutPanel { AutoSize = true, Visible = false, Margin = new Padding(0, 0, 0, 6) };
+            updateLabel = new Label { AutoSize = true, Margin = new Padding(0, 6, 8, 0), Font = new Font(Font, FontStyle.Bold) };
+            updateButton = new Button { Text = "업데이트", AutoSize = true, Margin = new Padding(0) };
+            updateRow.Controls.Add(updateLabel);
+            updateRow.Controls.Add(updateButton);
+            layout.Controls.Add(top, 0, 0);
+            top.FlowDirection = FlowDirection.TopDown;
+            top.Controls.Add(updateRow);
             tabs = new TabControl { Dock = DockStyle.Fill };
             layout.Controls.Add(tabs, 0, 1);
             commands = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 6, 0, 4) };
@@ -393,6 +453,30 @@ namespace Harness
                     Start(next.Action, next.Arguments, next.Title, false);
             };
             installPreview.Click += (s, e) => PreviewInstall();
+            updateButton.Click += (s, e) =>
+            {
+                if (Busy) return;
+                if (MessageBox.Show(this, "새 버전 v" + newVersion + "을 받아 설치할까요?\n이전 설치 선택은 그대로 유지됩니다.", "업데이트",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
+                    Start(HarnessAction.Update, new Hashtable { { "Yes", true }, { "Expect", "v" + newVersion } }, "업데이트", false);
+            };
+            Load += (s, e) => Task.Run(() =>
+            {
+                try
+                {
+                    string line = UpdateCheck.InstalledLine(engine.Home);
+                    string found = UpdateCheck.UpdateNotice(line, UpdateCheck.LatestTag());
+                    if (found == null) return;
+                    BeginInvoke((Action)(() =>
+                    {
+                        if (installChanged) return;
+                        newVersion = found;
+                        updateLabel.Text = "새 버전 v" + found + "이 있습니다 (설치된 버전 v" + Regex.Match(line, @"v(\d+\.\d+\.\d+)").Groups[1].Value + ")";
+                        updateRow.Visible = true;
+                    }));
+                }
+                catch (Exception) { }
+            });
             FormClosing += (s, e) => { if (Busy) e.Cancel = true; };
 
             RefreshSettings();
@@ -639,11 +723,18 @@ namespace Harness
                 else status.Text = title + " 완료";
                 if (result.Code == 0 && !preview && action != HarnessAction.Check)
                 {
+                    installChanged = true;
+                    updateRow.Visible = false;
                     if (action == HarnessAction.Install && (Flag(arguments, "InstallMissingNode") || Flag(arguments, "InstallMissingClaude")))
                         Environment.SetEnvironmentVariable("Path", Environment.GetEnvironmentVariable("Path") + ";" +
                             Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine) + ";" +
                             Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.User));
                     RefreshSettings();
+                }
+                if (action == HarnessAction.Update && result.Code == 0 && !result.Output.Contains("이미 최신"))
+                {
+                    log.AppendText(Environment.NewLine + Environment.NewLine + "새 앱은 " + Path.Combine(engine.Home, @".claude\harness-package") +
+                        @"\<버전>\...\AI-CLI-Harness.exe 에 있습니다. 지금 열린 이 창은 이전 버전이니 닫고 새 앱을 여세요.");
                 }
                 if (action == HarnessAction.Install && !preview)
                 {
@@ -712,6 +803,13 @@ namespace Harness
                 string version = File.ReadAllText(Path.Combine(engine.Root, "VERSION")).Trim();
                 using (var form = new HarnessForm(engine, version))
                 {
+                    check(UpdateCheck.UpdateNotice("<!-- ai-cli-harness v1.21.0 rules=dev", "v1.22.0") == "1.22.0", "UpdateNotice: newer tag shows notice");
+                    check(UpdateCheck.UpdateNotice("<!-- ai-cli-harness v1.21.0 rules=dev", "v1.21.0") == null
+                        && UpdateCheck.UpdateNotice("<!-- ai-cli-harness v1.21.0 rules=dev", "v1.9.0") == null
+                        && UpdateCheck.UpdateNotice("<!-- ai-cli-harness v1.21.0 rules=dev", "latest") == null
+                        && UpdateCheck.UpdateNotice("# no marker", "v9.0.0") == null
+                        && UpdateCheck.UpdateNotice(null, "v9.0.0") == null
+                        && UpdateCheck.UpdateNotice("<!-- ai-cli-harness v1.21.0", null) == null, "UpdateNotice: equal, older, garbage or missing gives no notice");
                     check(FolderPicker.SupportsFolderMode(), "folder picker supports folder mode");
                     check(form.tabs.TabPages.Count == 4 && form.tabs.TabPages.Cast<TabPage>().All(p => p.Controls.Count > 0), "4 populated tabs");
                     check(form.ruleTabs.TabPages.Count == 4 && form.RuleBoxes.Count == form.Rules.Count, "4 rule tabs, one box per installed rule");
@@ -721,6 +819,12 @@ namespace Harness
                     form.Opacity = 0;
                     form.Show();
                     // A read-only restore preview exercises the button, the worker thread and the result display.
+                    if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("AI_CLI_HARNESS_LATEST_TAG")) && UpdateCheck.InstalledLine(engine.Home) != null)
+                    {
+                        var wait = System.Diagnostics.Stopwatch.StartNew();
+                        while (!form.UpdateNoticeVisible && wait.Elapsed.TotalSeconds < 5) { Application.DoEvents(); Thread.Sleep(20); }
+                        check(form.UpdateNoticeVisible && form.UpdateNoticeText.Contains("새 버전") && form.updateButton.Visible, "update notice and button shown for a newer tag");
+                    }
                     form.SelectRecoveryTab();
                     form.ClickFirstRecoveryButton();
                     var backups = Directory.Exists(Path.Combine(engine.Home, @".claude\backups"))

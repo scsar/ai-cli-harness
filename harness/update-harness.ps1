@@ -7,7 +7,7 @@
   powershell -ExecutionPolicy Bypass -File $HOME\.claude\update-harness.ps1 -Yes   # without the question
   .\update-harness.ps1 -ZipPath .\ai-cli-harness-1.22.0.zip -Tag v1.22.0 -Yes      # offline: use a zip you already have
 #>
-param([string]$HomeDir = $HOME, [switch]$Yes, [string]$ZipPath = '', [string]$Tag = '')
+param([string]$HomeDir = $HOME, [switch]$Yes, [string]$ZipPath = '', [string]$Tag = '', [string]$Expect = '')  # -Expect: the app passes the version it showed
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'  # PowerShell 5.1 Invoke-WebRequest is many times slower with the progress bar
 function Fail($msg) { Write-Host "`n[중단] $msg" -ForegroundColor Yellow; exit 1 }
@@ -32,6 +32,7 @@ if ($ZipPath) {
     catch { Fail "새 버전 정보를 가져오지 못했습니다 (인터넷 연결을 확인해 주세요): $($_.Exception.Message)" }
     $latestTag = [string]$rel.tag_name
     if ($latestTag -notmatch '^v\d+\.\d+\.\d+$') { Fail "알 수 없는 버전 이름입니다: $latestTag" }
+    if ($Expect -and $latestTag -ne $Expect) { Fail "확인한 버전($Expect)과 지금 최신 버전($latestTag)이 다릅니다. 앱을 다시 열어 확인해 주세요." }
     if ([version]$latestTag.TrimStart('v') -le $installed) { "이미 최신입니다 (v$installed)"; exit 0 }
     $asset = @($rel.assets) | Where-Object { $_.name -eq "ai-cli-harness-$($latestTag.TrimStart('v')).zip" } | Select-Object -First 1
     if (-not $asset) { Fail "릴리스 $latestTag 에 ai-cli-harness-$($latestTag.TrimStart('v')).zip 파일이 없습니다." }

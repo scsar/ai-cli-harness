@@ -49,7 +49,7 @@ of the three CLIs is found, the installer offers to install Node.js or Claude Co
 
 **Windows app.** Since 1.18.0 the zip also holds `AI-CLI-Harness.exe`, beside `install.ps1`. Run it from the extracted
 folder to install, check, change guard settings, restore or uninstall in one window; install and restore show a
-preview first. It runs the same `.ps1` scripts inside the app, without extracting anything to a temp folder. It is not
+preview first. On start it checks GitHub for a newer release and, if there is one, shows a notice with an [업데이트] (Update) button at the top (nothing is shown when offline). It runs the same `.ps1` scripts inside the app, without extracting anything to a temp folder. It is not
 signed, so SmartScreen or Smart App Control may warn or block it; use `설치하기.bat` on such PCs. The guard stops the AI from
 running it (for the commands it recognizes; not an OS lock).
 
