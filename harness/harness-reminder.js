@@ -44,6 +44,7 @@ function logFire(event) {
 
 // After compaction: the newest task status file, then the nearest _ai/HANDOFF.md (older projects: _claude/), capped at STATE_MAX chars.
 // The status file goes first: it is rewritten per task, while a HANDOFF can be long and stale and would fill the cap.
+let handoffFound = false;
 function taskState(cwd) {
   const start = path.resolve(cwd || process.cwd());
   // Search only inside the project: up to the git root, else the working folder alone (a parent's _ai is other work).
@@ -60,7 +61,7 @@ function taskState(cwd) {
         .map(d => path.join(root, d.name, 'README.md')).filter(f => mtime(f)).sort((a, b) => mtime(b) - mtime(a));
       let out = '';
       for (const f of [...tasks.slice(0, 1), path.join(root, 'HANDOFF.md')]) {
-        try { out += `--- ${f} (last written ${new Date(mtime(f)).toLocaleDateString('sv')}) ---\n${fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').trim()}\n`; } catch { /* missing or unreadable: skip */ }
+        try { out += `--- ${f} (last written ${new Date(mtime(f)).toLocaleDateString('sv')}) ---\n${fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '').trim()}\n`; handoffFound ||= path.basename(f) === 'HANDOFF.md'; } catch { /* missing or unreadable: skip */ }
       }
       if (!out) continue;
       if (out.length <= STATE_MAX) return out;
@@ -114,6 +115,8 @@ if (host === '--summary') {
       try { state = taskState(input.cwd); } catch (e) { process.stderr.write(`harness-reminder: cannot read task state (${e.message})\n`); }
       const ctx = text.trimEnd() + (state ? '\n\nContext was compacted. Task state as last written (claims: re-measure git status, PIDs and checks before acting):\n' + state : '');
       out = { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: ctx } };
+      // Shown to the user, not the model: only they can open a fresh session, which starts smaller than a compacted one.
+      if (host === 'claude') out.systemMessage = `대화가 길어져 압축했습니다. 하던 작업이면 그대로 계속하세요. 다른 작업을 시작한다면 /clear${handoffFound ? ' 후 "HANDOFF 읽고 시작"이라고 입력하는 편이' : '로 새로 시작하는 편이'} 토큰을 덜 씁니다.`;
       if (!replace && input.session_id) saveState(loadState(), input.session_id, 1);
     } else {
       let ctx = text;

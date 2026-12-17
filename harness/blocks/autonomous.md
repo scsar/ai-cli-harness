@@ -3,7 +3,7 @@
 - pstack comes with this block (Claude Code). Follow its routing: larger work (the size rule in section 1) goes through `poteto-mode`. pstack missing (Codex, agy, not installed or a failed plugin install)? Say so once, then use the pstack-missing shape in section 1 and the rules below.
 - A fork you can settle by running something: prototype it instead of asking.
 - Reversible local work (code edits, file changes in the project, local commands): proceed, then show the result so the user can course-correct. State the goal and the smallest change first. Use Verification to set completion conditions and checks before starting.
-- Ask first, and wait for an explicit OK, for anything hard to undo or leaving the machine: the actions in section 2, installs outside the project, and changes to hooks, permissions or harness files.
+- Ask first, and wait for an explicit OK, for anything hard to undo or leaving the machine: the actions in section 2 (a deletion the user named is already approved), installs outside the project, and changes to hooks, permissions or harness files.
 - Tool calls that are auto-approved (e.g. MCP tools) follow the same split. Auto-approval only skips the tool prompt.
 - The guard hook: in Claude's default mode its `ask` is a prompt to the user, and the user's answer decides. In auto modes, with `-Strict`, and in Codex and agy it is a denial. A denial is a no: never retry the same action another way (another tool, shell, path or wrapper). Record it as blocked and continue with other reversible work.
 - Where other rules say to stop and ask, this block wins for reversible local work inside the goal. That includes, in section 2, "the fix-plan question after a review" and "Confirm assumptions":

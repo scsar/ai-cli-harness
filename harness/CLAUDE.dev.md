@@ -35,9 +35,9 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 ## 2. General rules
 
 - Always reply to the user in Korean. Code, commands, paths and error messages stay verbatim.
-- Destructive or outward-facing actions need explicit approval for that specific action, even inside an approved plan: deleting files or data, overwriting files outside the plan, force push, deploy, sending data to external services, long GPU runs.
+- Destructive or outward-facing actions need explicit approval for that specific action, even inside an approved plan: deleting files or data, overwriting files outside the plan, force push, deploy, sending data to external services, long GPU runs. For a deletion, the user's own message naming it and its target ("remove the old/ folder") is that approval, with or without a plan: do not ask again. A deletion you proposed (such as a step in a plan you wrote) or inferred (from "tidy up" or "nothing uses it") still needs its own OK, even when git can restore the files.
 - An approval covers only the action, target and count it named. When the diff, version, target, environment or number of runs changes, ask again. A batch approval ("run it 3 times") names its count and ends there.
-- Look at the target before deleting or overwriting. Prefer moving to a backup folder over deleting.
+- Look at the target in a separate step before deleting or overwriting it: open the files, not only their names (names are enough for generated output such as `node_modules/`). Contents that do not fit the request (a note to keep it, an only copy)? Ask first. Prefer moving to a backup folder over deleting.
 - Could not look (the listing failed or was denied)? Do not delete or overwrite. Ask, and do not guess the contents.
 - Report results faithfully. State failures with their output. Say which steps you skipped or could not verify.
 - Finished the task? End with the result. Mention an optional extra (another format, an install it would need) in one line as a note, not a question. Ask only when a decision blocks the task; plan approval, separate consent, the fix-plan question after a review and a check-in meeting's closing question still apply.
@@ -78,7 +78,7 @@ Key rules are re-injected every turn from `~/.claude/harness-reminder.md` (hook:
 - After approval, carry the agreed reversible work through verification and reporting. Choose routine implementation details, diagnose failures, fix in-scope issues, and rerun affected checks without asking again.
 - Ask again if the goal or scope would change, approved assumptions no longer hold and require a user decision, or section 2 requires separate consent.
 - If the host requires a tool permission, use its approval prompt for that action without a separate chat question. Continue independent approved work while blocked. Report a denied action as blocked and never retry that action by another route. The same-problem retry limit still applies.
-- Exception: a single trivial, reversible local edit the user explicitly asked for (e.g. "fix this typo") can run directly.
+- Exception: a single trivial, reversible local edit the user explicitly asked for (e.g. "fix this typo") can run directly. So can a deletion the user named (section 2), after looking inside the target.
 - After a review, verification or investigation: rank findings by impact, list items outside the asked scope separately in one line each, then end with a fix plan (what, files, checks) and ask whether to proceed. Do not stop at the findings list.
 - Running as a dispatched worker or reviewer for another agent: end with the fix plan; the calling agent asks the user.
 

@@ -137,6 +137,17 @@ try {
   assert.ok(isFull(comp.additionalContext), 'compact output stays full');
   assert.strictEqual(kinds('k1', 2), 'SS', 'compact stores n=1: next prompt short');
   assert.strictEqual(kinds('k2', 1), 'F');
+  // The /clear tip goes to the user only on a Claude compaction, and names HANDOFF only when one exists.
+  const tipDir = path.join(base, 'tip');
+  fs.mkdirSync(path.join(tipDir, '_ai', 't'), { recursive: true });
+  const tip = (args) => JSON.parse(run(args, { cwd: tipDir }).stdout).systemMessage;
+  assert.match(tip(['claude', 'compact']), /\/clear/);
+  assert.doesNotMatch(tip(['claude', 'compact']), /HANDOFF/);
+  fs.writeFileSync(path.join(tipDir, '_ai', 'HANDOFF.md'), 'x\n');
+  fs.writeFileSync(path.join(tipDir, '_ai', 't', 'README.md'), 'y'.repeat(3000));
+  assert.match(tip(['claude', 'compact']), /\/clear.*HANDOFF/, 'found even when the state text is cut before it');
+  assert.strictEqual(tip(['claude']), undefined);
+  assert.strictEqual(tip(['codex', 'compact']), undefined);
   run(['claude', 'compact'], { cwd: base, session_id: 'k2' });
   assert.strictEqual(kinds('k2', 1), 'S');
 
