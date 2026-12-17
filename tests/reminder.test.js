@@ -12,7 +12,7 @@ try {
   fs.mkdirSync(hookDir, { recursive: true });
   const js = path.join(hookDir, 'harness-reminder.js');
   fs.copyFileSync(path.join(__dirname, '..', 'harness', 'harness-reminder.js'), js);
-  fs.writeFileSync(path.join(hookDir, 'harness-reminder.md'), 'HARNESS REMINDER\n1. rule\n');
+  fs.writeFileSync(path.join(hookDir, 'harness-reminder.md'), 'HARNESS REMINDER\n1. rule\n2. plan\n3. ask separately\n');
   const project = path.join(base, 'proj');
   fs.mkdirSync(path.join(project, '_claude', 'old-task'), { recursive: true });
   fs.mkdirSync(path.join(project, '_claude', 'new-task'), { recursive: true });
@@ -100,6 +100,64 @@ try {
   fs.writeFileSync(path.join(hookDir, 'reminder-log.jsonl'), `${'{"ts":"t","host":"agy","event":"prompt"}\n'.repeat(8000)}`);
   run(['claude'], {});
   assert.ok(fs.statSync(path.join(hookDir, 'reminder-log.jsonl')).size < 256 * 1024);
+  // Cadence: full on the first prompt, short in between, full again every N prompts.
+  const stateFile = path.join(hookDir, 'reminder-state.json');
+  const cfgFile = path.join(hookDir, 'harness-reminder.json');
+  const localFile = path.join(hookDir, 'harness-reminder.local.md');
+  const ctxOf = (args, input) => JSON.parse(run(args, input).stdout).hookSpecificOutput.additionalContext;
+  const isFull = c => /HARNESS REMINDER\n1\. rule/.test(c);
+  const isShort = c => /^HARNESS: the last full HARNESS REMINDER still applies/.test(c) && !isFull(c);
+  const kinds = (sid, count, args = ['claude']) => Array.from({ length: count }, () => (isFull(ctxOf(args, { session_id: sid })) ? 'F' : 'S')).join('');
+
+  assert.strictEqual(kinds('s1', 12), 'F' + 'S'.repeat(9) + 'FS', 'default N=10');
+  assert.match(ctxOf(['claude'], { session_id: 's1' }), /every 10 turns[^\n]*\n1\. rule\n3\. ask separately$/, 'short turn keeps items 1 (reply language) and 3 (destructive/outward approval)');
+  fs.writeFileSync(cfgFile, '{"every":3}');
+  assert.strictEqual(kinds('s2', 7), 'FSSFSSF', 'every=3');
+  assert.match(ctxOf(['claude'], { session_id: 's2' }), /every 3 turns/);
+  fs.writeFileSync(cfgFile, '{"every":1}');
+  assert.strictEqual(kinds('s2b', 3), 'FFF', 'every=1 is full every turn');
+  fs.writeFileSync(cfgFile, '\uFEFF{"every":1}'); // PowerShell 5.1 Set-Content -Encoding UTF8 adds a BOM
+  assert.strictEqual(kinds('s2c', 3), 'FFF', 'BOM config read');
+  for (const bad of ['{"every":0}', '{"every":2.5}', '{"every":"3"}', 'not json']) {
+    fs.writeFileSync(cfgFile, bad);
+    assert.strictEqual(kinds('bad' + bad, 11), 'F' + 'S'.repeat(9) + 'F', 'invalid config falls back to 10: ' + bad);
+  }
+  fs.rmSync(cfgFile);
+  assert.strictEqual(kinds(undefined, 3), 'FFF', 'no session_id: full every time');
+  assert.strictEqual(kinds('a', 2) + kinds('b', 2) + kinds('a', 1), 'FSFSS', 'sessions counted separately');
+  assert.strictEqual(kinds('codex1', 2, ['codex']), 'FS', 'codex shares the cadence');
+
+  fs.writeFileSync(stateFile, '{not json');
+  assert.strictEqual(kinds('c1', 2), 'FS', 'corrupt state: full, then recovers');
+  fs.writeFileSync(stateFile, '[1,2]');
+  assert.strictEqual(kinds('c2', 2), 'FS', 'non-object state: full, then recovers');
+
+  assert.strictEqual(kinds('k1', 3), 'FSS');
+  const comp = JSON.parse(run(['claude', 'compact'], { cwd: base, session_id: 'k1' }).stdout).hookSpecificOutput;
+  assert.ok(isFull(comp.additionalContext), 'compact output stays full');
+  assert.strictEqual(kinds('k1', 2), 'SS', 'compact stores n=1: next prompt short');
+  assert.strictEqual(kinds('k2', 1), 'F');
+  run(['claude', 'compact'], { cwd: base, session_id: 'k2' });
+  assert.strictEqual(kinds('k2', 1), 'S');
+
+  const seed = {};
+  for (let i = 0; i < 205; i++) seed['old' + i] = { n: 1, t: 1000 + i };
+  fs.writeFileSync(stateFile, JSON.stringify(seed));
+  run(['claude'], { session_id: 'newest' });
+  const capped = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  assert.ok(Object.keys(capped).length <= 200, 'at most 200 sessions kept');
+  assert.ok(capped.newest, 'newest session kept');
+  assert.ok(!capped.old0 && capped.old204, 'oldest dropped first');
+
+  fs.writeFileSync(localFile, 'MY LOCAL RULE\n');
+  assert.match(ctxOf(['claude'], { session_id: 'l1' }), /MY LOCAL RULE/, 'local.md on a full turn');
+  assert.doesNotMatch(ctxOf(['claude'], { session_id: 'l1' }), /MY LOCAL RULE/, 'no local.md on a short turn');
+  fs.writeFileSync(localFile, '<!-- replace harness reminder -->\nONLY MINE\n');
+  fs.rmSync(stateFile);
+  assert.strictEqual(Array.from({ length: 3 }, () => ctxOf(['claude'], { session_id: 'r1' })).filter(c => c === 'ONLY MINE').length, 3, 'replace mode: full every turn');
+  assert.ok(!fs.existsSync(stateFile), 'replace mode writes no state');
+  fs.rmSync(localFile);
+
   console.log('reminder: OK');
 } finally {
   fs.rmSync(base, { recursive: true, force: true });

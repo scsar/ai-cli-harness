@@ -28,7 +28,7 @@ Pick `basic` (non-developers) or `dev` (developers), then add domain blocks; eac
 | `web` | Web apps. Keep secrets out of browser-exposed env vars, print the target DB before touching it, never edit an applied migration | Asks before DB resets, `DROP TABLE` through a DB client, and production deploys or publishes (a standalone `--dry-run` flag is fine for both) |
 | `data` | Analysis and ML. Treat inputs as read-only, inspect data before analysis, compare row counts around joins, split before preprocessing | Asks before overwriting an existing CSV, TSV or Parquet file (`data-overwrite`) |
 | `unity` | Unity. Never hand-edit scenes or prefabs; use unityMCP | Blocks writing `.unity`, `.prefab`, `.asset`, `.meta` |
-| `autonomous` | Developer rules only. Reversible local work proceeds, then is reported; verified review findings are fixed without asking, a stuck item is recorded as blocked and work moves on, questions wait for the final report; commits go to a work branch, push and PR ask first; deletes, deploys, external sends and hook changes still ask first. No automatic `meeting`; installs the pstack plugin (Claude only). On a PC that uses Claude, with `-NoPlugins`, install stops unless pstack is already installed (user scope) | None (guard unchanged) |
+| `autonomous` | Developer rules only. Reversible local work proceeds, then is reported; verified review findings are fixed without asking, a stuck item is recorded as blocked and work moves on, questions wait for the final report; commits go to a work branch, push and PR ask first; deletes, deploys, external sends and hook changes still ask first. No automatic `meeting`; installs the pstack plugin (Claude only). Without pstack (e.g. `-NoPlugins`) it still installs with a warning; larger work then goes to one writer subagent instead of `poteto-agent` | None (guard unchanged) |
 | `meeting` | Long sessions (pre-checked for `dev` in the install window). Stop at a safe point and review goal, progress and open decisions with the user. Part of every rule set before 1.5.0 | None |
 
 Blocks you do not pick are turned off, both their rules and their guard checks.
@@ -129,8 +129,10 @@ uninstall never touch them (all in `%USERPROFILE%\.claude\`):
 
 - `CLAUDE.local.md`: appended after the harness rules, and **wins on conflict**. With `<!-- replace harness rules -->`
   as its first line it replaces the harness rules entirely. Run `점검하기.bat` after editing.
-- `harness-reminder.local.md`: appended to the per-turn reminder; `<!-- replace harness reminder -->` as the first line
-  replaces it. Applies from the next prompt. Right after a context compaction (Claude and Codex; agy has no such
+- `harness-reminder.local.md`: appended to the full reminder (the full reminder runs on a session's first prompt,
+  after compaction, and every 10th prompt; in between, Claude and Codex get a one-line notice plus items 1 and 3;
+  change the cadence in `harness-reminder.json` `{"every": N}`, `1` for every turn; agy always gets the full text).
+  `<!-- replace harness reminder -->` as the first line replaces it on every turn. Applies from the next prompt. Right after a context compaction (Claude and Codex; agy has no such
   event) the reminder also carries the task state once: the newest `_ai/*/README.md`, then `_ai/HANDOFF.md` (the older name `_claude/` is read too),
   2000 characters at most, searched up to the git repository root (outside a repository: the working folder only). Each run is logged to `reminder-log.jsonl`.
 - `harness-local.json`: `{"off": ["sed-inplace"], "allow": ["^git push --force origin my-branch$"]}`. `off` turns

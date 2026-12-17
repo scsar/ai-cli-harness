@@ -1,4 +1,5 @@
-// Re-inject the harness reminder each turn so long sessions do not drift.
+// Re-inject the harness reminder so long sessions do not drift: full text on a session's first prompt, after compaction and every N-th prompt
+// (harness-reminder.json {"every": N}, default 10); one short line in between. Per-session counts live in reminder-state.json.
 // Usage: node harness-reminder.js <claude|codex|agy> [compact]   (compact: SessionStart after compaction)
 //        node harness-reminder.js --summary   (last fire per host, from reminder-log.jsonl)
 // Never fails the host: on any error it prints {} and logs to stderr.
@@ -9,6 +10,26 @@ const host = process.argv[2];
 const compact = process.argv[3] === 'compact';
 const LOG = path.join(__dirname, 'reminder-log.jsonl');
 const STATE_MAX = 2000;
+const STATE_FILE = path.join(__dirname, 'reminder-state.json');
+const SESSIONS_MAX = 200;
+const note = (msg) => process.stderr.write(`harness-reminder: ${msg}\n`);
+
+function everyN() {
+  try { const e = JSON.parse(fs.readFileSync(path.join(__dirname, 'harness-reminder.json'), 'utf8').replace(/^﻿/, '')).every; return Number.isInteger(e) && e >= 1 ? e : 10; }
+  catch { return 10; }
+}
+// Missing, unreadable or corrupt state counts as empty; the next write replaces a corrupt file.
+function loadState() {
+  try { const s = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); return s && typeof s === 'object' && !Array.isArray(s) ? s : {}; }
+  catch (e) { if (e.code !== 'ENOENT') note(`bad ${STATE_FILE} (${e.message})`); return {}; }
+}
+function saveState(state, sid, n) {
+  try {
+    state[sid] = { n, t: Date.now() };
+    const ids = Object.keys(state).sort((a, b) => (state[b].t || 0) - (state[a].t || 0)).slice(0, SESSIONS_MAX);
+    fs.writeFileSync(STATE_FILE, JSON.stringify(Object.fromEntries(ids.map(k => [k, state[k]]))));
+  } catch (e) { note(`cannot write ${STATE_FILE} (${e.message})`); }
+}
 
 // One line per fire, so sync can tell a registered hook from one that runs. Capped: halved past 256 KB.
 function logFire(event) {
@@ -93,8 +114,21 @@ if (host === '--summary') {
       try { state = taskState(input.cwd); } catch (e) { process.stderr.write(`harness-reminder: cannot read task state (${e.message})\n`); }
       const ctx = text.trimEnd() + (state ? '\n\nContext was compacted. Task state as last written (claims: re-measure git status, PIDs and checks before acting):\n' + state : '');
       out = { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: ctx } };
+      if (!replace && input.session_id) saveState(loadState(), input.session_id, 1);
     } else {
-      out = { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: text } };
+      let ctx = text;
+      const sid = input.session_id;
+      if (!replace && sid) {
+        const every = everyN();
+        const state = loadState();
+        const n = state[sid]?.n || 0;
+        // Short turn keeps items 1 (reply language) and 3 (destructive/outward approval), which drifted on short turns.
+        // install.ps1 rewrites items 2 and 6 for the autonomous block, so neither kept item is rewritten.
+        const kept = [/^1\. [^\r\n]*/m, /^3\. [^\r\n]*/m].map(re => text.match(re)?.[0]).filter(Boolean);
+        if (n % every !== 0) ctx = `HARNESS: the last full HARNESS REMINDER still applies (full text again every ${every} turns and after compaction).${kept.length ? '\n' + kept.join('\n') : ''}`;
+        saveState(state, sid, n + 1);
+      }
+      out = { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: ctx } };
     }
     if (Object.keys(out).length) logFire(compact ? 'compact' : 'prompt');
     process.stdout.write(JSON.stringify(out));

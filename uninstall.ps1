@@ -25,7 +25,7 @@ $claudeDir = Join-Path $HomeDir '.claude'
 $hookFiles = @(@('.claude\settings.json', '.codex\hooks.json', '.gemini\config\hooks.json') | Where-Object { Test-Path (Join-Path $HomeDir $_) })
 # Files only the harness creates: moved into the backup folder, never deleted.
 $harnessFiles = @(@('CLAUDE.base.md', 'harness-reminder.md', 'harness-reminder.js', 'sync-harness.ps1', 'guard-hook.js', 'guard-hook.test.js',
-    'check-codex-hooks.js', 'guard\config.json', 'guard\settings.js', 'guard\shell.js', 'guard\checks.js', 'guard\decide.js', 'guard\log.js', 'guard-log.jsonl', 'guard-log.1.jsonl', 'reminder-log.jsonl', 'harness-strict.json', 'harness-blocks.json') | ForEach-Object { ".claude\$_" } | Where-Object { Test-Path (Join-Path $HomeDir $_) })
+    'check-codex-hooks.js', 'guard\config.json', 'guard\settings.js', 'guard\shell.js', 'guard\checks.js', 'guard\decide.js', 'guard\log.js', 'guard-log.jsonl', 'guard-log.1.jsonl', 'reminder-log.jsonl', 'reminder-state.json', 'harness-strict.json', 'harness-blocks.json') | ForEach-Object { ".claude\$_" } | Where-Object { Test-Path (Join-Path $HomeDir $_) })
 
 # Built rule files: CLAUDE.md carries the harness stamp; AGENTS.md / GEMINI.md are its exact copies.
 $read = { param($rel) $f = Join-Path $HomeDir $rel; if (Test-Path $f) { [IO.File]::ReadAllText($f, $utf8) } else { $null } }
@@ -57,7 +57,9 @@ if (-not $Yes -and -not $dry) {
 
 # 2. Back up everything this script changes (hook configs, rule files); harness files are moved there in step 3.
 Step '2/3 백업'
-$backup = Join-Path $claudeDir "backups\harness-uninstall-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$backup = Join-Path $claudeDir "backups\harness-uninstall-$stamp"
+for ($i = 2; Test-Path $backup; $i++) { $backup = Join-Path $claudeDir "backups\harness-uninstall-$stamp-$i" }  # same-second rerun
 foreach ($rel in $hookFiles + $ruleFiles) {
     if ($PSCmdlet.ShouldProcess((Join-Path $HomeDir $rel), "backup to $backup")) {
         New-Item -ItemType Directory -Force (Split-Path (Join-Path $backup $rel)) | Out-Null

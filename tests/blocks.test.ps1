@@ -115,15 +115,15 @@ $kb = Install @('-Rules', 'basic', '-Add', 'autonomous')
 Check ($kb.exit -ne 0 -and -not (Test-Path "$($kb.home)\.claude\CLAUDE.base.md")) 'K: basic + autonomous stops, nothing written'
 Check ((& $body $d.home) -notmatch '### Autonomous mode') 'K: plain dev has no autonomous rules'
 $kn = Install @('-Rules', 'dev', '-Add', 'autonomous') 'none'
-Check ($kn.exit -ne 0 -and $kn.out -match 'README "pstack"' -and -not (Test-Path "$($kn.home)\.claude\CLAUDE.base.md")) 'K: Claude without pstack + autonomous + -NoPlugins stops, nothing written'
+Check ($kn.exit -eq 0 -and $kn.out -match 'README "pstack"' -and (& $body $kn.home) -match '### Autonomous mode') 'K: Claude without pstack + autonomous + -NoPlugins installs with a warning'
 $kl = Install @('-Rules', 'dev', '-Add', 'autonomous') 'local'
-Check ($kl.exit -ne 0 -and -not (Test-Path "$($kl.home)\.claude\CLAUDE.base.md")) 'K: a project-only (local) pstack does not count'
+Check ($kl.exit -eq 0 -and $kl.out -match 'README "pstack"') 'K: a project-only (local) pstack does not count'
 $ko = Install @('-Rules', 'dev', '-Add', 'autonomous')
 Check ($ko.exit -eq 0 -and (& $body $ko.home) -match '### Autonomous mode') 'K: no Claude plugins folder and no claude command: autonomous installs without pstack'
 $kg = Install @('-Rules', 'dev', '-Add', 'autonomous') 'user'
 Remove-Item -Recurse -Force "$($kg.home)\.claude\plugins\cache"
-$null = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $kg.home -Yes 2>&1
-Check ($LASTEXITCODE -ne 0) 'K: a pstack record whose files are gone does not count'
+$kgOut = powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $kg.home -Yes 2>&1 | Out-String
+Check ($LASTEXITCODE -eq 0 -and $kgOut -match 'README "pstack"') 'K: a pstack record whose files are gone does not count'
 $kp = Install @('-Rules', 'basic', '-Pstack')
 Check ($kp.exit -ne 0 -and -not (Test-Path "$($kp.home)\.claude\CLAUDE.base.md")) 'K: basic + -Pstack stops, nothing written'
 # meeting + autonomous: the meeting never waits during an autonomous run (rules and reminder line)

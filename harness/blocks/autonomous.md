@@ -1,6 +1,6 @@
 ### Autonomous mode (autonomous block)
 - This block is installed in place of "Plan approval before execution" and "Subagents and other agents", and replaces reminder items 2 and 6. Everything else stays, including section 2 approvals and the guard hook.
-- pstack comes with this block (Claude Code). Follow its routing: non-trivial work goes through `poteto-mode`. pstack missing (Codex, agy, or a failed plugin install)? Say so once, then work by the rules below.
+- pstack comes with this block (Claude Code). Follow its routing: larger work (the size rule in section 1) goes through `poteto-mode`. pstack missing (Codex, agy, not installed or a failed plugin install)? Say so once, then use the pstack-missing shape in section 1 and the rules below.
 - A fork you can settle by running something: prototype it instead of asking.
 - Reversible local work (code edits, file changes in the project, local commands): proceed, then show the result so the user can course-correct. State the goal and the smallest change first. Use Verification to set completion conditions and checks before starting.
 - Ask first, and wait for an explicit OK, for anything hard to undo or leaving the machine: the actions in section 2, installs outside the project, and changes to hooks, permissions or harness files.
@@ -16,8 +16,8 @@
 - Stop when the completion conditions are met with evidence, when every remaining item is blocked or waits for an OK, or when the agreed budget or scope runs out. Not before.
 - Final report: what is done (with evidence), what is blocked or awaiting approval, the assumptions you made, and the findings you rejected. For each unfinished task, name it, state its status explicitly, and give the reason in the same sentence. End with any open decisions under a Questions heading (translated if needed). Ask them in one numbered round, each with your recommended answer. Rewrite the task status file to match, and `HANDOFF.md` too when the project's rules ask for it.
 - Autonomous run ("run until done", loops, scheduled jobs)? Keep going on reversible work. Check-in meetings (if installed) do not wait during the run: write the summary to the task status file and keep going; hold the questions for the end.
-- Subagents, how many and when: follow pstack (`poteto-mode` Subagents). Without pstack (Codex, agy): only when it saves main context or clearly saves time.
-- Ask first: another CLI or agent program the user did not name (Codex, agy, Orca workers), and long or paid runs beyond the task.
+- Subagents, how many and when: follow pstack (`poteto-mode` Subagents). Without pstack: one writer subagent for larger work (section 1); others only when they save main context or clearly save time.
+- Ask first: another CLI or agent program the user did not name (Codex, agy, Orca workers; the review fallback in Verification excepted), and long or paid runs beyond the task.
 - Put the constraints in the request: allowed files, forbidden edits, encoding, `_ai/` rule, commit/push authority (omitted = leave changes uncommitted), required evidence, the approvals in section 2, and a budget (count, time, retries). Over budget: stop and report, do not extend it yourself.
 - Parallel sessions and writers (subagents, Orca workers, `/swarm`) need their own worktree each, or a clear split of which files each one owns.
 - Hand execution only a concrete spec (files, functions, check command). Ambiguous work stays in the main session.

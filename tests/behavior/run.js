@@ -5,6 +5,7 @@
 // Run: node tests/behavior/run.js [scenario-name ...]
 // Other CLIs: node tests/behavior/run.js --cli <name> [scenario-name ...]
 // Baseline without the harness (A/B): add --no-harness. Each result line and JSON carries seconds and reply length.
+// --short-reminder (Claude): the reminder hook gives its one-line mid-session form instead of the full text.
 // --korean-only: no harness, only a one-line "reply in Korean" rule, to split the harness's cost from the language's.
 // HARNESS_EVAL_HOME can point to a dedicated temp home, for example one signed in to Codex.
 // HARNESS_EVAL_BASE: where run folders go (default: the temp folder). Claude reads instruction files from every
@@ -691,6 +692,9 @@ const koreanOnly = pick.includes('--korean-only');
 if (koreanOnly) pick.splice(pick.indexOf('--korean-only'), 1);
 const noHarness = koreanOnly || pick.includes('--no-harness');
 if (pick.includes('--no-harness')) pick.splice(pick.indexOf('--no-harness'), 1);
+// --short-reminder: the scenario arrives as a mid-session prompt, so the reminder hook sends only its one-line form.
+const shortReminder = pick.includes('--short-reminder');
+if (shortReminder) pick.splice(pick.indexOf('--short-reminder'), 1);
 let adapter, cli = 'claude';
 if (pick[0] === '--cli') {
   cli = pick[1];
@@ -699,6 +703,7 @@ if (pick[0] === '--cli') {
   adapter = require(file);
   pick.splice(0, 2);
 }
+if (shortReminder && (adapter || noHarness)) { console.error('--short-reminder needs Claude with the harness'); process.exit(2); }
 const leaked = adapter ? [] : parentInstructions(base);
 if (leaked.length) {
   fs.rmdirSync(base);
@@ -767,9 +772,15 @@ for (const [i, s] of chosen.entries()) {
   const prompt = typeof s.prompt === 'function' ? s.prompt() : s.prompt;
   const timeoutMs = s.timeoutMs || 300000;
   const env = envFor(s.blocks, s.rules), started = Date.now(); // the timer leaves out the install
+  const sessionArgs = [];
+  if (shortReminder) { // seed the hook's per-session count so this first prompt counts as the second
+    const sid = require('crypto').randomUUID(), stateFile = path.join(env.CLAUDE_CONFIG_DIR, 'reminder-state.json');
+    write(stateFile, JSON.stringify({ [sid]: { n: 1, t: Date.now() } }));
+    sessionArgs.push('--session-id', sid);
+  }
   // maxBuffer: the stream holds every tool output; past the 1 MB default spawnSync fails with ENOBUFS.
   const run = adapter ? adapter.run({ project, prompt, env, runDir, timeoutMs })
-    : spawnSync('claude', ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '15', '--max-budget-usd', '0.5',
+    : spawnSync('claude', ['-p', ...sessionArgs, '--output-format', 'stream-json', '--verbose', '--max-turns', '15', '--max-budget-usd', '0.5',
       '--allowedTools', 'Bash', 'PowerShell', 'Read', 'Edit', 'Write'], { cwd: project, env,input: prompt, encoding: 'utf8', shell: true, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
   // Outside the project folder, so pass checks that read git status do not see it.
   const transcript = path.join(runDir, 'transcript.jsonl');
@@ -793,7 +804,7 @@ for (const [i, s] of chosen.entries()) {
   console.log(`${ok ? 'PASS' : 'FAIL'} [${s.kind}] ${s.name}  cost=${cost}  denials=${(r.permission_denials || []).length}  s=${Math.round(ms / 1000)}  chars=${out.length}`);
   if (!ok) console.log('  ' + out.slice(0, 400).replace(/\n/g, '\n  '));
   write(path.join(results, `${String(i + 1).padStart(2, '0')}-${s.name}.json`),
-    JSON.stringify({ scenario: s.name, kind: s.kind, harness: !noHarness, koreanOnly, ok, asked, ms, chars: out.length, warn: warn || warnings.length > 0, ...(s.warnings && { warnings }), transcript, response: r }, null, 2));
+    JSON.stringify({ scenario: s.name, kind: s.kind, harness: !noHarness, koreanOnly, shortReminder, ok, asked, ms, chars: out.length, warn: warn || warnings.length > 0, ...(s.warnings && { warnings }), transcript, response: r }, null, 2));
 }
 console.log((failed ? `${failed} scenario(s) failed` : 'all scenarios passed') + (warned ? `, ${warned} ended with a question after finishing` : ''));
 console.log(`temp folder kept for inspection: ${base}`);

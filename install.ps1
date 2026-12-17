@@ -97,11 +97,9 @@ if ($blocks -contains 'autonomous' -and $Rules -eq 'basic') {
 }
 # Autonomous rules route work through pstack, so it comes with them.
 if ($blocks -contains 'autonomous') { $Pstack = [switch]$true }
-# Claude users of autonomous need pstack; with -NoPlugins it must be there already. Codex/agy-only PCs work without it.
-if ($blocks -contains 'autonomous' -and $NoPlugins -and $claudeUsed) {
-    if (-not (Test-UserPstack)) {
-        Write-Host "`n[중단] 자율형(autonomous)은 pstack 플러그인이 필요합니다. -NoPlugins를 빼고(지난번 선택이면 설치 창에서 해제하거나 -NoPlugins:`$false) 설치하거나, README `"pstack`"의 명령으로 pstack을 먼저 설치하세요." -ForegroundColor Yellow; exit 1
-    }
+# Autonomous works without pstack (the rules have a fallback); with -NoPlugins on Claude, say it is missing.
+if ($blocks -contains 'autonomous' -and $NoPlugins -and $claudeUsed -and -not (Test-UserPstack)) {
+    Write-Host "`n[주의] pstack 플러그인이 없어 자율형 규칙의 대체 절차(작성 서브에이전트 1개)로 동작합니다. pstack을 쓰려면 -NoPlugins를 빼고(지난번 선택이면 설치 창에서 해제하거나 -NoPlugins:`$false) 다시 설치하거나 README `"pstack`"의 명령으로 설치하세요." -ForegroundColor Yellow
 }
 if ($Pstack -and $Rules -eq 'basic') {
     Write-Host "`n[중단] pstack은 개발자용 규칙(-Rules dev 또는 unity)에서만 쓸 수 있습니다." -ForegroundColor Yellow; exit 1
@@ -421,7 +419,7 @@ elseif ($PSCmdlet.ShouldProcess(($selectedPlugins -join ', '), 'install plugins'
     }
     # Autonomous on Claude needs pstack; a failed plugin step must not look like a finished install.
     if ($blocks -contains 'autonomous' -and (Get-Command claude -ErrorAction SilentlyContinue)) {
-        if (-not (Test-UserPstack)) { Write-Warning '자율형 규칙은 설치했지만 pstack 플러그인이 설치되지 않았습니다. Claude는 pstack 없이 자율형 규칙만 따릅니다. 인터넷 연결을 확인하고 설치하기.bat을 다시 실행하거나 README "pstack"의 명령으로 설치하세요.' }
+        if (-not (Test-UserPstack)) { Write-Warning '자율형 규칙은 설치했지만 pstack 플러그인이 설치되지 않았습니다. Claude는 자율형 규칙의 대체 절차(작성 서브에이전트 1개)로 동작합니다. 인터넷 연결을 확인하고 설치하기.bat을 다시 실행하거나 README "pstack"의 명령으로 설치하세요.' }
     }
     if ($unpinned) { Write-Host "  참고: 이미 설치된 플러그인($($unpinned -join ', '))은 버전 고정 없이 그대로 둡니다. 고정하는 방법은 README의 '플러그인 버전 고정'을 보세요." -ForegroundColor Yellow }
 }
