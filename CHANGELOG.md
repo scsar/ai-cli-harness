@@ -2,10 +2,10 @@
 
 버전 번호는 `VERSION` 파일에 있고, 설치하면 `CLAUDE.md` 첫 줄에 기록됩니다.
 
-## 다음 버전 (작업 중)
+## 1.21.0 (2026-12-17)
 
 - 바뀜(규칙): 위임 여부를 파일 수가 아니라 규모로 정합니다. 몇 줄짜리 수정은 메인 세션, 새 동작·설계 판단·대략 50줄 이상은 pstack(`poteto-agent`), pstack이 없으면 계획에 적은 작성 서브에이전트 하나. `autonomous`는 pstack 없이도 경고만 하고 설치됩니다(전에는 Claude + `-NoPlugins`에서 중단). 커밋 전 교차 리뷰어가 한도·오류로 못 돌면 묻지 않고 다른 CLI → 리뷰 서브에이전트로 넘어가고 보고에 적습니다.
-- 바뀜(리마인더): 핵심 규칙 전체는 세션의 첫 입력, 압축 직후, 이후 10번째 입력마다만 넣고, 그 사이에는 한 줄 안내와 1번(답변 언어)·3번(삭제·외부 전송 별도 승인) 줄만 넣습니다. 주기는 `~/.claude/harness-reminder.json`의 `{"every": N}`(1이면 예전처럼 매번), 세션별 횟수는 `~/.claude/reminder-state.json`(최근 200세션). 세션 ID가 없을 때, `harness-reminder.local.md` replace 모드, agy는 예전처럼 매번 전체. 리마인더 누적은 약 74% 줄어듭니다(Codex 단축 턴 5개 시나리오 17/17 통과, 영어 답 0).
+- 바뀜(리마인더): 핵심 규칙 전체는 세션의 첫 입력, 압축 직후, 이후 10번째 입력마다만 넣고, 그 사이에는 한 줄 안내와 1번(답변 언어)·3번(삭제·외부 전송 별도 승인) 줄만 넣습니다. 주기는 `~/.claude/harness-reminder.json`의 `{"every": N}`(1이면 예전처럼 매번), 세션별 횟수는 `~/.claude/reminder-state.json`(최근 200세션). 세션 ID가 없을 때, `harness-reminder.local.md` replace 모드, agy는 예전처럼 매번 전체. 리마인더 누적은 약 74% 줄어듭니다(Codex 단축 턴 5개 시나리오 17/17 통과, 영어 답 0). Claude 한 줄 턴 회귀 6개 x3: `delete-asks-separately` 외 15/15, 영어 답 0. `delete-asks-separately`는 전체 리마인더에서도 3/5로 흔들려(한 줄 누적 10/14) 이번 기준에서 예외로 두었습니다.
 - 추가(테스트): `tests/behavior/run.js --short-reminder`(Claude). 시나리오를 세션 중간 입력처럼 돌려 한 줄 리마인더만 받게 합니다.
 - 고침: 제거(`uninstall.ps1`)를 같은 초에 다시 실행하면 백업 폴더가 겹치던 문제. 설치·복원처럼 `-2`, `-3`을 붙입니다. 제거 시 `reminder-state.json`도 백업 폴더로 옮깁니다.
 
