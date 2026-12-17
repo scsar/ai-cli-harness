@@ -76,6 +76,7 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # undo: pre
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -BackupName harness-install-20261214-103000   # undo to this backup (a folder name in %USERPROFILE%\.claude\backups; still asks Y/N unless -Yes)
 powershell -ExecutionPolicy Bypass -File .\uninstall.ps1 -WhatIf     # uninstall: preview (-Yes: without the question)
 powershell -ExecutionPolicy Bypass -File .\guard-settings.ps1 -Off sed-inplace   # turn guard rules off (comma-separated; -On turns them back on). An AI cannot run it
+powershell -ExecutionPolicy Bypass -File $HOME\.claude\update-harness.ps1   # update: download the latest release and install it (asks Y/N; -Yes skips; previous choices kept)
 powershell -ExecutionPolicy Bypass -File $HOME\.claude\sync-harness.ps1 -Rebuild   # rebuild CLAUDE.md even if hand-edited (old file backed up); -NoUpdateCheck skips the release check
 ```
 
@@ -142,6 +143,12 @@ uninstall never touch them (all in `%USERPROFILE%\.claude\`):
   Edit it by hand, or double-click `안전장치-설정하기.bat` (`guard-settings.ps1`; `-Off`/`-On` for scripts) to toggle
   rules by number. The guard protects the file and refuses to let an agent run that switch, so only you can turn
   the guard off. A broken file or pattern is ignored.
+
+## Update
+
+Run `~/.claude/update-harness.ps1` (see the command list above). It reads the latest GitHub release, shows what changed, asks Y/N,
+downloads the release zip into `~/.claude/harness-package/`, checks it, and runs its `install.ps1` (previous choices kept, files backed up).
+`sync-harness.ps1` prints this command when a newer release exists.
 
 ## Undo and uninstall
 
