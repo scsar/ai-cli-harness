@@ -327,7 +327,7 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `harness/guard-hook.test.js` | `~/.claude/` | 안전 훅 자체 점검 (`node guard-hook.test.js`) |
 | `harness/check-codex-hooks.js` | `~/.claude/` | Codex가 우리 훅을 승인(신뢰)했는지 Codex에 물어 확인합니다. 승인 전이면 점검 때 `WARN`으로 알려줍니다 |
 | `harness/harness-reminder.js` | `~/.claude/` | 위 규칙을 각 프로그램 형식에 맞춰 넣어 주는 스크립트. 대화 압축(compaction) 직후에는 규칙과 최근 작업 상태 파일(`_ai/*/README.md`)·`_ai/HANDOFF.md`(예전 이름 `_claude/`도 읽음)(이 순서로 최대 2000자, git 저장소 안에서는 저장소 루트까지 찾고 밖에서는 현재 폴더만)를 한 번 다시 넣습니다(Claude, Codex. agy는 압축 이벤트가 없어 미지원). 규칙 전체는 세션의 첫 입력, 압축 직후, 이후 10번째 입력마다(`~/.claude/harness-reminder.json`의 `{"every": N}`으로 변경, 1이면 매번) 넣고 그 사이에는 한 줄 안내와 1번(답변 언어)·3번(삭제·외부 전송 별도 승인) 줄만 넣어 토큰을 아낍니다(세션별 횟수는 `~/.claude/reminder-state.json`, 최근 200세션만 보관, 세션 ID가 없으면 매번 전체). 실행 기록은 `~/.claude/reminder-log.jsonl` |
-| `harness/update-harness.ps1` | `~/.claude/` | 최신 릴리스 zip을 내려받아 확인한 뒤 그 `install.ps1`을 실행합니다(이전 선택 유지, 백업 포함). 받은 파일은 `~/.claude/harness-package/`에 남습니다 |
+| `harness/update-harness.ps1` | `~/.claude/` | 최신 릴리스 zip을 내려받아 확인한 뒤 그 `install.ps1`을 실행합니다(이전 선택 유지, 백업 포함). 받은 파일은 `~/.claude/harness-package/`에 남고, 오래된 버전은 업데이트 뒤 정리됩니다(방금 설치한 것과 바로 이전 것 하나는 유지). 시작 메뉴의 `AI CLI Harness` 바로가기가 새 앱을 가리킵니다 |
 | `harness/sync-harness.ps1` | `~/.claude/` | `CLAUDE.base.md` + `CLAUDE.local.md`로 `CLAUDE.md`를 만들어 Codex, agy로 복사하고, 빠진 훅이 없는지 점검합니다 |
 | `tools/merge-config.js` | (설치 안 함) | 설정 파일에 항목을 **더하기만** 하는 도구. 기존 설정은 지우지 않습니다 |
 | `tools/install-checks.ps1` | (설치 안 함) | 설치 스크립트와 앱이 함께 쓰는 감지 함수(설치된 AI 도구, 플러그인 고정 여부 등) |

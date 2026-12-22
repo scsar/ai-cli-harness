@@ -276,9 +276,21 @@ namespace Harness
         private readonly Label updateLabel, homeStatus, status, nodeStatus, clientStatus, setupHelp, plannedRules;
         public readonly TabControl tabs, ruleTabs;
         private readonly FlowLayoutPanel commands, foldersPanel;
-        public readonly Button apply, installPreview, updateButton;
+        public readonly Button apply, installPreview, updateButton, openNewApp;
+        public static string NextApp;  // set by [새 앱 열기]; Main starts it after this app released its single-instance mutex
+
+        // The update prints "새 앱: <path>"; only an existing exe counts.
+        public static string NewAppPath(string output)
+        {
+            foreach (string line in output.Split('\n'))
+            {
+                string t = line.Trim();
+                if (t.StartsWith("새 앱: ") && File.Exists(t.Substring(5).Trim())) return t.Substring(5).Trim();
+            }
+            return null;
+        }
         private readonly FlowLayoutPanel updateRow;
-        private string newVersion;
+        private string newVersion, newAppPath;
         private bool installChanged;  // set after any real run: the startup check result is stale then
         public bool UpdateNoticeVisible { get { return updateRow.Visible; } }
         public string UpdateNoticeText { get { return updateLabel.Text; } }
@@ -307,6 +319,7 @@ namespace Harness
             this.engine = engine;
             this.version = version;
             Text = "AI CLI 하네스 " + version;
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (ArgumentException) { }  // UNC path: keep the default icon
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(800, 680);
             MinimumSize = new Size(680, 580);
@@ -341,6 +354,9 @@ namespace Harness
             commands.Controls.Add(installPreview);
             apply = new Button { AutoSize = true, Text = InstallIdle, Enabled = false };
             commands.Controls.Add(apply);
+            openNewApp = new Button { AutoSize = true, Text = "새 앱 열기", Visible = false };
+            commands.Controls.Add(openNewApp);
+            openNewApp.Click += (s, e) => { if (Busy) return; NextApp = newAppPath; Close(); };
             log = new TextBox
             {
                 Dock = DockStyle.Fill, ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical,
@@ -733,8 +749,16 @@ namespace Harness
                 }
                 if (action == HarnessAction.Update && result.Code == 0 && !result.Output.Contains("이미 최신"))
                 {
-                    log.AppendText(Environment.NewLine + Environment.NewLine + "새 앱은 " + Path.Combine(engine.Home, @".claude\harness-package") +
-                        @"\<버전>\...\AI-CLI-Harness.exe 에 있습니다. 지금 열린 이 창은 이전 버전이니 닫고 새 앱을 여세요.");
+                    string newApp = NewAppPath(result.Output);
+                    if (newApp != null)
+                    {
+                        log.AppendText(Environment.NewLine + Environment.NewLine + "새 앱이 준비됐습니다. 지금 열린 이 창은 이전 버전이니 [새 앱 열기]를 누르세요.");
+                        newAppPath = newApp;
+                        openNewApp.Visible = true;
+                    }
+                    else
+                        log.AppendText(Environment.NewLine + Environment.NewLine + "새 앱은 " + Path.Combine(engine.Home, @".claude\harness-package") +
+                            @"\<버전>\...\AI-CLI-Harness.exe 에 있습니다. 지금 열린 이 창은 이전 버전이니 닫고 새 앱을 여세요.");
                 }
                 if (action == HarnessAction.Install && !preview)
                 {
@@ -877,6 +901,7 @@ namespace Harness
             if (mode == "--self-test") return SelfTest(engine);
 
             bool firstInstance;
+            int code;
             using (var instance = new Mutex(true, @"Local\AI-CLI-Harness", out firstInstance))
             {
                 if (!firstInstance) { MessageBox.Show("이미 앱이 열려 있습니다.", "AI CLI 하네스"); return 1; }
@@ -884,14 +909,21 @@ namespace Harness
                 {
                     Application.EnableVisualStyles();
                     Application.Run(new HarnessForm(engine, File.ReadAllText(Path.Combine(root, "VERSION")).Trim()));
-                    return 0;
+                    code = 0;
                 }
                 catch (Exception error)
                 {
                     MessageBox.Show(error.Message, "AI CLI 하네스");
-                    return 1;
+                    code = 1;
                 }
             }
+            if (HarnessForm.NextApp != null)
+            {
+                // The old version folder must not stay the new app's current directory: a later cleanup could not remove it.
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(HarnessForm.NextApp) { WorkingDirectory = Path.GetDirectoryName(HarnessForm.NextApp) }); }
+                catch (Exception error) { MessageBox.Show(error.Message, "AI CLI 하네스"); }
+            }
+            return code;
         }
     }
 }

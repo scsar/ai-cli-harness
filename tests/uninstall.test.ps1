@@ -70,6 +70,19 @@ $h3 = New-Home
 & $ps 'uninstall.ps1' $h3 @('-Yes') | Out-Null
 Check ((& $read "$h3\.claude\CLAUDE.md") -eq '# mine') 'C: foreign CLAUDE.md kept'
 
-if ($fail) { "temp homes kept for inspection: $h $h2 $h3"; "$fail check(s) failed"; exit 1 }
-Remove-Item -Recurse -Force $h, $h2, $h3
+# D. Shortcuts: only one that targets AI-CLI-Harness.exe is removed
+$h4 = New-Home
+& $ps 'install.ps1' $h4 @('-Rules', 'basic', '-Yes', '-NoPlugins') | Out-Null
+$wsh = New-Object -ComObject WScript.Shell
+$lnkName = 'AI CLI Harness.lnk'
+$startLnk = "$h4\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\$lnkName"; $deskLnk = "$h4\Desktop\$lnkName"
+New-Item -ItemType Directory -Force (Split-Path $startLnk), (Split-Path $deskLnk) | Out-Null
+$sc = $wsh.CreateShortcut($startLnk); $sc.TargetPath = "$h4\AI-CLI-Harness.exe"; $sc.Save()
+$sc = $wsh.CreateShortcut($deskLnk); $sc.TargetPath = "$h4\other.exe"; $sc.Save()
+& $ps 'uninstall.ps1' $h4 @('-Yes') | Out-Null
+Check (-not (Test-Path $startLnk)) 'D: harness shortcut removed'
+Check (Test-Path $deskLnk) 'D: unrelated same-named shortcut kept'
+
+if ($fail) { "temp homes kept for inspection: $h $h2 $h3 $h4"; "$fail check(s) failed"; exit 1 }
+Remove-Item -Recurse -Force $h, $h2, $h3, $h4
 'all checks OK'

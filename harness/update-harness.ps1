@@ -67,5 +67,26 @@ $pkgVer = [IO.File]::ReadAllText($verFile).Trim()
 if ($pkgVer -ne $ver) { Fail "내려받은 파일의 버전($pkgVer)이 릴리스 버전($ver)과 달라 설치하지 않았습니다 (압축 푼 곳: $dest)." }
 
 "`ninstall.ps1을 실행합니다 (이전 선택은 그대로 유지됩니다)."
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'install.ps1') -Yes -SkipPrerequisiteInstall -HomeDir $HomeDir  # the Y/N above approved the update, not a winget install
-exit $LASTEXITCODE
+# In-process: a child powershell writes the OEM code page, which the app (UTF-8, no console) shows as broken Korean.
+$global:LASTEXITCODE = 0
+& (Join-Path $root 'install.ps1') -Yes -SkipPrerequisiteInstall -HomeDir $HomeDir  # the Y/N above approved the update, not a winget install
+$code = $LASTEXITCODE
+if ($code -eq 0) {
+    try {
+        # Keep what was just installed and the newest other version: the app running this update may live there, locked.
+        # Names, not full paths: $dest and $zip keep whatever form -HomeDir had. Links are skipped: Remove-Item would follow them.
+        $others = @(Get-ChildItem -LiteralPath $pkgDir -Directory | Where-Object { $_.Name -match '^\d+\.\d+\.\d+(-\d+)?$' -and $_.Name -ne (Split-Path $dest -Leaf) -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | Sort-Object LastWriteTime -Descending)
+        # A running exe cannot be opened exclusively; deleting its folder would remove the scripts that app still uses.
+        $inUse = { param($d) foreach ($f in Get-ChildItem -LiteralPath $d -Recurse -File -Filter '*.exe') { try { [IO.File]::Open($f.FullName, 'Open', 'ReadWrite', 'None').Close() } catch { return $true } }; $false }
+        $old = @($others | Select-Object -Skip 1 | Where-Object { -not (& $inUse $_.FullName) }) + @(Get-ChildItem -LiteralPath $pkgDir -File | Where-Object { $_.Name -match '^ai-cli-harness-\d+\.\d+\.\d+(-\d+)?\.zip$' -and $_.Name -ne (Split-Path $zip -Leaf) })
+        $removed = 0
+        foreach ($item in $old) {
+            try { Remove-Item -LiteralPath $item.FullName -Recurse -Force -ErrorAction Stop; $removed++ }
+            catch { Write-Warning "이전 버전 정리 실패 (그대로 둠): $($item.Name)" }
+        }
+        "이전 버전 파일 $removed 개를 정리했습니다."
+    } catch { Write-Warning "이전 버전을 정리하지 못했습니다 (업데이트는 끝남): $($_.Exception.Message)" }
+    $newApp = Join-Path $root 'AI-CLI-Harness.exe'
+    if (Test-Path -LiteralPath $newApp) { "새 앱: $newApp" }
+}
+exit $code

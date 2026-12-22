@@ -21,6 +21,7 @@ foreach ($f in $files) {
 }
 Pop-Location
 [IO.File]::WriteAllText("$src\VERSION", "9.9.9`n")
+[IO.File]::WriteAllText("$src\AI-CLI-Harness.exe", 'dummy')
 $zip = "$t\ai-cli-harness-9.9.9.zip"
 Compress-Archive -Path $src -DestinationPath $zip
 $bad = "$t\bad\ai-cli-harness-9.9.9"
@@ -41,9 +42,40 @@ Check ($LASTEXITCODE -ne 0 -and (& $stamp) -eq $before) 'wrong tag: exit non-zer
 & $ps[0] $ps[1..4] $upd -HomeDir $h -ZipPath "$t\bad.zip" -Tag v9.9.9 -Yes | Out-Null
 Check ($LASTEXITCODE -ne 0 -and (& $stamp) -eq $before) 'zip without install.ps1: exit non-zero, stamp unchanged'
 
-& $ps[0] $ps[1..4] $upd -HomeDir $h -ZipPath $zip -Tag v9.9.9 -Yes | Out-Null
-Check ($LASTEXITCODE -eq 0) 'update exit 0'
+# Old downloads, an unrelated file and an existing desktop shortcut before the real update.
+$pk = "$h\.claude\harness-package"
+Get-ChildItem $pk -Directory | Remove-Item -Recurse -Force  # leftovers of the rejected zips above; they would count as the newest old version
+New-Item -ItemType Directory -Force "$pk\1.0.0","$pk\1.1.0", "$pk\notes" | Out-Null
+[IO.File]::WriteAllText("$pk\ai-cli-harness-1.0.0.zip", 'x'); [IO.File]::WriteAllText("$pk\keep.txt", 'keep')
+(Get-Item "$pk\1.0.0").LastWriteTime = (Get-Date).AddDays(-20); (Get-Item "$pk\1.1.0").LastWriteTime = (Get-Date).AddDays(-10)
+# An older version whose app is open (exe locked) must survive whole: Remove-Item -Recurse clears subfolders before it hits the exe.
+New-Item -ItemType Directory -Force "$pk\0.9.0\tools" | Out-Null; [IO.File]::WriteAllText("$pk\0.9.0\AI-CLI-Harness.exe", 'dummy'); [IO.File]::WriteAllText("$pk\0.9.0\tools\install-checks.ps1", 'x')
+(Get-Item "$pk\0.9.0").LastWriteTime = (Get-Date).AddDays(-30)
+$lock = [IO.File]::Open("$pk\0.9.0\AI-CLI-Harness.exe", 'Open', 'Read', 'Read')
+$startLnk = "$h\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\AI CLI Harness.lnk"; $deskLnk = "$h\Desktop\AI CLI Harness.lnk"
+$wsh = New-Object -ComObject WScript.Shell
+New-Item -ItemType Directory -Force "$h\Desktop" | Out-Null
+$sc = $wsh.CreateShortcut($deskLnk); $sc.TargetPath = "$t\old\AI-CLI-Harness.exe"; $sc.Save()
+
+# Like the app: no console (a child powershell then writes the OEM code page, even from a UTF-8 terminal) and UTF-8 decoding
+# (HarnessApp sets the private field). The match runs in that host and only ASCII comes back, so this side cannot garble it.
+$cmd = "[Console].GetField('_outputEncoding', [Reflection.BindingFlags]'NonPublic,Static').SetValue(`$null, (New-Object Text.UTF8Encoding `$false))
+`$o = & '$upd' -HomeDir '$h' -ZipPath '$zip' -Tag v9.9.9 -Yes *>&1 | Out-String
+'code=' + `$LASTEXITCODE + ' korean=' + (`$o -match '설치 완료') + ' newapp=' + (`$o -match '새 앱: ')"
+$si = New-Object Diagnostics.ProcessStartInfo 'powershell', ('-NoProfile -ExecutionPolicy Bypass -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd)))
+$si.UseShellExecute = $false; $si.CreateNoWindow = $true; $si.RedirectStandardOutput = $true
+$p = [Diagnostics.Process]::Start($si); $r = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
+$lock.Close()
+Check ($r -match 'code=0 ') 'update exit 0'
+Check ($r -match 'korean=True') 'install.ps1 Korean output readable in an app-like host'
+Check ($r -match 'newapp=True') 'output has the "새 앱: " line'
 Check ((& $stamp) -match '^<!-- ai-cli-harness v9\.9\.9') 'CLAUDE.md stamp is v9.9.9'
+$newExe = @(Get-ChildItem $pk -Recurse -Filter 'AI-CLI-Harness.exe' | Where-Object { $_.FullName -match '\\9\.9\.9' })[0].FullName
+Check ((Test-Path $startLnk) -and $wsh.CreateShortcut($startLnk).TargetPath -eq $newExe) 'Start menu shortcut targets the new exe'
+Check ($wsh.CreateShortcut($deskLnk).TargetPath -eq $newExe) 'existing desktop shortcut retargeted'
+Check ((Test-Path $newExe) -and (Test-Path "$pk\1.1.0") -and -not (Test-Path "$pk\1.0.0") -and (Test-Path "$pk\notes")) 'old versions: newest other kept, older removed, other folders untouched'
+Check (-not (Test-Path "$pk\ai-cli-harness-1.0.0.zip") -and (Get-Content "$pk\keep.txt") -eq 'keep' -and (Test-Path $zip)) 'old zip removed, keep.txt and the outside zip untouched'
+Check ((Test-Path "$pk\0.9.0\tools\install-checks.ps1")) 'old version with a running app skipped whole'
 $bj = [IO.File]::ReadAllText("$h\.claude\harness-blocks.json") | ConvertFrom-Json
 Check (@($bj.blocks) -contains 'web' -and $bj.noPlugins -eq $true) 'block web and -NoPlugins kept'
 Check ((& $stamp) -match 'rules=dev') 'rules dev kept'

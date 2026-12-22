@@ -102,6 +102,16 @@ foreach ($rel in $ruleFiles) {
     }
 }
 
+$lnkDirs = @("$HomeDir\AppData\Roaming\Microsoft\Windows\Start Menu\Programs", "$HomeDir\Desktop")
+if ((Resolve-Path $HomeDir).Path -eq (Resolve-Path $HOME).Path) { $lnkDirs += [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop') }  # desktop may be redirected (OneDrive)
+foreach ($lnk in @($lnkDirs | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'AI CLI Harness.lnk' } | Select-Object -Unique)) {
+    if (-not (Test-Path -LiteralPath $lnk)) { continue }
+    try { $target = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath } catch { continue }
+    if ([IO.Path]::GetFileName($target) -ne 'AI-CLI-Harness.exe') { continue }  # a user's own file with the same name stays
+    if ($PSCmdlet.ShouldProcess($lnk, 'remove shortcut')) { Remove-Item -LiteralPath $lnk }
+    "  바로가기 제거: $lnk"
+}
+
 Step '제거 완료. 이제 할 일'
 '  1. 열려 있는 Claude(또는 Codex, agy) 창을 모두 닫고 다시 엽니다.'
 '  2. 플러그인도 지우려면:'
