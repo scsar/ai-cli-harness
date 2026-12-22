@@ -74,7 +74,7 @@ Check ((& $read "$h3\.claude\CLAUDE.md") -eq '# mine') 'C: foreign CLAUDE.md kep
 $h4 = New-Home
 & $ps 'install.ps1' $h4 @('-Rules', 'basic', '-Yes', '-NoPlugins') | Out-Null
 $wsh = New-Object -ComObject WScript.Shell
-$lnkName = [regex]::Unescape('AI CLI \ud558\ub124\uc2a4.lnk')  # this file has no BOM: keep it ASCII
+$lnkName = 'AI CLI Harness.lnk'
 $startLnk = "$h4\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\$lnkName"; $deskLnk = "$h4\Desktop\$lnkName"
 New-Item -ItemType Directory -Force (Split-Path $startLnk), (Split-Path $deskLnk) | Out-Null
 $sc = $wsh.CreateShortcut($startLnk); $sc.TargetPath = "$h4\AI-CLI-Harness.exe"; $sc.Save()

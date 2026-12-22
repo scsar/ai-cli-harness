@@ -438,7 +438,7 @@ Save-CreatedFiles
 # Shortcuts: the app lives deep in harness-package\<version>; keep a Start menu entry on the newest one.
 $appExe = Join-Path $pkg 'AI-CLI-Harness.exe'
 if (Test-Path -LiteralPath $appExe) {
-    $name = 'AI CLI 하네스.lnk'
+    $name = 'AI CLI Harness.lnk'  # ASCII: WScript.Shell cannot save a name outside the ANSI code page (non-Korean Windows)
     # The real home asks Windows: the desktop may be redirected (OneDrive). A temp home (tests) uses its own folders.
     $programs = Join-Path $HomeDir 'AppData\Roaming\Microsoft\Windows\Start Menu\Programs'
     $desktop = Join-Path $HomeDir 'Desktop'

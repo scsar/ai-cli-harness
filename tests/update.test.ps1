@@ -52,7 +52,7 @@ New-Item -ItemType Directory -Force "$pk\1.0.0","$pk\1.1.0", "$pk\notes" | Out-N
 New-Item -ItemType Directory -Force "$pk\0.9.0\tools" | Out-Null; [IO.File]::WriteAllText("$pk\0.9.0\AI-CLI-Harness.exe", 'dummy'); [IO.File]::WriteAllText("$pk\0.9.0\tools\install-checks.ps1", 'x')
 (Get-Item "$pk\0.9.0").LastWriteTime = (Get-Date).AddDays(-30)
 $lock = [IO.File]::Open("$pk\0.9.0\AI-CLI-Harness.exe", 'Open', 'Read', 'Read')
-$startLnk = "$h\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\AI CLI 하네스.lnk"; $deskLnk = "$h\Desktop\AI CLI 하네스.lnk"
+$startLnk = "$h\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\AI CLI Harness.lnk"; $deskLnk = "$h\Desktop\AI CLI Harness.lnk"
 $wsh = New-Object -ComObject WScript.Shell
 New-Item -ItemType Directory -Force "$h\Desktop" | Out-Null
 $sc = $wsh.CreateShortcut($deskLnk); $sc.TargetPath = "$t\old\AI-CLI-Harness.exe"; $sc.Save()
