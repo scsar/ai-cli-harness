@@ -755,7 +755,8 @@ const blockCases = [
   [[], sh('npx prisma migrate reset'), 'claude', 'allow', 'none'],
   [['web'], { ...sh('vercel --prod'), permission_mode: 'auto' }, 'claude', 'deny', 'deploy'],
   // Codex/agy critique 2026-12-01: one command per line; agy MCP tools are not file writes; Grep checks its path.
-  [[], sh('git push origin main\nrm -f temp.txt'), 'claude', 'allow', 'none'],
+  // Not this repo: a tag checkout has no remote refs, so the push scan would see every commit as unpushed.
+  [[], { ...sh('git push origin main\nrm -f temp.txt'), cwd: require('os').tmpdir() }, 'claude', 'allow', 'none'],
   [['web'], sh('npx prisma db push\nrm -f --force-reset.log'), 'claude', 'allow', 'none'],
   [['web'], sh('vercel deploy\necho --prod'), 'claude', 'allow', 'none'],
   [['unity'], { toolCall: { name: 'mcp_unityMCP_manage_scene', args: { Path: 'Assets/Main.unity' } } }, 'agy', 'allow', 'none'],
