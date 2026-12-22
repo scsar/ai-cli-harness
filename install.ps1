@@ -435,6 +435,32 @@ if ($PSCmdlet.ShouldProcess('AGENTS.md, GEMINI.md', 'sync')) {
 }
 Save-CreatedFiles
 
+# Shortcuts: the app lives deep in harness-package\<version>; keep a Start menu entry on the newest one.
+$appExe = Join-Path $pkg 'AI-CLI-Harness.exe'
+if (Test-Path -LiteralPath $appExe) {
+    $name = 'AI CLI 하네스.lnk'
+    # The real home asks Windows: the desktop may be redirected (OneDrive). A temp home (tests) uses its own folders.
+    $programs = Join-Path $HomeDir 'AppData\Roaming\Microsoft\Windows\Start Menu\Programs'
+    $desktop = Join-Path $HomeDir 'Desktop'
+    if ($realHome -and [Environment]::GetFolderPath('Programs')) { $programs = [Environment]::GetFolderPath('Programs') }
+    if ($realHome -and [Environment]::GetFolderPath('Desktop')) { $desktop = [Environment]::GetFolderPath('Desktop') }
+    $links = @(Join-Path $programs $name)
+    $desk = Join-Path $desktop $name
+    # Retarget only one of ours; never create one on the desktop, never take over a user's own shortcut.
+    $deskTarget = if (Test-Path -LiteralPath $desk) { try { (New-Object -ComObject WScript.Shell).CreateShortcut($desk).TargetPath } catch { '' } }
+    if ($deskTarget -and [IO.Path]::GetFileName($deskTarget) -eq 'AI-CLI-Harness.exe') { $links += $desk }
+    foreach ($lnk in $links) {
+        if (-not $PSCmdlet.ShouldProcess($lnk, "shortcut to $appExe")) { "  바로가기 만들 곳: $lnk"; continue }
+        try {
+            New-Item -ItemType Directory -Force (Split-Path $lnk) | Out-Null
+            $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+            $sc.TargetPath = $appExe; $sc.WorkingDirectory = $pkg; $sc.IconLocation = $appExe
+            $sc.Save()
+            "  바로가기: $lnk -> $appExe"
+        } catch { Write-Warning "바로가기를 만들지 못했습니다 ($lnk): $($_.Exception.Message)" }
+    }
+}
+
 Step '설치 완료. 이제 할 일'
 '  1. 열려 있는 Claude(또는 Codex, agy) 창을 모두 닫고 다시 엽니다. 새 설정은 새로 열 때 적용됩니다.'
 '  2. Claude 앱(또는 Claude Code)에 로그인되어 있지 않다면 로그인합니다.'
