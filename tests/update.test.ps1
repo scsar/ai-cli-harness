@@ -41,8 +41,16 @@ Check ($LASTEXITCODE -ne 0 -and (& $stamp) -eq $before) 'wrong tag: exit non-zer
 & $ps[0] $ps[1..4] $upd -HomeDir $h -ZipPath "$t\bad.zip" -Tag v9.9.9 -Yes | Out-Null
 Check ($LASTEXITCODE -ne 0 -and (& $stamp) -eq $before) 'zip without install.ps1: exit non-zero, stamp unchanged'
 
-& $ps[0] $ps[1..4] $upd -HomeDir $h -ZipPath $zip -Tag v9.9.9 -Yes | Out-Null
-Check ($LASTEXITCODE -eq 0) 'update exit 0'
+# Like the app: no console (a child powershell then writes the OEM code page, even from a UTF-8 terminal) and UTF-8 decoding
+# (HarnessApp sets the private field). The match runs in that host and only ASCII comes back, so this side cannot garble it.
+$cmd = "[Console].GetField('_outputEncoding', [Reflection.BindingFlags]'NonPublic,Static').SetValue(`$null, (New-Object Text.UTF8Encoding `$false))
+`$o = & '$upd' -HomeDir '$h' -ZipPath '$zip' -Tag v9.9.9 -Yes *>&1 | Out-String
+'code=' + `$LASTEXITCODE + ' korean=' + (`$o -match '설치 완료')"
+$si = New-Object Diagnostics.ProcessStartInfo 'powershell', ('-NoProfile -ExecutionPolicy Bypass -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd)))
+$si.UseShellExecute = $false; $si.CreateNoWindow = $true; $si.RedirectStandardOutput = $true
+$p = [Diagnostics.Process]::Start($si); $r = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
+Check ($r -match 'code=0 ') 'update exit 0'
+Check ($r -match 'korean=True') 'install.ps1 Korean output readable in an app-like host'
 Check ((& $stamp) -match '^<!-- ai-cli-harness v9\.9\.9') 'CLAUDE.md stamp is v9.9.9'
 $bj = [IO.File]::ReadAllText("$h\.claude\harness-blocks.json") | ConvertFrom-Json
 Check (@($bj.blocks) -contains 'web' -and $bj.noPlugins -eq $true) 'block web and -NoPlugins kept'

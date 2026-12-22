@@ -67,5 +67,7 @@ $pkgVer = [IO.File]::ReadAllText($verFile).Trim()
 if ($pkgVer -ne $ver) { Fail "내려받은 파일의 버전($pkgVer)이 릴리스 버전($ver)과 달라 설치하지 않았습니다 (압축 푼 곳: $dest)." }
 
 "`ninstall.ps1을 실행합니다 (이전 선택은 그대로 유지됩니다)."
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'install.ps1') -Yes -SkipPrerequisiteInstall -HomeDir $HomeDir  # the Y/N above approved the update, not a winget install
+# In-process: a child powershell writes the OEM code page, which the app (UTF-8, no console) shows as broken Korean.
+$global:LASTEXITCODE = 0
+& (Join-Path $root 'install.ps1') -Yes -SkipPrerequisiteInstall -HomeDir $HomeDir  # the Y/N above approved the update, not a winget install
 exit $LASTEXITCODE
