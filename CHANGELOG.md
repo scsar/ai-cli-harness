@@ -2,7 +2,7 @@
 
 버전 번호는 `VERSION` 파일에 있고, 설치하면 `CLAUDE.md` 첫 줄에 기록됩니다.
 
-## 다음 버전
+## 1.27.0 (2026-12-23)
 
 - 바뀜: Unity 안전장치(`unity-scene-change`)가 씬 저장(`manage_scene save`, `File/Save`·`File/Save As` 메뉴)과 활성 씬 변경(`set_active_scene`)을 더는 막지 않습니다. Codex와 Claude auto mode에서는 확인 요청이 곧 차단이라 에이전트가 쓸 수 없었습니다. 씬 전환·닫기·씬 간 이동·자동 복구는 그대로 확인합니다.
 - 고침: 따옴표 안 정규식의 `|`(예: `rg 'a|AI-CLI-Harness.exe'`)를 파이프로 읽어 읽기 전용 검색을 하네스 앱 실행으로 막던 오탐.
