@@ -47,7 +47,7 @@ const STRICT_DENY = [
   'Bash(git push --force *)', 'Bash(git push -f *)', 'Bash(git reset --hard *)', 'Bash(git commit --no-verify *)',
 ];
 // a1 = record file: the rules this harness added, so uninstall removes only those (never a rule the user had).
-const readRecord = () => (fs.existsSync(a1) ? JSON.parse(fs.readFileSync(a1, 'utf8')).added || [] : []);
+const readRecord = () => (fs.existsSync(a1) ? JSON.parse(fs.readFileSync(a1, 'utf8').replace(/^\uFEFF/, '')).added || [] : []);
 
 const ops = {
   // Claude settings.json / Codex hooks.json: hooks.UserPromptSubmit[] group

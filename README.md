@@ -11,7 +11,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 |---|---|
 | AI가 PowerShell `>`나 `Set-Content`로 파일을 써서 **한글 주석이 깨지는** 경우 | 실행 전에 막고, 편집 도구로 다시 쓰도록 안내합니다 |
 | Git Bash `sed -i`가 **CRLF를 LF로 바꿔서** diff가 파일 전체로 번지는 경우 | 실행 전에 막습니다 |
-| AI가 Unity `.prefab`, `.meta`를 직접 고쳐 **에셋 참조가 깨지는** 경우 | 실행 전에 막습니다 |
+| AI가 Unity `.prefab`, `.meta`를 직접 고쳐 **에셋 참조가 깨지는** 경우 | `unity` 분야를 설치하면 실행 전에 막습니다 |
 | 묻지도 않고 `git push --force`, `reset --hard`를 실행하는 경우 | 확인 창을 띄우거나 막습니다 |
 | AI가 `.env`나 SSH 키를 읽어서 **비밀번호가 대화에 그대로 드러나는** 경우 | 읽기 전에 확인 창을 띄우거나 막습니다 |
 | AI가 훅 설정이나 규칙 파일을 고쳐 **안전 훅을 스스로 꺼 버리는** 경우 | 확인 창을 띄우거나 막습니다 |
@@ -35,7 +35,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 
 ## 규칙 종류와 분야 고르기
 
-`설치하기.bat`을 더블클릭하면 설치 창이 뜹니다. 창에서 고르는 항목은 다섯 가지입니다.
+`설치하기.bat`을 더블클릭하면 설치 창이 뜹니다. 창에서 고르는 항목은 여섯 가지입니다.
 
 1. **규칙 종류**: 비개발자용(`basic`)과 개발자용(`dev`) 중 하나를 고릅니다.
 2. **분야**: 하는 일에 맞는 분야를 고릅니다. 하나도 고르지 않아도 괜찮습니다.
@@ -48,15 +48,16 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
    | `data` | 데이터 분석, 머신러닝 | 원본 데이터는 읽기만 하고, 분석 전에 데이터 형태부터 확인합니다. 데이터를 합치기 전후로 행 수를 비교하고, 전처리 전에 학습용과 검증용 데이터를 나눕니다. 노트북은 새 커널에서 처음부터 다시 실행해 봅니다 | 기존 CSV·TSV·Parquet에 결과를 덮어쓰기 전에 확인합니다(`data-overwrite`) |
    | `unity` | Unity 개발 | 씬과 프리팹은 직접 고치지 않고, unityMCP를 쓰는 방법 등을 따릅니다 | `.unity`, `.prefab`, `.asset`, `.meta`를 직접 고치려고 하면 막습니다 |
    | `autonomous` | 자율형 진행 (개발자용만) | 되돌릴 수 있는 로컬 작업은 먼저 하고 결과를 보여줍니다. 지우기, 배포, 외부 전송, 훅·권한 변경은 그대로 먼저 묻습니다. 계획 승인 규칙 대신 들어갑니다. 검토 지적은 확인해서 바로 고치고, 막힌 일은 기록한 뒤 다음 일로 넘어가며, 질문은 마지막 보고에 모읍니다. 커밋은 작업 브랜치에만 하고 push·PR은 먼저 묻습니다. 안전 훅이 막으면 다른 방법으로 우회하지 않고 '막힘'으로 기록합니다. 고르면 `meeting`은 자동으로 켜지지 않고, pstack 플러그인이 함께 설치됩니다(Claude만) | 없음 (안전 훅은 그대로) |
-   | `meeting` | 긴 작업 (개발자용을 고르면 자동으로 체크) | 대화가 길어지거나 방향이 바뀔 때 멈추고 목표, 한 일, 남은 결정을 짧게 정리해 묻습니다("회의"). 1.5.0 전에는 모든 규칙에 들어 있었습니다 | 없음 |
+   | `meeting` | 긴 작업 (개발자용을 고르면 자동으로 체크) | 대화가 길어지거나 방향이 바뀔 때 멈추고 목표, 한 일, 남은 결정을 짧게 정리해 묻습니다("회의") | 없음 |
 
 3. **Strict 모드**: Claude 자체 차단 규칙을 한 겹 더 겁니다(아래 "엄격 모드" 참고).
 4. **플러그인 없이 설치**: caveman, ponytail을 GitHub에서 받지 않습니다. Antigravity CLI에는 어느 경우든 플러그인을 넣지 않고 규칙과 훅만 적용합니다. 외부 프로그램 설치가 막힌 회사 PC에서 고르시면 됩니다.
 5. **pstack 플러그인** (개발자용만): 작업 절차 스킬 모음을 Claude에 설치합니다. `autonomous`를 고르면 항상 함께 설치됩니다.
+6. **바로가기**: 시작 메뉴·바탕화면에 앱 바로가기를 만들지 고릅니다. 처음 설치는 시작 메뉴만 체크되어 있습니다.
 
-어떤 조합을 고르든 백업, 안전 훅, 지우기·배포·외부 전송 전 확인 같은 기본 안전 장치는 똑같이 적용됩니다(계획 승인은 `autonomous`에서만 빠집니다). 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 창은 지난번에 고른 상태로 열리며, **창에서 체크를 푼 항목은 다시 설치할 때 꺼집니다.** 창 없이(옵션 없는 `install.ps1`) 다시 설치하면 지정하지 않은 선택(규칙 종류, 분야, Strict, pstack, 플러그인 없이 설치, 고른 플러그인)은 지난번 그대로 유지하고, 설치 첫 줄에 무엇을 유지했는지 알려줍니다. 1.8.x 이하에서 올라오면 플러그인 선택 기록이 없어 플러그인을 받지 않습니다(받으려면 창에서 '플러그인 없이 설치'를 해제). 처음 설치하는 개발자용과 1.5.0 이전에서 올라오는 경우에는 `meeting`이 함께 켜집니다(`autonomous`를 고른 경우는 제외).
+어떤 조합을 고르든 백업, 안전 훅, 지우기·배포·외부 전송 전 확인 같은 기본 안전 장치는 똑같이 적용됩니다(계획 승인은 `autonomous`에서만 빠집니다). 설정을 바꾸고 싶다면 `설치하기.bat`을 다시 실행해 새로 고르면 됩니다. 창은 지난번에 고른 상태로 열리며, **창에서 체크를 푼 항목은 다시 설치할 때 꺼집니다.** 창 없이(옵션 없는 `install.ps1`) 다시 설치하면 지정하지 않은 선택(규칙 종류, 분야, Strict, pstack, 플러그인 없이 설치, 고른 플러그인)은 지난번 그대로 유지하고, 설치 첫 줄에 무엇을 유지했는지 알려줍니다. 처음 설치하는 개발자용에는 `meeting`이 함께 켜집니다(`autonomous`를 고른 경우는 제외).
 
-창 없이 바로 설치하고 싶다면 PowerShell에서 `.\install.ps1 -Rules dev`(개발자용)나 `.\install.ps1 -Rules dev -Add unity`(개발자용 + `unity`)를 실행하면 됩니다. 창을 열 수 없는 PC에서는 `설치하기.bat`이 자동으로 비개발자용 콘솔 설치로 넘어갑니다.
+창 없이 바로 설치하고 싶다면 PowerShell에서 `.\install.ps1 -Rules dev`(개발자용)나 `.\install.ps1 -Rules dev -Add unity`(개발자용 + `unity`)를 실행하면 됩니다. 창을 열 수 없는 PC에서는 `설치하기.bat`이 자동으로 콘솔 설치로 넘어갑니다(처음 설치는 비개발자용, 다시 설치는 지난 선택 유지).
 
 ## 설치 방법
 
@@ -68,13 +69,13 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 
 `AI-CLI-Harness.exe`를 실행하면 설치, 점검, 안전장치 설정, 복구·제거를 한 창에서 할 수 있습니다. 설치와 복구·제거는 미리보기에서 바뀔 내용을 보고 적용합니다. 실행 결과와 경고는 같은 창 아래에 표시됩니다. 앱을 열 때 GitHub에 새 릴리스가 있으면 창 위쪽에 안내와 [업데이트] 버튼이 나타납니다(인터넷이 안 되면 아무 안내도 없습니다).
 
-1.18.0부터 릴리스 zip 안(`install.ps1` 옆)에 `AI-CLI-Harness.exe`가 들어 있습니다. 압축을 푼 폴더에서 실행하세요. 이전 EXE는 하네스 파일을 안에 담아 임시 폴더에 풀고 PowerShell을 숨겨 실행해, 일부 백신(알약 등)이 악성으로 오진해 지웠습니다. 지금 EXE는 스크립트를 담지 않고 PowerShell을 앱 안에서 실행합니다. 서명하지 않은 EXE라 Windows SmartScreen이나 스마트 앱 컨트롤이 실행을 막거나 경고할 수 있습니다. 그런 PC에서는 zip의 배치 파일로 설치하세요.
+`AI-CLI-Harness.exe`는 릴리스 zip 안(`install.ps1` 옆)에 있습니다. 스크립트를 담지 않고 같은 폴더의 `.ps1`을 앱 안에서 실행하므로, 압축을 푼 폴더에서 실행하세요. 서명하지 않은 EXE라 Windows SmartScreen이나 스마트 앱 컨트롤이 실행을 막거나 경고할 수 있습니다. 그런 PC에서는 zip의 배치 파일로 설치하세요.
 
 - Node.js와 지원 AI 도구의 감지 상태를 먼저 볼 수 있습니다. Node.js는 안전 훅과 설정 병합에 필요합니다. 빠진 프로그램은 직접 설치하거나 앱에서 자동 설치를 선택할 수 있습니다.
 - `caveman`(짧은 답변)과 `ponytail`(필요한 만큼만 코드 변경)은 Claude Code와 Codex에서 각각 골라 설치합니다. 처음에는 둘 다 켜져 있고, 다시 열면 지난번 선택으로 열립니다. Antigravity CLI에는 공통 규칙과 훅을 설치합니다.
 - 기존 `CLAUDE.md`의 개인 규칙을 계속 적용하는 옵션은 기본으로 켜져 있습니다.
 - 점검은 개인 규칙을 각 CLI에 동기화하고 등록 상태를 확인합니다. 앱의 점검은 로컬에서 실행됩니다.
-- 소스에서 EXE를 빌드하려면 Windows PowerShell 5.1에서 `powershell -NoProfile -ExecutionPolicy Bypass -File .\app\build.ps1 -OutputDir <출력 폴더>`를 실행하세요. 빌드는 Windows의 .NET Framework 컴파일러를 사용합니다. EXE에는 하네스 파일이 들어 있지 않으므로, 압축을 푼 폴더(`install.ps1`이 있는 곳)에 두고 실행하세요. 개발 중에는 소스 폴더 아래 폴더에 빌드해도 상위 폴더에서 찾습니다.
+- 소스에서 EXE를 빌드하려면 Windows PowerShell 5.1에서 `powershell -NoProfile -ExecutionPolicy Bypass -File .\app\build.ps1 -OutputDir <출력 폴더>`를 실행하세요. 빌드는 Windows의 .NET Framework 컴파일러를 사용합니다. 개발 중에는 소스 폴더 아래 폴더에 빌드해도 상위 폴더에서 찾습니다.
 
 ### 배치 파일로 설치하기
 
@@ -98,17 +99,17 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 - 덮어쓰기 전에 지금 상태를 `사용자 폴더\.claude\backups\harness-restore-<날짜시간>\`에 따로 보관하며, 기존 백업은 지우지 않습니다.
 - 설치한 뒤에 그 파일들을 직접 고쳤거나 다른 프로그램이 바꿨다면, 그 변경도 함께 되돌려집니다. (위 보관 폴더에는 남아 있습니다.)
 - 설치하면서 새로 생긴 하네스 파일(훅, 엄격 모드 설정 등)은 지우지 않고 위 보관 폴더로 옮깁니다. 설치가 실제로 만든 파일만 옮기고, 설치 뒤에 다른 프로그램이나 사용자가 만든 파일은 건드리지 않습니다. 고른 백업에 원래 있던 설정(다른 훅 포함)은 그대로 되살아납니다. (1.6.0 이전에 만든 백업은 이 목록을 믿을 수 없어서 새로 생긴 파일도 그대로 남겨 둡니다.)
-- 플러그인(caveman, ponytail)은 그대로 둡니다.
+- 플러그인(caveman, ponytail, pstack)은 그대로 둡니다.
 - Codex를 쓰신다면 되돌린 뒤 `codex`를 한 번 실행해 훅을 다시 승인해 주세요.
 
 ### 하네스를 지우고 싶을 때
 
 `제거하기.bat`을 더블클릭합니다. 되돌리기와 달리, 설치한 뒤에 바뀐 다른 설정은 그대로 두고 하네스가 넣은 것만 뺍니다. 뺄 목록을 먼저 보여드리고 `Y`를 입력하면 진행합니다.
 
-- 빼는 것: 알림 훅과 안전 훅(다른 훅은 그대로 둡니다), `사용자 폴더\.claude`에 있는 하네스 파일, 하네스가 만든 `CLAUDE.md`·`AGENTS.md`·`GEMINI.md`.
+- 빼는 것: 알림 훅과 안전 훅(다른 훅은 그대로 둡니다), `사용자 폴더\.claude`에 있는 하네스 파일, 하네스가 만든 `CLAUDE.md`·`AGENTS.md`·`GEMINI.md`, 시작 메뉴·바탕화면의 하네스 앱 바로가기.
 - `CLAUDE.local.md`(내 규칙)가 있으면 `CLAUDE.md`·`AGENTS.md`·`GEMINI.md`에 내 규칙만 남깁니다. 없으면 이 파일들을 백업 폴더로 옮깁니다. 하네스가 만들지 않은 `CLAUDE.md`는 건드리지 않습니다.
-- 지우는 대신 `사용자 폴더\.claude\backups\harness-uninstall-<날짜시간>\`로 옮기며, 바꾸기 전의 설정 파일도 이곳에 보관합니다.
-- 플러그인(caveman, ponytail)과 agy 기본값은 그대로 둡니다. 플러그인까지 지우는 명령은 마지막 화면에서 안내합니다.
+- 파일은 지우는 대신 `사용자 폴더\.claude\backups\harness-uninstall-<날짜시간>\`로 옮기며, 바꾸기 전의 설정 파일도 이곳에 보관합니다. 바로가기는 보관하지 않고 지웁니다.
+- 플러그인(caveman, ponytail, pstack)과 agy 기본값은 그대로 둡니다. 플러그인까지 지우는 명령은 마지막 화면에서 안내합니다.
 
 ## 규칙을 고치고 싶을 때
 
@@ -224,7 +225,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -SkipPrerequisiteInstall 
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy가 덜 묻도록 기본값 설정
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # 규칙 종류: basic(기본) | dev | unity(= dev -Add unity)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # 분야: office, writing, web, data, unity, meeting, autonomous (쉼표로 여러 개)
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail을 받지 않고 설치 중 새 버전 확인도 하지 않음 (Node.js 등 필수 프로그램이 없으면 winget 설치는 따로 물어봄)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # caveman, ponytail, pstack을 받지 않고 설치 중 새 버전 확인도 하지 않음 (Node.js 등 필수 프로그램이 없으면 winget 설치는 따로 물어봄)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Plugins caveman   # 고른 플러그인만 받기 (기본: caveman,ponytail). 다음 설치에도 유지
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # pstack 플러그인(작업 절차 스킬, cursor/plugins). 개발자용 최초 설치 기본 포함(-NoPlugins 제외, 끄려면 -Pstack:$false), Claude만. autonomous를 고르면 항상 포함
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -DesktopShortcut   # 바탕화면 바로가기 만들기 (-StartMenuShortcut: 시작 메뉴 바로가기. 처음 설치는 시작 메뉴만 만듦. 안 주면 지금 있는 바로가기만 새 앱으로 다시 연결. 끄려면 -StartMenuShortcut:$false, -DesktopShortcut:$false)
@@ -235,7 +236,7 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -Yes          # 질문 �
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -BackupName harness-install-20261214-103000   # 이 백업으로 되돌리기 (이름은 사용자 폴더\.claude\backups 안의 폴더 이름, Y/N은 그대로 묻고 -Yes를 더하면 묻지 않음)
 powershell -ExecutionPolicy Bypass -File .\uninstall.ps1 -WhatIf     # 제거: 뺄 목록만 보기 (-Yes: 질문 없이 제거)
 powershell -ExecutionPolicy Bypass -File .\guard-settings.ps1 -Off sed-inplace   # 안전장치 끄기 (쉼표로 여러 개, -On으로 다시 켜기). AI는 실행할 수 없음
-powershell -ExecutionPolicy Bypass -File $HOME\.claude\update-harness.ps1   # 업데이트: 최신 릴리스를 받아 설치 (Y/N을 묻고, -Yes: 묻지 않음. 이전 선택 유지)
+powershell -ExecutionPolicy Bypass -File $HOME\.claude\update-harness.ps1   # 업데이트: 최신 릴리스를 받아 설치 (Y/N을 묻고, -Yes: 묻지 않음. 이전 선택 유지. 인터넷이 안 되면 받아 둔 zip을 -ZipPath <zip> -Tag v<버전>으로 함께 지정)
 powershell -ExecutionPolicy Bypass -File $HOME\.claude\sync-harness.ps1 -Rebuild   # 점검: 직접 고친 CLAUDE.md도 다시 만들기 (기존 파일은 백업). -NoUpdateCheck: 새 버전 확인 안 함
 ```
 
@@ -245,7 +246,7 @@ powershell -ExecutionPolicy Bypass -File $HOME\.claude\sync-harness.ps1 -Rebuild
 |---|---|---|---|
 | PowerShell로 코드나 텍스트 파일을 쓰는 것 (`Set-Content`, `Out-File`, `>`). `.gitignore` 같은 점 파일, `Dockerfile`처럼 확장자가 없는 파일, Git Bash 등에서 `powershell -Command ...`로 부른 경우도 포함됩니다 | 한글이 깨집니다 | 거부 | 거부 |
 | `sed -i` (Git Bash, PowerShell 모두) | 줄바꿈(CRLF)이 바뀝니다 | 거부 | 거부 |
-| `.unity`, `.prefab`, `.asset`, `.meta`를 직접 고치는 것. 편집 도구는 물론 `cp`/`mv`/`Copy-Item`/`Move-Item`/`tee`/`>`로 쓰거나 옮기는 것도 포함됩니다(읽기는 괜찮습니다). **`unity` 분야를 골랐을 때만** | Unity 파일이 손상됩니다 | 거부 | 거부 |
+| `.unity`, `.prefab`, `.asset`, `.meta`를 직접 고치는 것. 편집 도구는 물론 `cp`/`mv`/`Copy-Item`/`Move-Item`/`tee`/`>`로 쓰거나 옮기는 것도 포함됩니다(읽기와 `Assets` 밖 임시·`_ai`·백업 폴더로 복사해 두는 것은 괜찮습니다). **`unity` 분야를 골랐을 때만** | Unity 파일이 손상됩니다 | 거부 | 거부 |
 | 편집 도구로 문서 파일(`.xlsx`, `.xlsm`, `.xls`, `.docx`, `.doc`, `.pptx`, `.ppt`, `.hwp`, `.hwpx`, `.pdf`)을 쓰는 것. **`office` 분야를 골랐을 때만** | 문서 파일이 깨집니다. 라이브러리나 해당 앱으로 저장해야 합니다 | 거부 | 거부 |
 | DB를 초기화하거나 지우는 명령: `prisma migrate reset`, `db push --force-reset`, `supabase db reset`, `manage.py flush`, `rails db:drop`, `alembic downgrade base`, `dropdb`, 그리고 DB 프로그램(`psql`, `mysql`, `sqlite3` 등)으로 실행하는 `DROP TABLE`·`TRUNCATE TABLE`(독립된 `--dry-run` 플래그는 허용합니다). **`web` 분야를 골랐을 때만** | 데이터가 사라집니다 | 확인 창 | 거부 |
 | 운영 배포나 공개: `vercel --prod`, `netlify deploy --prod`, `wrangler deploy`, `fly deploy`, `firebase deploy`, `npm publish`, `terraform apply`·`destroy`, `cdk deploy` 등(독립된 `--dry-run` 플래그는 허용합니다). 큰따옴표 안의 `"$(vercel --prod)"`나 `x=$(npm publish)`처럼 실제로 실행되는 경우도 확인합니다. **`web` 분야를 골랐을 때만** | 되돌리기 어렵고 외부에 바로 반영됩니다 | 확인 창 | 거부 |
@@ -261,7 +262,7 @@ powershell -ExecutionPolicy Bypass -File $HOME\.claude\sync-harness.ps1 -Rebuild
 
 비밀 파일 중 `.env.example`, `.env.sample`, `.env.template`, `*.pub`는 막지 않습니다. 검사 대상은 파일 읽기 도구, Claude의 `Grep` 도구, 그리고 `cat`, `type`, `Get-Content`(`gc`), `more`, `less`, `head`, `tail`, `grep`, `rg`, `findstr`, `Select-String`, `awk`, `sort`, `sed` 명령, 그리고 `< .env` 같은 입력 연결입니다.
 
-막히면 AI 화면에 아래처럼 나오고, AI는 이 안내를 보고 안전한 방법으로 다시 시도합니다.
+막히면 AI 화면에 아래처럼 나옵니다. 훅은 막은 이유와 대신 쓸 방법을 AI에게 돌려줍니다.
 
 ```text
 PreToolUse:PowerShell hook error: Harness: never write code/text files through PowerShell (Set-Content/Out-File/>) - it corrupts Korean text. Use the Edit/Write tools.
@@ -290,9 +291,9 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 - Windows에서는 Claude의 OS 샌드박스가 동작하지 않습니다(WSL2에서만 동작). 그래서 `node -e`처럼 프로그램이 직접 여는 파일은 엄격 모드로도 막을 수 없습니다.
 - 넣은 규칙은 `사용자 폴더\.claude\harness-strict.json`에 기록해 두고, 설치 창에서 Strict를 풀고 다시 설치하거나(`-Strict:$false`) `제거하기.bat`을 실행하면 그 규칙만 뺍니다. 옵션 없이 다시 설치하면 Strict는 유지됩니다. 원래 있던 내 규칙은 그대로 남습니다.
 
-막거나 확인을 요청한 호출은 `사용자 폴더\.claude\guard-log.jsonl`에 한 줄씩 기록됩니다(시간, 프로그램, 도구, 규칙, 결정, 대상 경로나 명령 앞 200자). 파일 내용은 기록하지 않으며, 명령에 보이는 키나 토큰 값(`API_KEY=...`, `Bearer ...`, `sk-`·`ghp_`, `curl -u 사용자:비밀번호`, JWT, URL의 `sig=` 등)은 `***`로 가립니다. 다만 완벽하지는 않으니 이슈에 올리기 전에 한 번 확인해 주세요. `점검하기.bat`을 실행하면 최근 7일 동안 어떤 규칙이 몇 번 막았는지 요약해서 보여줍니다. 정상적인 작업이 자꾸 막힌다면 GitHub 이슈로 알려 주세요. 기록 파일이 1MB를 넘으면 `guard-log.1.jsonl`로 옮기고 새로 시작합니다(이전 파일은 하나만 보관).
+막거나 확인을 요청한 호출은 `사용자 폴더\.claude\guard-log.jsonl`에 한 줄씩 기록됩니다(시간, 프로그램, 도구, 규칙, 결정, 대상 경로나 명령 앞 200자). 파일을 열어 내용을 기록하지는 않지만, 명령에 직접 적힌 텍스트는 남을 수 있습니다. 명령에 보이는 키나 토큰 값(`API_KEY=...`, `Bearer ...`, `sk-`·`ghp_`, `curl -u 사용자:비밀번호`, JWT, URL의 `sig=` 등)은 `***`로 가립니다. 다만 완벽하지는 않으니 이슈에 올리기 전에 한 번 확인해 주세요. `점검하기.bat`을 실행하면 최근 7일 동안 어떤 규칙이 몇 번 막았는지 요약해서 보여줍니다. 정상적인 작업이 자꾸 막힌다면 GitHub 이슈로 알려 주세요. 기록 파일이 1MB를 넘으면 `guard-log.1.jsonl`로 옮기고 새로 시작합니다(이전 파일은 하나만 보관).
 
-막힌 이유는 AI에게 그대로 전달되므로, AI가 편집 도구 같은 안전한 방법으로 다시 시도합니다. Codex는 훅이 바뀌면 `codex`를 한 번 실행해 다시 승인해야 합니다. 승인하지 않으면 Codex가 훅을 조용히 건너뛰기 때문에, 점검(`점검하기.bat`) 때 `WARN codex hook not trusted`로 알려드립니다.
+Codex는 훅이 바뀌면 `codex`를 한 번 실행해 다시 승인해야 합니다. 승인하지 않으면 Codex가 훅을 조용히 건너뛰기 때문에, 점검(`점검하기.bat`) 때 `WARN codex hook not trusted`로 알려드립니다.
 
 `-AgyDefaults`가 넣는 값은 다음과 같습니다(`~/.gemini/antigravity-cli/settings.json`). 이미 값이 있으면 덮어쓰지 않습니다.
 
@@ -309,8 +310,8 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | 파일 | 설치 위치 | 역할 |
 |---|---|---|
 | `AI-CLI-Harness.exe` | (설치 안 함) | 설치, 점검, 안전장치 설정, 복구·제거를 한 창에서 하는 Windows 앱. 같은 폴더의 `.ps1`을 앱 안에서 실행합니다. AI는 실행할 수 없습니다 |
-| `app/` | (설치 안 함) | 위 앱의 소스(`HarnessApp.cs`, `FolderPicker.cs`)와 빌드 스크립트(`build.ps1`) |
-| `설치하기.bat`, `install-ui.ps1` | (설치 안 함) | 더블클릭하면 설치 창을 띄웁니다 (규칙 종류, 분야, 엄격 모드 선택) |
+| `app/` | (설치 안 함) | 위 앱의 소스(`HarnessApp.cs`, `FolderPicker.cs`), 아이콘(`app.ico`)과 빌드 스크립트(`build.ps1`) |
+| `설치하기.bat`, `install-ui.ps1` | (설치 안 함) | 더블클릭하면 설치 창을 띄웁니다 (규칙 종류, 분야, 엄격 모드, 플러그인, 바로가기 선택) |
 | `점검하기.bat` | (설치 안 함) | 더블클릭으로 훅을 점검하고 규칙을 복사합니다 (`sync-harness.ps1` 실행) |
 | `install.ps1` | (설치 안 함) | 실제 설치 스크립트 |
 | `되돌리기.bat`, `restore.ps1` | (설치 안 함) | 설치 백업으로 되돌립니다 (더블클릭용 / 실제 스크립트) |
@@ -328,7 +329,7 @@ PreToolUse:PowerShell hook error: Harness: never write code/text files through P
 | `harness/guard-hook.test.js` | `~/.claude/` | 안전 훅 자체 점검 (`node guard-hook.test.js`) |
 | `harness/check-codex-hooks.js` | `~/.claude/` | Codex가 우리 훅을 승인(신뢰)했는지 Codex에 물어 확인합니다. 승인 전이면 점검 때 `WARN`으로 알려줍니다 |
 | `harness/harness-reminder.js` | `~/.claude/` | 위 규칙을 각 프로그램 형식에 맞춰 넣어 주는 스크립트. 대화 압축(compaction) 직후에는 규칙과 최근 작업 상태 파일(`_ai/*/README.md`)·`_ai/HANDOFF.md`(예전 이름 `_claude/`도 읽음)(이 순서로 최대 2000자, git 저장소 안에서는 저장소 루트까지 찾고 밖에서는 현재 폴더만)를 한 번 다시 넣습니다(Claude, Codex. agy는 압축 이벤트가 없어 미지원). 규칙 전체는 세션의 첫 입력, 압축 직후, 이후 10번째 입력마다(`~/.claude/harness-reminder.json`의 `{"every": N}`으로 변경, 1이면 매번) 넣고 그 사이에는 한 줄 안내와 1번(답변 언어)·3번(삭제·외부 전송 별도 승인) 줄만 넣어 토큰을 아낍니다(세션별 횟수는 `~/.claude/reminder-state.json`, 최근 200세션만 보관, 세션 ID가 없으면 매번 전체). 실행 기록은 `~/.claude/reminder-log.jsonl` |
-| `harness/update-harness.ps1` | `~/.claude/` | 최신 릴리스 zip을 내려받아 확인한 뒤 그 `install.ps1`을 실행합니다(이전 선택 유지, 백업 포함). 받은 파일은 `~/.claude/harness-package/`에 남고, 오래된 버전은 업데이트 뒤 정리됩니다(방금 설치한 것과 바로 이전 것 하나는 유지). 시작 메뉴의 `AI CLI Harness` 바로가기가 새 앱을 가리킵니다 |
+| `harness/update-harness.ps1` | `~/.claude/` | 최신 릴리스 zip을 내려받아 확인한 뒤 그 `install.ps1`을 실행합니다(이전 선택 유지, 백업 포함). 받은 파일은 `~/.claude/harness-package/`에 남고, 오래된 버전은 업데이트 뒤 정리됩니다(방금 설치한 것과 바로 이전 것 하나는 유지). 이미 있는 `AI CLI Harness` 바로가기(시작 메뉴·바탕화면)를 새 앱으로 다시 연결합니다 |
 | `harness/sync-harness.ps1` | `~/.claude/` | `CLAUDE.base.md` + `CLAUDE.local.md`로 `CLAUDE.md`를 만들어 Codex, agy로 복사하고, 빠진 훅이 없는지 점검합니다 |
 | `tools/merge-config.js` | (설치 안 함) | 설정 파일에 항목을 **더하기만** 하는 도구. 기존 설정은 지우지 않습니다 |
 | `tools/install-checks.ps1` | (설치 안 함) | 설치 스크립트와 앱이 함께 쓰는 감지 함수(설치된 AI 도구, 플러그인 고정 여부 등) |

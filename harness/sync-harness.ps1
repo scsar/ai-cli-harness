@@ -5,6 +5,8 @@
 param([string]$HomeDir = $HOME, [switch]$Rebuild, [switch]$NoUpdateCheck)
 $ErrorActionPreference = 'Stop'
 $warn = 0
+# With 'Stop', a native stderr line becomes a terminating error in PS 5.1; callers check $LASTEXITCODE instead.
+function Invoke-Native([scriptblock]$Command) { $ErrorActionPreference = 'Continue'; & $Command }
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $src = Join-Path $HomeDir '.claude\CLAUDE.md'
 $base = Join-Path $HomeDir '.claude\CLAUDE.base.md'
@@ -90,7 +92,7 @@ foreach ($rel in '.claude\settings.json', '.codex\hooks.json', '.gemini\config\h
 $test = Join-Path $HomeDir '.claude\guard-hook.test.js'
 if (-not (Test-Path $test)) { "WARN missing $test"; $warn++ }
 else {
-    $out = & node $test 2>&1
+    $out = @(Invoke-Native { & node $test 2>&1 }) | ForEach-Object { "$_" }
     if ($LASTEXITCODE -ne 0) { "WARN guard-hook self-check failed:"; $out; $warn++ } else { "$out" }
 }
 # Codex silently skips hooks it has not trusted; ask Codex itself (hooks/list) instead of recomputing its hash.
@@ -101,11 +103,13 @@ if (Test-Path (Join-Path $HomeDir '.codex\hooks.json')) {
         $unknown += 'codex-trust'
     } elseif (-not (Test-Path $trust)) { "WARN missing $trust"; $warn++ }
     else {
-        foreach ($line in @(& node $trust $HomeDir 2>&1)) {
+        $flagged = $false
+        foreach ($line in @(Invoke-Native { & node $trust $HomeDir 2>&1 })) {
             "$line"
-            if ("$line" -like 'WARN*') { $warn++ }
-            elseif ("$line" -like 'note: could not check*' -and $unknown -notcontains 'codex-trust') { $unknown += 'codex-trust' }
+            if ("$line" -like 'WARN*') { $warn++; $flagged = $true }
+            elseif ("$line" -like 'note: could not check*' -and $unknown -notcontains 'codex-trust') { $unknown += 'codex-trust'; $flagged = $true }
         }
+        if ($LASTEXITCODE -ne 0 -and -not $flagged) { "WARN codex hook trust check failed (exit $LASTEXITCODE)"; $warn++ }
     }
 }
 $scope = @()
@@ -117,11 +121,11 @@ elseif ($warn -eq 0) { "hooks UNKNOWN$scopeSuffix" }
 else { "$warn warning(s)$scopeSuffix" }
 # Registered is not running: when each CLI's reminder hook last fired (from reminder-log.jsonl).
 $reminderJs = Join-Path $HomeDir '.claude\harness-reminder.js'
-if (Test-Path $reminderJs) { & node $reminderJs --summary 2>$null }
+if (Test-Path $reminderJs) { Invoke-Native { & node $reminderJs --summary 2>$null } }
 # What the guard blocked lately (from guard-log.jsonl); shows where false positives pile up.
 $guardJs = Join-Path $HomeDir '.claude\guard-hook.js'
 if (Test-Path $guardJs) {
-    $sum = @(& node $guardJs --summary 2>$null)
+    $sum = @(Invoke-Native { & node $guardJs --summary 2>$null })
     if ($sum) { $sum; if ($sum[0] -notmatch 'nothing blocked') { '  Normal work blocked again and again? Please report it: https://github.com/scsar/ai-cli-harness/issues' } }
 }
 # Codex can be set to run with no sandbox or no approvals; that is the user's choice, so a note, not a WARN.

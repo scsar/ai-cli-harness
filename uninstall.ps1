@@ -18,6 +18,8 @@ $merge = Join-Path $PSScriptRoot 'tools\merge-config.js'
 $utf8 = New-Object System.Text.UTF8Encoding $false
 
 function Step($msg) { Write-Host "`n== $msg" -ForegroundColor Cyan }
+# Without a console a native stderr line becomes an error under 'Stop'; callers check $LASTEXITCODE.
+function Invoke-Native([scriptblock]$Command) { $ErrorActionPreference = 'Continue'; & $Command }
 function Stop-Uninstall($msg) { Write-Host "`n[중단] $msg" -ForegroundColor Yellow; exit 1 }
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Stop-Uninstall 'Node.js가 필요합니다. 설치 때 쓴 Node.js가 지워졌다면 다시 설치한 뒤 실행하세요.' }
 
@@ -36,6 +38,16 @@ if ($built -and $built -match '^<!-- ai-cli-harness ') {
     $ruleFiles = @('.claude\CLAUDE.md') + @('.codex\AGENTS.md', '.gemini\GEMINI.md' | Where-Object { (& $read $_) -eq $built })
 }
 
+$lnkDirs = @("$HomeDir\AppData\Roaming\Microsoft\Windows\Start Menu\Programs", "$HomeDir\Desktop")
+if ((Resolve-Path $HomeDir).Path -eq (Resolve-Path $HOME).Path) { $lnkDirs += [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop') }  # desktop may be redirected (OneDrive)
+# A user's own shortcut with the same name stays. Checked again right before removal: the confirmation may wait a while.
+function Test-HarnessShortcut($lnk) {
+    if (-not (Test-Path -LiteralPath $lnk)) { return $false }
+    try { $target = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath } catch { return $false }
+    return [IO.Path]::GetFileName($target) -eq 'AI-CLI-Harness.exe'
+}
+$shortcuts = @($lnkDirs | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'AI CLI Harness.lnk' } | Select-Object -Unique | Where-Object { Test-HarnessShortcut $_ })
+
 # 1. Show what changes, confirm
 Step '1/3 제거할 것'
 '  훅 (하네스 훅만 빼고, 다른 훅은 그대로 둠):'
@@ -45,10 +57,14 @@ if ($harnessFiles) { foreach ($rel in $harnessFiles) { "    $rel" } } else { '  
 '  하네스가 만든 규칙 파일:'
 if (-not $ruleFiles) { '    (없음. CLAUDE.md가 하네스가 만든 파일이 아니면 그대로 둡니다.)' }
 foreach ($rel in $ruleFiles) { "    $rel -> $(if ($local) { 'CLAUDE.local.md 내용(내 규칙)만 남김' } else { '백업 폴더로 옮김' })" }
+if ($shortcuts) {
+    '  바로가기:'
+    foreach ($lnk in $shortcuts) { "    $lnk" }
+}
 @'
 
-  그대로 두는 것: CLAUDE.local.md(내 규칙), caveman/ponytail 플러그인, agy 기본값, 지금까지의 백업.
-  바꾸기 전 상태는 모두 사용자 폴더\.claude\backups\harness-uninstall-* 에 보관합니다.
+  그대로 두는 것: CLAUDE.local.md(내 규칙), caveman/ponytail/pstack 플러그인, agy 기본값, 지금까지의 백업.
+  바로가기를 뺀 바꾸기 전 상태는 모두 사용자 폴더\.claude\backups\harness-uninstall-* 에 보관합니다.
 '@
 if (-not ($hookFiles -or $harnessFiles -or $ruleFiles)) { Stop-Uninstall '제거할 하네스가 없습니다. 아무것도 바뀌지 않았습니다.' }
 if (-not $Yes -and -not $dry) {
@@ -71,14 +87,14 @@ foreach ($rel in $hookFiles + $ruleFiles) {
 # 3. Remove
 Step '3/3 제거'
 foreach ($rel in $hookFiles) {
-    $out = & node $merge remove-hooks (Join-Path $HomeDir $rel) $(if ($dry) { '--dry-run' }) 2>&1
+    $out = Invoke-Native { & node $merge remove-hooks (Join-Path $HomeDir $rel) $(if ($dry) { '--dry-run' }) 2>&1 }
     if ($LASTEXITCODE -ne 0) { throw "설정 파일 수정 실패: $out" }
     "  $out"
 }
 # -Strict deny rules: remove only the ones the harness recorded as added (before the record is moved away below).
 $strictRecord = Join-Path $claudeDir 'harness-strict.json'
 if ((Test-Path $strictRecord) -and ($hookFiles -contains '.claude\settings.json')) {
-    $out = & node $merge remove-strict (Join-Path $HomeDir '.claude\settings.json') $strictRecord $(if ($dry) { '--dry-run' }) 2>&1
+    $out = Invoke-Native { & node $merge remove-strict (Join-Path $HomeDir '.claude\settings.json') $strictRecord $(if ($dry) { '--dry-run' }) 2>&1 }
     if ($LASTEXITCODE -ne 0) { throw "설정 파일 수정 실패: $out" }
     "  $out"
 }
@@ -102,13 +118,10 @@ foreach ($rel in $ruleFiles) {
     }
 }
 
-$lnkDirs = @("$HomeDir\AppData\Roaming\Microsoft\Windows\Start Menu\Programs", "$HomeDir\Desktop")
-if ((Resolve-Path $HomeDir).Path -eq (Resolve-Path $HOME).Path) { $lnkDirs += [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop') }  # desktop may be redirected (OneDrive)
-foreach ($lnk in @($lnkDirs | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'AI CLI Harness.lnk' } | Select-Object -Unique)) {
-    if (-not (Test-Path -LiteralPath $lnk)) { continue }
-    try { $target = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath } catch { continue }
-    if ([IO.Path]::GetFileName($target) -ne 'AI-CLI-Harness.exe') { continue }  # a user's own file with the same name stays
-    if ($PSCmdlet.ShouldProcess($lnk, 'remove shortcut')) { Remove-Item -LiteralPath $lnk }
+foreach ($lnk in $shortcuts) {
+    if (-not $PSCmdlet.ShouldProcess($lnk, 'remove shortcut')) { "  바로가기 제거할 곳: $lnk"; continue }
+    if (-not (Test-HarnessShortcut $lnk)) { continue }
+    Remove-Item -LiteralPath $lnk
     "  바로가기 제거: $lnk"
 }
 

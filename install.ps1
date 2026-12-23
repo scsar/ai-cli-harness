@@ -70,7 +70,7 @@ $kept = @()
 if (-not $PSBoundParameters.ContainsKey('Rules') -and $prevRules) { $Rules = $prevRules; $kept += "규칙 $Rules" }
 if (-not $PSBoundParameters.ContainsKey('Strict') -and (Test-Path (Join-Path $HomeDir '.claude\harness-strict.json'))) { $Strict = [switch]$true; $kept += '-Strict' }
 $pc = Get-PreviousChoice $HomeDir
-if (-not $PSBoundParameters.ContainsKey('NoPlugins') -and $pc.NoPlugins) {
+if (-not $PSBoundParameters.ContainsKey('NoPlugins') -and -not $PSBoundParameters.ContainsKey('Plugins') -and $pc.NoPlugins) {
     $NoPlugins = [switch]$true; $kept += '-NoPlugins'
     if ($pc.LegacyNoPlugins) { Write-Host "1.8.x 이하 설치에는 플러그인 선택 기록이 없어 이번에는 플러그인을 받지 않습니다. 받으려면 설치 창에서 '플러그인 없이 설치'를 해제하거나 PowerShell에서 .\install.ps1 -NoPlugins:`$false 로 실행하세요." -ForegroundColor Yellow }
 }
@@ -79,9 +79,9 @@ if (-not $PSBoundParameters.ContainsKey('Pstack') -and $Rules -ne 'basic') {
     # An explicit -Plugins list is the whole list (README): no default pstack on top of it.
     elseif (-not (Test-Path $bm) -and -not $NoPlugins -and -not $PSBoundParameters.ContainsKey('Plugins')) { $Pstack = [switch]$true }
 }
-if (-not $PSBoundParameters.ContainsKey('Plugins') -and @($pc.Plugins).Count) {
+if (-not $PSBoundParameters.ContainsKey('Plugins') -and $pc.PluginsRecorded) {
     $Plugins = @($pc.Plugins) -join ','
-    if ($Plugins -ne 'caveman,ponytail') { $kept += "플러그인 $Plugins" }
+    if ($Plugins -ne 'caveman,ponytail') { $kept += "플러그인 $(if ($Plugins) { $Plugins } else { '없음' })" }
 }
 if ($Strict) { $AgyDefaults = $true }
 # Domain blocks: -Rules unity is dev + the unity block (kept for older .bat files and scripts).
@@ -136,7 +136,7 @@ function Stop-Install($msg) { Write-Host "`n[중단] $msg" -ForegroundColor Yell
 # the install on a mere warning (npm warn ...). Callers still check $LASTEXITCODE.
 function Invoke-Native([scriptblock]$Command) { $ErrorActionPreference = 'Continue'; & $Command }
 function Merge { param([Parameter(ValueFromRemainingArguments)]$a)
-    $out = & node $merge @a $(if ($dry) { '--dry-run' }) 2>&1
+    $out = Invoke-Native { & node $merge @a $(if ($dry) { '--dry-run' }) 2>&1 }
     if ($LASTEXITCODE -ne 0) { throw "설정 파일 수정 실패: $out" }
     "  $out"
 }

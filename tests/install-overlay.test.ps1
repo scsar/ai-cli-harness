@@ -121,6 +121,28 @@ try { $out = powershell -NoProfile -ExecutionPolicy Bypass -File "$h9\.claude\sy
 finally { $env:PATH = $oldPath }
 Check ($out -match 'note: could not check codex hook trust \(simulated\)' -and $out -notmatch 'UNKNOWN codex hook trust' -and $out -match 'hooks UNKNOWN \(.*unknown: codex-trust\)') 'L: check-codex-hooks note: could not check* yields hooks UNKNOWN'
 
-if ($fail) { "temp homes kept for inspection: $h $h2 $h3 $h4 $h5 $h6 $h7 $h8 $h9 $fakeBin"; "$fail check(s) failed"; exit 1 }
-Remove-Item -Recurse -Force $h, $h2, $h3, $h4, $h5, $h6, $h7, $h8, $h9, $fakeBin
+# M. A self-check that writes to stderr must end in the WARN path, not abort sync under $ErrorActionPreference='Stop'
+$h10 = New-Home ''
+$null = Install $h10 dev
+[IO.File]::WriteAllText("$h10\.claude\guard-hook.test.js", "console.error('boom');`nprocess.exit(1);`n", $utf8)
+$out = powershell -NoProfile -ExecutionPolicy Bypass -File "$h10\.claude\sync-harness.ps1" -HomeDir $h10 -NoUpdateCheck 2>&1 | Out-String
+Check ($out -match 'WARN guard-hook self-check failed' -and $out -match 'boom' -and $out -match '\d+ warning\(s\)') 'M: stderr from the guard self-check becomes a WARN, sync completes'
+
+# N. A recorded empty plugin list stays empty; an explicit -Plugins beats a kept -NoPlugins
+function New-Recorded($json) {
+    $r = New-Home ''
+    [IO.File]::WriteAllText("$r\.claude\CLAUDE.base.md", "<!-- ai-cli-harness v1.26.0 rules=dev -->`nx", $utf8)
+    [IO.File]::WriteAllText("$r\.claude\harness-blocks.json", $json, $utf8)
+    $r
+}
+$whatIf = { param($r, $extra) powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Pkg 'install.ps1') -HomeDir $r -Yes -WhatIf @extra 2>&1 | Out-String }
+$h11 = New-Recorded '{"blocks":["meeting"],"pstack":true,"noPlugins":false,"plugins":[]}'
+$out = & $whatIf $h11 @()
+Check ($out -notmatch 'JuliusBrussee/caveman|DietrichGebert/ponytail') 'N: recorded plugins:[] does not bring caveman/ponytail back'
+$h12 = New-Recorded '{"blocks":["meeting"],"pstack":false,"noPlugins":true,"plugins":[]}'
+$out = & $whatIf $h12 @('-Plugins', 'caveman')
+Check ($out -match 'JuliusBrussee/caveman' -and $out -notmatch 'DietrichGebert/ponytail') 'N: explicit -Plugins is not overridden by a kept -NoPlugins'
+
+if ($fail) { "temp homes kept for inspection: $h $h2 $h3 $h4 $h5 $h6 $h7 $h8 $h9 $h10 $h11 $h12 $fakeBin"; "$fail check(s) failed"; exit 1 }
+Remove-Item -Recurse -Force $h, $h2, $h3, $h4, $h5, $h6, $h7, $h8, $h9, $h10, $h11, $h12, $fakeBin
 'all checks OK'

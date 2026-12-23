@@ -6,6 +6,10 @@
 
 - 바뀜: Unity 안전장치(`unity-scene-change`)가 씬 저장(`manage_scene save`, `File/Save`·`File/Save As` 메뉴)과 활성 씬 변경(`set_active_scene`)을 더는 막지 않습니다. Codex와 Claude auto mode에서는 확인 요청이 곧 차단이라 에이전트가 쓸 수 없었습니다. 씬 전환·닫기·씬 간 이동·자동 복구는 그대로 확인합니다.
 - 고침: 따옴표 안 정규식의 `|`(예: `rg 'a|AI-CLI-Harness.exe'`)를 파이프로 읽어 읽기 전용 검색을 하네스 앱 실행으로 막던 오탐.
+- 고침: 안전 훅 자체 점검이 실패하면 `WARN` 한 줄로 끝나야 하는데, 점검(`sync-harness.ps1`)이 멈춰 설치·업데이트 전체가 실패하던 문제. 설정 병합이 실패할 때도 준비된 안내 문구가 나옵니다.
+- 고침: pstack만 고르고 caveman·ponytail을 끈 선택이 다음 업데이트·재설치와 앱에서 다시 켜지던 문제. 예전에 `-NoPlugins`로 설치했어도 `-Plugins`를 직접 주면 그 목록을 설치합니다.
+- 고침: BOM이 붙은 `harness-strict.json`에서 Strict 해제·제거가 실패하던 문제. 확인에 실패한 업데이트 파일이 남아 정상이던 이전 버전 폴더 대신 보관되던 문제. 제거 미리보기에 바로가기가 빠지고 `-WhatIf`에서 지운 것처럼 표시되던 문제.
+- 문서: README·영문 README·CONTRIBUTING·defense-inventory를 현재 동작에 맞췄습니다(바로가기 선택, pstack 처리, Unity 스냅샷 예외, 로그 기록 범위, 시크릿 검사 한도, 테스트 목록). 지금 사용자에게 해당하지 않는 옛 버전 안내는 뺐습니다.
 
 ## 1.26.0 (2026-12-23)
 

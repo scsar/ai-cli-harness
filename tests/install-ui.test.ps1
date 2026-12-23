@@ -74,6 +74,12 @@ Check (-not (Get-PreviousChoice $h).NoPlugins) 'G3: a recorded choice wins'
 [IO.File]::WriteAllText("$h\.claude\harness-blocks.json", '{"blocks":[],"noPlugins":false,"plugins":["ponytail"]}', $utf8)
 Check ((@((Get-PreviousChoice $h).Plugins) -join ',') -eq 'ponytail') 'G3: the plugin choice reads back'
 Check (-not (Get-PreviousChoice (Join-Path $h 'none')).NoPlugins) 'G3: a fresh home = plugins'
+Check ((Get-PreviousChoice $h).PluginsRecorded) 'G3: a recorded plugin list is flagged'
+[IO.File]::WriteAllText("$h\.claude\harness-blocks.json", '{"blocks":[],"noPlugins":false,"plugins":[]}', $utf8)
+$c = Get-PreviousChoice $h
+Check ($c.PluginsRecorded -and @($c.Plugins).Count -eq 0) 'G3: a recorded empty plugin list is not "no record"'
+[IO.File]::WriteAllText("$h\.claude\harness-blocks.json", '{"blocks":[],"noPlugins":false}', $utf8)
+Check (-not (Get-PreviousChoice $h).PluginsRecorded) 'G3: no plugins key = not recorded'
 # K: turning everything off in the window really turns it off (a temp home installed with web + strict)
 $k = Join-Path $env:TEMP "harness-ui-test-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 New-Item -ItemType Directory -Force "$k\.claude" | Out-Null

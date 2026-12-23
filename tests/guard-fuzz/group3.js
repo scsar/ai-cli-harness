@@ -122,6 +122,6 @@ module.exports = [
   {
     // Without the unity block (blocks listed, unity not among them) scene changes pass.
     rule: 'unity-scene-change', verdict: 'ask', opts: { blocks: ['web'] }, fire: [], doc: [],
-    pass: [{ tool: 'mcp__unityMCP__manage_scene', input: { action: 'save' } }],
+    pass: [{ tool: 'mcp__unityMCP__manage_scene', input: { action: 'load', path: 'Assets/Scenes/Other.unity' } }],
   },
 ];
