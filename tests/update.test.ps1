@@ -87,17 +87,15 @@ Check (Test-Path $upd) 'update-harness.ps1 still installed'
 # Shortcut options: install.ps1 from the package copy (it has the dummy exe) into a second temp home.
 $h2 = "$t\home2"; New-Item -ItemType Directory -Force "$h2\.claude" | Out-Null
 $s2 = "$h2\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\AI CLI Harness.lnk"; $d2 = "$h2\Desktop\AI CLI Harness.lnk"
-$exe2 = "$src\AI-CLI-Harness.exe"
+$exe2 = "*\src\ai-cli-harness-9.9.9\AI-CLI-Harness.exe"  # -like: a runner TEMP can be 8.3 (RUNNER~1); WScript gives the long path
 function Install2($extra) {
     powershell -NoProfile -ExecutionPolicy Bypass -Command "& '$src\install.ps1' -HomeDir '$h2' -Rules dev -Yes -NoPlugins $extra" | Out-Null
     $LASTEXITCODE
 }
 Check ((Install2 '') -eq 0 -and (Test-Path $s2) -and -not (Test-Path $d2)) 'shortcuts a: first install makes the Start menu one only'
 $sc = $wsh.CreateShortcut($s2); $sc.TargetPath = "$t\old\AI-CLI-Harness.exe"; $sc.Save()
-$r = Install2 ''
-"  [diag] exit=$r target=$($wsh.CreateShortcut($s2).TargetPath) exe2=$exe2 desk=$(Test-Path $d2)"
-Check ($r -eq 0 -and $wsh.CreateShortcut($s2).TargetPath -eq $exe2 -and -not (Test-Path $d2)) 'shortcuts d: plain reinstall retargets the Start menu one, no desktop one'
-Check ((Install2 '-DesktopShortcut') -eq 0 -and $wsh.CreateShortcut($d2).TargetPath -eq $exe2 -and (Test-Path $s2)) 'shortcuts b: -DesktopShortcut creates the desktop one'
+Check ((Install2 '') -eq 0 -and $wsh.CreateShortcut($s2).TargetPath -like $exe2 -and -not (Test-Path $d2)) 'shortcuts d: plain reinstall retargets the Start menu one, no desktop one'
+Check ((Install2 '-DesktopShortcut') -eq 0 -and $wsh.CreateShortcut($d2).TargetPath -like $exe2 -and (Test-Path $s2)) 'shortcuts b: -DesktopShortcut creates the desktop one'
 Check ((Install2 '-StartMenuShortcut:$false -DesktopShortcut:$false') -eq 0 -and -not (Test-Path $s2) -and -not (Test-Path $d2)) 'shortcuts c: both off removes ours'
 Check ((Install2 '') -eq 0 -and -not (Test-Path $s2) -and -not (Test-Path $d2)) 'shortcuts: plain reinstall after removal creates nothing'
 $sc = $wsh.CreateShortcut($d2); $sc.TargetPath = "$t\other.exe"; $sc.Save()
