@@ -413,16 +413,13 @@ function unitySceneChange(input, host) {
   const tool = host === 'agy' ? input.toolCall?.name : input.tool_name;
   const args = (host === 'agy' ? input.toolCall?.args : input.tool_input) || {};
   // agy names MCP tools mcp_<server>_<tool>.
-  if (/^mcp__?unityMCP__?execute_menu_item$/i.test(tool || '')) {
-    const menu = String(args.menu_path || '').trim();
-    return /^File\/Save(?: As\.*)?$/i.test(menu) ? 'menu ' + menu + ' / verify the active scene' : '';
-  }
   if (!/^mcp__?unityMCP__?manage_scene$/i.test(tool || '')) return '';
   const action = String(args.action || '').toLowerCase();
   const enabled = value => value === true || value === 'true';
   if (action === 'load' && enabled(args.additive)) return '';
   if (action === 'validate' && !enabled(args.auto_repair)) return '';
-  if (!['load', 'close_scene', 'save', 'set_active_scene', 'move_to_scene', 'validate'].includes(action)) return '';
+  // save and set_active_scene pass (user decision 2026-12-23): no wrong-scene save seen; Codex and auto mode cannot answer an ask.
+  if (!['load', 'close_scene', 'move_to_scene', 'validate'].includes(action)) return '';
   return action + ' / ' + (args.scene_path || args.path || args.scene_name || args.name || 'verify the active scene');
 }
 

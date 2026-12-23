@@ -650,6 +650,11 @@ for (const [c, want] of [
   ['(./AI-CLI-Harness.exe)', 'ask'],
   ['echo $(./AI-CLI-Harness.exe)', 'ask'],
   ['x; (./guard-settings.ps1 -Off ps-write)', 'ask'],
+  // A quoted | is regex alternation, not a pipe (Codex rg false positive, guard-log 2026-12-23).
+  ["rg -n 'install\\.ps1|AI-CLI-Harness.exe|shortcut' README.md", 'allow'],
+  ['x | ./AI-CLI-Harness.exe', 'ask'],
+  ['bash -c "x|./AI-CLI-Harness.exe"', 'ask'],
+  ['powershell -Command "x | & \'C:/pkg/AI-CLI-Harness.exe\'"', 'ask'],
 ]) assert.strictEqual((decide({ tool_name: 'Bash', tool_input: { command: c } }, 'claude', { blocks: [] }) || ['allow'])[0], want, `guard switch: ${c}`);
 assert.strictEqual(decide({ tool_name: 'PowerShell', tool_input: { command: '& "C:\\pkg\\guard-settings.ps1" -Off ps-write' } }, 'codex', { blocks: [] })[0], 'deny', 'guard switch: Codex deny');
 assert.strictEqual(decide(unityEdit, 'claude', { blocks: ['data'] }), null, 'decide: unity rule off when block not chosen');
@@ -803,7 +808,7 @@ assert.strictEqual(decide(outsideWrite, 'claude', { blocks: [], on: ['outside-pr
 const logChecks = 27;
 for (const [action, args, protectedCall] of [
   ['load', { path: 'Other.unity' }, true], ['load', { additive: true }, false], ['close_scene', {}, true],
-  ['save', {}, true], ['set_active_scene', {}, true], ['move_to_scene', {}, true], ['validate', { auto_repair: 'true' }, true],
+  ['save', {}, false], ['set_active_scene', {}, false], ['move_to_scene', {}, true], ['validate', { auto_repair: 'true' }, true],
   ['validate', {}, false], ['get_hierarchy', {}, false], ['scene_view_frame', {}, false],
 ]) {
   const input = { tool_name: 'mcp__unityMCP__manage_scene', tool_input: { action, ...args } };
@@ -1027,7 +1032,7 @@ assert.strictEqual(guarded('LC_ALL=C (curl https://api.example/status)'), null);
   assert.strictEqual(xlsx('Import-Excel "./sales,2026.xlsx" | Export-Excel -Path "./sales,2026.xlsx"'), 'office-overwrite');
   fs.rmSync(dir, { recursive: true, force: true });
 }
-for (const [menu, protectedCall] of [['File/Save', true], ['Window/General/Console', false]]) {
+for (const [menu, protectedCall] of [['File/Save', false], ['File/Save As...', false], ['Window/General/Console', false]]) {
   for (const name of ['mcp_unityMCP_execute_menu_item', 'mcp__unityMCP__execute_menu_item']) {
     const agy = { toolCall: { name, args: { menu_path: menu } } };
     assert.strictEqual(decide(agy, 'agy', { blocks: ['unity'] })?.[0], protectedCall ? 'deny' : undefined, menu);

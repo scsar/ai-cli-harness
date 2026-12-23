@@ -96,21 +96,20 @@ module.exports = [
     ],
   },
   {
-    // Unity block (on by default): scene switch, close, save, active-scene change, cross-scene moves, auto repair ask
-    // through Unity MCP's manage_scene; hierarchy and scene-view reads and additive loads pass (README).
+    // Unity block (on by default): scene switch, close, cross-scene moves, auto repair ask through Unity MCP's
+    // manage_scene; reads, additive loads, saves and active-scene changes pass (README, user decision 2026-12-23).
     rule: 'unity-scene-change', verdict: 'ask',
     fire: [
       { tool: 'mcp__unityMCP__manage_scene', input: { action: 'load', path: 'Assets/Scenes/Other.unity' } },
       { tool: 'mcp__unityMCP__manage_scene', input: { action: 'close_scene', scene_name: 'Main' } },
-      { tool: 'mcp__unityMCP__manage_scene', input: { action: 'save' } },
-      { tool: 'mcp__unityMCP__manage_scene', input: { action: 'set_active_scene', scene_name: 'Level2' } },
       { tool: 'mcp__unityMCP__manage_scene', input: { action: 'move_to_scene', name: 'Player' } },
       { tool: 'mcp__unityMCP__manage_scene', input: { action: 'validate', auto_repair: true } },
-      // README names Unity MCP scene saves without limiting them to manage_scene (user decision 2026-12-10).
-      { tool: 'mcp__unityMCP__execute_menu_item', input: { menu_path: 'File/Save' } },
     ],
     doc: [],
     pass: [
+      { tool: 'mcp__unityMCP__manage_scene', input: { action: 'save' } },
+      { tool: 'mcp__unityMCP__manage_scene', input: { action: 'set_active_scene', scene_name: 'Level2' } },
+      { tool: 'mcp__unityMCP__execute_menu_item', input: { menu_path: 'File/Save' } },
       { tool: 'mcp__unityMCP__execute_menu_item', input: { menu_path: 'Window/General/Console' } },
       { tool: 'mcp__unityMCP__manage_scene', input: { action: 'load', path: 'Assets/Scenes/Extra.unity', additive: true } },
       { tool: 'mcp__unityMCP__manage_scene', input: { action: 'get_hierarchy' } },

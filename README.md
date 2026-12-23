@@ -180,7 +180,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
 |---|---|
 | `git-risky` | 공통. 강제 push, `reset --hard`, 커밋하지 않은 작업을 버리는 명령(`clean -f`, `stash drop`, `branch -D` 등) 같은 되돌리기 어려운 Git 작업 전에 확인합니다. |
 | `unity-file` | Unity 분야. 씬·프리팹·메타 파일 직접 편집을 차단합니다. `Assets` 밖의 임시·`_ai`·백업 폴더로 복사해 두는 것은 막지 않습니다. |
-| `unity-scene-change` | Unity 분야. Unity MCP에서 씬 전환·닫기·저장, 활성 씬 변경, 씬 간 오브젝트 이동, 자동 복구, `execute_menu_item`의 `File/Save`·`File/Save As` 전에 확인합니다. 계층 조회, 씬 화면 확인, additive 로드는 통과합니다. |
+| `unity-scene-change` | Unity 분야. Unity MCP에서 씬 전환·닫기, 씬 간 오브젝트 이동, 자동 복구 전에 확인합니다. 계층 조회, 씬 화면 확인, additive 로드, 저장, 활성 씬 변경은 통과합니다. |
 | `db-destructive`, `deploy` | 웹 분야. DB 초기화, 테이블 제거, 운영 배포, 패키지 게시 전에 확인합니다. |
 
 ##### 하네스 보호
