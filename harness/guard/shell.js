@@ -223,7 +223,6 @@ const isHarnessFile = (p) => {
 };
 // PowerShell started from another shell (Bash -> powershell -Command ...) gets the PowerShell write rules too.
 // Only a real invocation counts: powershell/pwsh followed by an option, not the word in some text.
-// shortcut: then a plain Bash `>` in the same command line is also denied; rare, accept until it shows up in guard-log.
 const NESTED_PS = /(?:^|[\s;&|(])(?:powershell|pwsh)(?:\.exe)?\s+[-/]/i;
 // Heredoc bodies (<<'EOF' ... EOF) are data written somewhere, not commands: drop them before scanning.
 // shortcut: a heredoc piped into a shell (powershell -Command - <<EOF) is then not checked; rare.

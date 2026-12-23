@@ -81,7 +81,7 @@ namespace Harness
     {
         public string Rules;
         public string[] Blocks, Plugins;
-        public bool Strict, Pstack, NoPlugins, Fresh, StartMenuShortcut, DesktopShortcut;
+        public bool Strict, Pstack, NoPlugins, Fresh, PluginsRecorded, StartMenuShortcut, DesktopShortcut;
     }
 
     // Runs the harness ps1 scripts in this process. Install logic stays in the scripts.
@@ -99,7 +99,6 @@ namespace Harness
             return null;
         }
 
-        // One table for every action, like the old -Job switch.
         private string ScriptPath(HarnessAction action)
         {
             switch (action)
@@ -219,7 +218,7 @@ namespace Harness
             return new Choice
             {
                 Rules = (string)table["Rules"], Blocks = Strings(table["Blocks"]), Plugins = Strings(table["Plugins"]),
-                Strict = Flag(table["Strict"]), Pstack = Flag(table["Pstack"]), NoPlugins = Flag(table["NoPlugins"]), Fresh = Flag(table["Fresh"]),
+                Strict = Flag(table["Strict"]), Pstack = Flag(table["Pstack"]), NoPlugins = Flag(table["NoPlugins"]), Fresh = Flag(table["Fresh"]), PluginsRecorded = Flag(table["PluginsRecorded"]),
                 StartMenuShortcut = Flag(table["StartMenuShortcut"]), DesktopShortcut = Flag(table["DesktopShortcut"])
             };
         }
@@ -402,7 +401,7 @@ namespace Harness
             Heading(install, "선택 플러그인");
             AddText(install, "선택한 플러그인은 Claude Code와 Codex에 다운로드합니다. Antigravity CLI(agy)에는 공통 규칙과 안전 훅만 적용합니다.");
             var pluginRow = Row(install);
-            Func<string, bool> pluginOn = name => !previous.NoPlugins && (previous.Plugins.Length == 0 || previous.Plugins.Contains(name));
+            Func<string, bool> pluginOn = name => !previous.NoPlugins && (!previous.PluginsRecorded || previous.Plugins.Contains(name));
             caveman = Box(pluginRow, "caveman · 짧은 답변", pluginOn("caveman"));
             ponytail = Box(pluginRow, "ponytail · 필요한 만큼만 코드 변경", pluginOn("ponytail"));
             pstack = Box(pluginRow, "pstack · 작업 절차 스킬 (개발자 기본, 자율형은 항상)", previous.Pstack);

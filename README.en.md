@@ -12,12 +12,14 @@ It installs one shared set of working rules into all three tools, and enforces t
 |---|---|
 | The AI writes files with PowerShell `>` / `Set-Content` and **breaks Korean text** | Blocks it before it runs, and the AI retries with its edit tool |
 | Git Bash `sed -i` **turns CRLF into LF**, so the diff covers the whole file | Blocks it |
-| The AI hand-edits Unity `.prefab` / `.meta` files and **breaks asset references** | Blocks it |
+| The AI hand-edits Unity `.prefab` / `.meta` files and **breaks asset references** | Blocks it when the `unity` block is installed |
 | `git push --force`, `reset --hard` or `--no-verify` without asking | Claude asks you first; Codex and agy block it |
 | Git commands that **throw away uncommitted work** (`clean -f`, `stash drop`, `branch -D`, `checkout -f`, `restore` on a changed file) | Claude asks you first; Codex and agy block it |
 | A key or password **lands in Git history** (staged at commit, or in commits a `git push` would publish, messages included) | Claude asks you first; Codex and agy block it |
 | The AI edits or deletes the harness's own hook settings or rule files and **switches the guard off** | Claude asks you first; Codex and agy block it |
 | The AI reads `.env` or an SSH key and **the secret ends up in the chat** | Claude asks you first; Codex and agy block it |
+
+"Claude asks you first" holds in Claude's prompt modes; auto, `dontAsk`, `bypassPermissions` and strict mode block instead (see "Auto mode" below).
 
 Pick `basic` (non-developers) or `dev` (developers), then add domain blocks; each adds rules and guard checks for its field:
 
@@ -29,7 +31,7 @@ Pick `basic` (non-developers) or `dev` (developers), then add domain blocks; eac
 | `data` | Analysis and ML. Treat inputs as read-only, inspect data before analysis, compare row counts around joins, split before preprocessing | Asks before overwriting an existing CSV, TSV or Parquet file (`data-overwrite`) |
 | `unity` | Unity. Never hand-edit scenes or prefabs; use unityMCP | Blocks writing `.unity`, `.prefab`, `.asset`, `.meta` |
 | `autonomous` | Developer rules only. Reversible local work proceeds, then is reported; verified review findings are fixed without asking, a stuck item is recorded as blocked and work moves on, questions wait for the final report; commits go to a work branch, push and PR ask first; deletes, deploys, external sends and hook changes still ask first. No automatic `meeting`; installs the pstack plugin (Claude only). Without pstack (e.g. `-NoPlugins`) it still installs with a warning; larger work then goes to one writer subagent instead of `poteto-agent` | None (guard unchanged) |
-| `meeting` | Long sessions (pre-checked for `dev` in the install window). Stop at a safe point and review goal, progress and open decisions with the user. Part of every rule set before 1.5.0 | None |
+| `meeting` | Long sessions (pre-checked for `dev` in the install window). Stop at a safe point and review goal, progress and open decisions with the user. | None |
 
 Blocks you do not pick are turned off, both their rules and their guard checks.
 
@@ -40,16 +42,15 @@ of the three CLIs is found, the installer offers to install Node.js or Claude Co
 
 1. Download `ai-cli-harness-<version>.zip` from [GitHub Releases](https://github.com/scsar/ai-cli-harness/releases/latest)
    and extract it (right-click, Extract All). Run nothing from inside the zip.
-2. Double-click `설치하기.bat`. A window lets you pick the rule set, the blocks, strict mode and whether to skip the
-   plugins. It opens with your current choices; anything you uncheck is turned off. A reinstall without the window keeps
-   every choice it is not given (rule set, blocks, strict, pstack, no-plugins) and prints what it kept. An upgrade from 1.8.x or older has no plugin record, so it downloads no plugins until you
-   uncheck "no plugins" in the window.
+2. Double-click `설치하기.bat`. A window lets you pick the rule set, the blocks, strict mode, the plugins (pstack
+   included) and Start menu / desktop shortcuts. It opens with your current choices; anything you uncheck is turned off. A reinstall without the window keeps
+   every choice it is not given (rule set, blocks, strict, pstack, no-plugins) and prints what it kept.
    To skip the window, run `.\install.ps1 -Rules dev` (dev) or `.\install.ps1 -Rules dev -Add unity` (dev + unity).
 3. Read the preview and type `Y`. Then restart the CLIs. If you use Codex, run `codex` once and approve the new hooks.
 
-**Windows app.** Since 1.18.0 the zip also holds `AI-CLI-Harness.exe`, beside `install.ps1`. Run it from the extracted
-folder to install, check, change guard settings, restore or uninstall in one window; install and restore show a
-preview first. On start it checks GitHub for a newer release and, if there is one, shows a notice with an [업데이트] (Update) button at the top (nothing is shown when offline). It runs the same `.ps1` scripts inside the app, without extracting anything to a temp folder. It is not
+**Windows app.** The zip also holds `AI-CLI-Harness.exe`, beside `install.ps1`. Run it from the extracted
+folder to install, check, change guard settings, restore or uninstall in one window; install, restore and uninstall
+show a preview first. On start it checks GitHub for a newer release and, if there is one, shows a notice with an [업데이트] (Update) button at the top (nothing is shown when offline). It runs the same `.ps1` scripts inside the app, without extracting anything to a temp folder. It is not
 signed, so SmartScreen or Smart App Control may warn or block it; use `설치하기.bat` on such PCs. The guard stops the AI from
 running it (for the commands it recognizes; not an OS lock).
 
@@ -66,9 +67,10 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes -KeepExistingRules  
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -SkipPrerequisiteInstall  # never install Node.js or Claude Code with winget (stops if Node.js or every AI CLI is missing)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev    # basic (default) | dev | unity (= dev -Add unity)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Add web,data   # blocks: office, writing, web, data, unity, meeting, autonomous
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip caveman + ponytail and the update check (winget may still offer Node.js if missing)
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -NoPlugins    # skip caveman, ponytail, pstack and the update check (winget may still offer Node.js if missing)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Plugins caveman   # only these plugins (default: caveman,ponytail); kept for later installs
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Rules dev -Pstack   # pstack plugin (cursor/plugins), developer rules and Claude only; default on for fresh dev installs unless -NoPlugins (`-Pstack:$false` to skip); autonomous always includes it
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -DesktopShortcut   # also a desktop shortcut (-StartMenuShortcut: Start menu; a first install makes the Start menu one only; omitted = existing shortcuts are retargeted; :$false removes ours)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -AgyDefaults  # agy asks less (sandboxed commands)
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Strict       # also add Claude's own deny rules (see below)
 .\install.ps1 -Rules dev -Add '' -Strict:$false -Pstack:$false -NoPlugins:$false   # turn every previous choice off (in PowerShell itself; powershell -File cannot pass :$false; options not given are kept)
@@ -76,7 +78,7 @@ powershell -ExecutionPolicy Bypass -File .\restore.ps1 -WhatIf       # undo: pre
 powershell -ExecutionPolicy Bypass -File .\restore.ps1 -BackupName harness-install-20261214-103000   # undo to this backup (a folder name in %USERPROFILE%\.claude\backups; still asks Y/N unless -Yes)
 powershell -ExecutionPolicy Bypass -File .\uninstall.ps1 -WhatIf     # uninstall: preview (-Yes: without the question)
 powershell -ExecutionPolicy Bypass -File .\guard-settings.ps1 -Off sed-inplace   # turn guard rules off (comma-separated; -On turns them back on). An AI cannot run it
-powershell -ExecutionPolicy Bypass -File $HOME\.claude\update-harness.ps1   # update: download the latest release and install it (asks Y/N; -Yes skips; previous choices kept)
+powershell -ExecutionPolicy Bypass -File $HOME\.claude\update-harness.ps1   # update: download the latest release and install it (asks Y/N; -Yes skips; previous choices kept; offline: pass a downloaded zip with -ZipPath <zip> -Tag v<version>, both together)
 powershell -ExecutionPolicy Bypass -File $HOME\.claude\sync-harness.ps1 -Rebuild   # rebuild CLAUDE.md even if hand-edited (old file backed up); -NoUpdateCheck skips the release check
 ```
 
@@ -89,7 +91,7 @@ The caveman (short answers) and ponytail (minimal code) plugins are pinned to th
 live in `~/.claude/guard/` (`shell.js`, `checks.js`, `decide.js`, `log.js`, `settings.js`, `config.json`).
 
 - **Log.** Every blocked or asked call is written to `%USERPROFILE%\.claude\guard-log.jsonl`: time, CLI, tool, rule,
-  decision, and the target path or the first 200 characters of the command. File contents are never logged.
+  decision, and the target path or the first 200 characters of the command. The guard does not read files to log them, but text written inside a command can appear in the log.
   Inline key and token values such as `API_KEY=...`, `Bearer ...`, `sk-`/`ghp_` tokens, `curl -u user:pass`, JWTs and `sig=` in URLs are masked as `***`.
   Masking is best effort, so check the log before sharing it. The log rotates at 1 MB.
 - **Auto mode.** In Claude's auto mode an approval prompt becomes a block. With `permission_mode` `auto`, `dontAsk`
@@ -148,6 +150,8 @@ uninstall never touch them (all in `%USERPROFILE%\.claude\`):
 
 Run `~/.claude/update-harness.ps1` (see the command list above). It reads the latest GitHub release, shows what changed, asks Y/N,
 downloads the release zip into `~/.claude/harness-package/`, checks it, and runs its `install.ps1` (previous choices kept, files backed up).
+Afterwards it removes older versions in `harness-package/` (keeping the new one and the previous one), and existing
+`AI CLI Harness` shortcuts point to the new app.
 `sync-harness.ps1` prints this command when a newer release exists.
 
 ## Undo and uninstall
@@ -156,7 +160,7 @@ downloads the release zip into `~/.claude/harness-package/`, checks it, and runs
   Files that install really created (hooks, strict settings) are moved into that backup too; files made later by
   you or another program are left alone. Backups made before 1.6.0 have no reliable list, so their files stay.
 - `제거하기.bat` (`uninstall.ps1`) removes only what the harness added: its hooks, its files and the rule files it
-  built. Other hooks, `CLAUDE.local.md` and the plugins stay. Removed files are moved to
+  built, and its app shortcuts. Other hooks, `CLAUDE.local.md` and the plugins (caveman, ponytail, pstack) stay. Removed files (not shortcuts) are moved to
   `backups\harness-uninstall-<timestamp>\`.
 
 ## Contributing, security, license

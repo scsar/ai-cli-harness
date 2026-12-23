@@ -41,6 +41,7 @@ function Get-PreviousChoice([string]$HomeDir) {
     if (Test-Path $bj) { try { $j = [IO.File]::ReadAllText($bj) | ConvertFrom-Json; $c.Blocks = @($j.blocks); $c.Pstack = [bool]$j.pstack; $c.NoPlugins = [bool]$j.noPlugins; $c.Plugins = @($j.plugins | Where-Object { $_ }) } catch { } }
     # Meetings were built into every rule set before 1.5.0; keep them on for those installs.
     if ($old -and $c.Blocks -notcontains 'meeting') { $c.Blocks = @($c.Blocks) + 'meeting' }
+    $c.PluginsRecorded = [bool]($j -and $j.PSObject.Properties['plugins'])
     $c.Fresh = -not (Test-Path $base)
     # 1.8.x and older did not record -NoPlugins, and installed plugins cannot tell (caveman may come from elsewhere):
     # download nothing until the user turns plugins on.

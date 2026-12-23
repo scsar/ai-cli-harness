@@ -16,13 +16,14 @@ const SCRIPTS = {
   'uninstall.ps1': ['HomeDir'],
   'guard-settings.ps1': ['HomeDir', 'ProtectedFolders', 'List'],
   'harness/sync-harness.ps1': ['HomeDir'],
+  'harness/update-harness.ps1': ['HomeDir', 'Expect'],
 };
 
 let total = 0;
 for (const [script, internal] of Object.entries(SCRIPTS)) {
   const src = fs.readFileSync(path.join(root, script), 'utf8');
   // Multi-line block closes on a line of its own (a comment inside may end with ")"); else a one-line param(...).
-  const block = /^param\(\r?\n([\s\S]*?)^\)/m.exec(src) || /^param\((.*)\)\s*$/m.exec(src);
+  const block = /^param\(\r?\n([\s\S]*?)^\)/m.exec(src) || /^param\((.*)\)\s*(?:#.*)?$/m.exec(src);
   assert.ok(block, `${script} has a param() block`);
   const params = [...block[1].matchAll(/(?:\]|\(|,)\s*\$([A-Za-z]+)/g)].map(m => m[1]);
   assert.ok(params.length, `${script}: params parsed`);

@@ -8,13 +8,24 @@ Windows PowerShell 5.1 and Node.js are enough. CI runs the same checks on `windo
 
 ```powershell
 node harness\guard-hook.test.js                                                  # guard decisions
+node tests\guard-matrix.test.js                                                  # guard rules x wrapping forms (MISS/FP)
+node tests\guard-fuzz.js --spec group1                                           # guard variants (also group2, group3)
+node tests\behavior\run.js --self-check                                          # behavior eval fixtures
+node tests\auto-eval-loop.test.js                                                # eval loop self-check (no tokens)
 node harness\check-codex-hooks.js --self-test                                    # Codex hook trust check
+node tests\reminder.test.js                                                      # reminder hook
+node tests\docs-params.test.js                                                   # README options match script params
+node tests\merge-config.test.js                                                  # settings merge
+node tests\model-drift.test.js                                                   # model drift checker
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\install-overlay.test.ps1   # install + CLAUDE.local.md (temp homes)
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\restore.test.ps1           # restore (temp home)
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\uninstall.test.ps1         # uninstall (temp homes)
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\strict.test.ps1            # -Strict on/off, sync backups (temp homes)
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\blocks.test.ps1            # domain blocks (temp homes)
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\install-ui.test.ps1        # install window choices (no window)
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\update.test.ps1            # update from a local zip (temp home)
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\guard-settings.test.ps1    # guard switch (temp home)
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\rules-consistency.test.ps1 # dev/basic rules and reminders in sync
 ```
 
 The PowerShell tests install into throwaway folders under `%TEMP%` and never touch your real home.

@@ -44,7 +44,7 @@ Check ($LASTEXITCODE -ne 0 -and (& $stamp) -eq $before) 'zip without install.ps1
 
 # Old downloads, an unrelated file and an existing desktop shortcut before the real update.
 $pk = "$h\.claude\harness-package"
-Get-ChildItem $pk -Directory | Remove-Item -Recurse -Force  # leftovers of the rejected zips above; they would count as the newest old version
+Check (-not (Get-ChildItem $pk -Directory)) 'rejected packages leave no extracted folder'
 New-Item -ItemType Directory -Force "$pk\1.0.0","$pk\1.1.0", "$pk\notes" | Out-Null
 [IO.File]::WriteAllText("$pk\ai-cli-harness-1.0.0.zip", 'x'); [IO.File]::WriteAllText("$pk\keep.txt", 'keep')
 (Get-Item "$pk\1.0.0").LastWriteTime = (Get-Date).AddDays(-20); (Get-Item "$pk\1.1.0").LastWriteTime = (Get-Date).AddDays(-10)

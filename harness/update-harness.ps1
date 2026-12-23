@@ -10,6 +10,8 @@
 param([string]$HomeDir = $HOME, [switch]$Yes, [string]$ZipPath = '', [string]$Tag = '', [string]$Expect = '')  # -Expect: the app passes the version it showed
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'  # PowerShell 5.1 Invoke-WebRequest is many times slower with the progress bar
+# $dest is created by this run (the name is picked unused), so a rejected package never stays as the "newest other version".
+function Fail-Package($msg) { Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction SilentlyContinue; Fail $msg }
 function Fail($msg) { Write-Host "`n[중단] $msg" -ForegroundColor Yellow; exit 1 }
 
 $installed = [version]'0.0.0'
@@ -55,16 +57,16 @@ if ($ZipPath) { $zip = (Resolve-Path -LiteralPath $ZipPath).Path } else {
 }
 
 $dest = Join-Path $pkgDir $ver
-for ($i = 2; Test-Path $dest; $i++) { $dest = Join-Path $pkgDir "$ver-$i" }
-try { Expand-Archive -LiteralPath $zip -DestinationPath $dest } catch { Fail "압축을 풀지 못했습니다: $($_.Exception.Message)" }
+for ($i = 2; Test-Path -LiteralPath $dest; $i++) { $dest = Join-Path $pkgDir "$ver-$i" }
+try { Expand-Archive -LiteralPath $zip -DestinationPath $dest } catch { Fail-Package "압축을 풀지 못했습니다: $($_.Exception.Message)" }
 $root = $dest
 $top = @(Get-ChildItem $dest -Force)
 if ($top.Count -eq 1 -and $top[0].PSIsContainer) { $root = $top[0].FullName }
 
 $verFile = Join-Path $root 'VERSION'
-if (-not (Test-Path (Join-Path $root 'install.ps1')) -or -not (Test-Path $verFile)) { Fail "내려받은 파일에 install.ps1 또는 VERSION이 없어 설치하지 않았습니다 (압축 푼 곳: $dest)." }
-$pkgVer = [IO.File]::ReadAllText($verFile).Trim()
-if ($pkgVer -ne $ver) { Fail "내려받은 파일의 버전($pkgVer)이 릴리스 버전($ver)과 달라 설치하지 않았습니다 (압축 푼 곳: $dest)." }
+if (-not (Test-Path (Join-Path $root 'install.ps1')) -or -not (Test-Path $verFile)) { Fail-Package "내려받은 파일에 install.ps1 또는 VERSION이 없어 설치하지 않았습니다." }
+try { $pkgVer = [IO.File]::ReadAllText($verFile).Trim() } catch { Fail-Package "내려받은 파일의 VERSION을 읽지 못해 설치하지 않았습니다." }
+if ($pkgVer -ne $ver) { Fail-Package "내려받은 파일의 버전($pkgVer)이 릴리스 버전($ver)과 달라 설치하지 않았습니다." }
 
 "`ninstall.ps1을 실행합니다 (이전 선택은 그대로 유지됩니다)."
 # In-process: a child powershell writes the OEM code page, which the app (UTF-8, no console) shows as broken Korean.

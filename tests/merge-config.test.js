@@ -48,6 +48,13 @@ try {
   // Uninstall: ours go, the user's look-alike stays.
   run('remove-hooks', file);
   assert.deepStrictEqual(json().hooks, { PreToolUse: [lookAlike], UserPromptSubmit: [lookAlikeReminder] }, 'only the look-alike user hooks remain');
+
+  // The strict record may carry a BOM (edited by hand or re-saved); remove-strict must still read it.
+  const record = path.join(dir, 'harness-strict.json');
+  fs.writeFileSync(file, JSON.stringify({ permissions: { deny: ['Read(//**/.env)', 'Bash(mine)'] } }));
+  fs.writeFileSync(record, '\uFEFF' + JSON.stringify({ added: ['Read(//**/.env)'] }));
+  run('remove-strict', file, record);
+  assert.deepStrictEqual(json().permissions.deny, ['Bash(mine)'], 'remove-strict reads a BOM record');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }
