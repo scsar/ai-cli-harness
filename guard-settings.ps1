@@ -30,6 +30,7 @@ $rules = [ordered]@{
     'secret-read'           = @('정보 보호', '비밀 파일 읽기', '공통 · .env나 개인 키를 열기 전 확인')
     'secret-commit'         = @('정보 보호', '커밋 시크릿 검사', '공통 · git commit 전 스테이징된 비밀 파일·API 키·토큰 탐지')
     'external-upload'       = @('정보 보호', '로컬 파일 외부 전송', '공통 · 문서·데이터·로그 업로드 전 파일과 수신 호스트 확인')
+    'opaque-exec'           = @('정보 보호', '읽을 수 없는 코드 실행', '공통 · eval·iex 변수 실행, 내려받거나 디코드한 내용을 셸로 바로 실행할 때 확인')
     'git-risky'             = @('개발·운영', '위험한 Git 명령', '공통 · 강제 push, reset --hard, 미커밋 작업 폐기(clean -f, stash drop, branch -D 등) 실행 전 확인')
     'unity-file'            = @('개발·운영', 'Unity 에셋 직접 수정', 'unity · 씬·프리팹·메타 파일 직접 편집 차단', 'unity')
     'unity-scene-change'    = @('개발·운영', 'Unity 씬 작업 확인', 'unity · 씬 전환·닫기·오브젝트 이동·자동 복구 전 확인', 'unity')

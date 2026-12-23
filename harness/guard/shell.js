@@ -172,14 +172,119 @@ const scriptOf = (shell, commandArgs) => {
   }
   return null;
 };
-const scriptParts = (cmd, depth) => [...cmd.matchAll(SHELL_AT)].flatMap(([, shell, args]) => {
+// eval / iex / a literal piped into a shell run code the guard can read only when it is a plain string.
+// Splits a command into pipelines of stages of words: quotes removed, `q` = was quoted, `dyn` = has $var, $(..), backticks or <(..).
+const pipelines = (cmd) => {
+  const out = [];
+  let stages = [[]], words = stages[0], w = null;
+  const endWord = () => { if (w) { words.push(w); w = null; } };
+  const endLine = () => { endWord(); if (stages.some((s) => s.length)) out.push(stages); stages = [words = []]; };
+  const add = (v, dyn, raw = v) => { w = w || { v: '', raw: '', dyn: false, q: false }; w.v += v; w.raw += raw; w.dyn = w.dyn || dyn; };
+  const quote = () => { w = w || { v: '', raw: '', dyn: false, q: false }; w.q = true; };
+  for (let i = 0; i < cmd.length; i++) {
+    const c = cmd[i], next = cmd[i + 1];
+    if (c === "'") {
+      const e = cmd.indexOf("'", i + 1), end = e < 0 ? cmd.length : e;
+      quote(); add(cmd.slice(i + 1, end), false, cmd.slice(i, end + 1)); i = end;
+    } else if (c === '"') {
+      quote(); let j = i + 1, v = '', dyn = false;
+      for (; j < cmd.length && cmd[j] !== '"'; j++) {
+        if (cmd[j] === '\\' && /["\\$`]/.test(cmd[j + 1] || '')) v += cmd[++j];
+        else if (cmd[j] === '`' && cmd[j + 1] === '$') v += cmd[++j]; // PowerShell escape; in bash a `$x` substitution still ends in a dyn backtick
+        else { dyn = dyn || cmd[j] === '$' || cmd[j] === '`'; v += cmd[j]; }
+      }
+      add(v, dyn, cmd.slice(i, j + 1)); i = j;
+    } else if (c === '\\') { if (next != null && next !== '\n') add(next, false); i++; }
+    else if (c === '$' || c === '`') add(c, true);
+    else if (c === ' ' || c === '\t' || c === '\r') endWord();
+    else if (c === '\n' || c === ';' || c === ')') endLine();
+    else if (c === '&') { if (/[<>]/.test(cmd[i - 1] || '') || next === '>') add(c, false); else endLine(); }
+    else if (c === '|') {
+      if (next === '|') { endLine(); i++; } else { endWord(); stages.push(words = []); if (next === '&') i++; }
+    } else if (c === '(') {
+      if (w && /[$<>]$/.test(w.raw)) add(c, true);
+      else { endWord(); if (words.length) words.push({ v: '(', raw: '(', dyn: false, q: false, paren: true }); }
+    } else add(c, false);
+  }
+  endLine();
+  return out;
+};
+const WRAP_SHELLS = new Set(['sh', 'bash', 'zsh', 'powershell', 'pwsh']);
+const WRAP_HINT = /eval|iex|invoke-expression|sh\b|pwsh|powershell/i;
+const WRAP_PREFIX = new Set(['sudo', 'exec', 'nohup', 'command', 'time', 'env', 'call', 'start']);
+const WHOLE_SUBSTITUTION = /^["']?\s*(?:\$\{?\w+\}?|\$\(.*\)|`.*`)\s*["']?$/;
+// Index of the command word: after VAR=x assignments and sudo-style prefixes.
+const headOf = (words) => {
+  let k = 0;
+  while (k < words.length && !words[k].q && (/^[A-Za-z_]\w*=/.test(words[k].v) || WRAP_PREFIX.has(words[k].v.toLowerCase()))) k++;
+  return k;
+};
+const baseName = (word) => word.v.replace(/^.*[\\/]/, '').replace(/\.exe$/i, '').toLowerCase();
+// A fully literal string (null otherwise). A ( marker means iex(...): exactly one quoted string.
+const literalOf = (args) => {
+  const a = args.filter((x) => !x.paren);
+  return !a.length || a.some((x) => x.dyn) || (a.length !== args.length && (a.length !== 1 || !a[0].q)) ? null : a.map((x) => x.v).join(' ');
+};
+// The literal text a stage prints (echo 'x', printf 'x', 'x'), or null.
+const printed = (stage) => {
+  if (stage.length === 1 && stage[0].q && !stage[0].dyn) return stage[0].v;
+  const k = headOf(stage);
+  if (!stage[k]) return null;
+  const name = baseName(stage[k]);
+  if (!['echo', 'printf', 'write-output'].includes(name)) return null;
+  const args = stage.slice(k + 1);
+  if (name === 'printf' && (args.length !== 1 || /[%\\]/.test(args[0].v))) return null;
+  if (name !== 'printf') while (args[0] && !args[0].q && /^-[a-z]+$/i.test(args[0].v)) args.shift();
+  return literalOf(args);
+};
+// shortcut: only eval/iex/pipe-into-shell forms are read; alias, functions, source of a written file and python exec stay unseen.
+const wrapped = (cmd) => {
+  const res = { scripts: [], opaque: false };
+  if (!WRAP_HINT.test(cmd)) return res;
+  cmd = dropHeredocs(cmd);
+  const take = (lit) => (lit == null ? (res.opaque = true) : res.scripts.push(lit));
+  for (const stages of pipelines(cmd)) stages.forEach((stage, i) => {
+    const k = headOf(stage);
+    if (!stage[k]) return;
+    const name = baseName(stage[k]);
+    let rest = stage.slice(k + 1);
+    const piped = () => take(i > 0 ? printed(stages[i - 1]) : '');
+    if (name === 'eval' || name === 'iex' || name === 'invoke-expression') {
+      let s = 0;
+      if (name !== 'eval') while (rest[s] && !rest[s].q && PS_COMMAND.test(rest[s].v)) s++;
+      rest = rest.slice(s);
+      if (rest.length) take(literalOf(rest)); else if (i > 0) piped();
+    } else if (WRAP_SHELLS.has(name)) {
+      const ps = isPowerShell(name), here = rest.findIndex((x) => !x.q && x.v === '<<<');
+      // POSIX shells: options end at the script operand (bash x.sh -c y passes -c to x.sh); -O/+O/--rcfile take a value.
+      let ci = -1, operand = false, stdin = false;
+      if (ps) ci = rest.findIndex((x) => !x.q && PS_COMMAND.test(x.v));
+      else for (let j = 0; j < rest.length && ci < 0 && !operand; j++) {
+        const x = rest[j];
+        if (!x.q && /^-[a-z]*c[a-z]*$/.test(x.v)) ci = j;
+        else if (!x.q && x.v === '--') { operand = j + 1 < rest.length; break; }
+        else if (!x.q && /^-[a-z]*s[a-z]*$/.test(x.v)) stdin = true;
+        else if (!x.q && /^(?:[-+][oO]|--rcfile|--init-file)$/.test(x.v)) j++;
+        else if (x.q || !/^(?:[-+]|\d*[<>])/.test(x.v)) operand = true;
+      }
+      if (here >= 0 && rest[here + 1]) take(literalOf([rest[here + 1]]));
+      else if (rest.some((x) => /^[<>]\(/.test(x.raw))) res.opaque = true;
+      else if (ci >= 0) { if (rest[ci + 1] && rest[ci + 1].dyn && WHOLE_SUBSTITUTION.test(rest[ci + 1].raw)) res.opaque = true; }
+      else if (i > 0 && (ps ? rest.every((x) => x.v.startsWith('-')) : !operand || stdin)) piped();
+    }
+  });
+  return res;
+};
+// True when the command runs code the guard cannot read: eval/iex of a non-literal, or a stream piped into a shell.
+const hasOpaqueExec = (cmd) => wrapped(cmd).opaque;
+const scriptParts = (cmd, depth) => [...wrapped(cmd).scripts, ...[...cmd.matchAll(SHELL_AT)].flatMap(([, shell, args]) => {
   if (!shell) return [];
   const name = shell.toLowerCase();
   if (name === 'find') return depth > 1 ? [...args.matchAll(FIND_EXEC)]
     .filter((m) => m[1]).flatMap((m) => scriptParts(m[1], depth - 1)) : [];
   const script = scriptOf(name, args);
   return script == null ? [] : [script];
-});
+})];
 // Test the command without quoted prose, plus each script a nested shell runs.
 const scan = (cmd, test, drop = dropProse) => test(drop(cmd)) || scanNested(cmd, test, 4);
 // Shells nested deeper (bash -c 'sh -c "rm -rf ~"'): only their own scripts, a few levels at most.
@@ -315,4 +420,4 @@ function normalize(input, host) {
   return { writePaths };
 }
 
-module.exports = { UNITY_EXT, stripQuoted, quotedParts, dropProse, words, WRITER, REDIRECT_TARGET, DELETER, HOME, PS_WRITE, SED_INPLACE, GIT_RISKY, patchPaths, PATCH_REPLACES, isSecret, glueQuoted, readsSecret, scan, dropProseKeepPaths, RUNS_GUARD_SWITCH, isHarnessFile, normalize };
+module.exports = { hasOpaqueExec, UNITY_EXT, stripQuoted, quotedParts, dropProse, words, WRITER, REDIRECT_TARGET, DELETER, HOME, PS_WRITE, SED_INPLACE, GIT_RISKY, patchPaths, PATCH_REPLACES, isSecret, glueQuoted, readsSecret, scan, dropProseKeepPaths, RUNS_GUARD_SWITCH, isHarnessFile, normalize };

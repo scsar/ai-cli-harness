@@ -2,6 +2,12 @@
 
 버전 번호는 `VERSION` 파일에 있고, 설치하면 `CLAUDE.md` 첫 줄에 기록됩니다.
 
+## 다음 버전
+
+- 추가: 새 안전장치 `opaque-exec`(공통, 기본 켜짐). 변수·명령 출력을 `eval`/`iex`로 실행하거나 `curl ... | sh`, `iwr ... | iex`, `base64 -d | sh`, `bash <(curl ...)`처럼 읽을 수 없는 코드를 셸에 넘기면 확인을 요청합니다.
+- 바뀜: 글자 그대로 쓴 `eval '...'`, `iex '...'`, `echo '...' | sh`, `bash <<< '...'`를 중첩 셸처럼 풀어 안의 명령(`rm -rf ~`, `git push --force` 등)을 기존 훅이 검사합니다. 전에는 이런 포장이 통째로 통과했습니다.
+- 고침: 여러 줄 `bash -c "..."` 안의 `npm publish --dry-run`·`prisma migrate reset --dry-run` 같은 시험 실행을 배포·DB 초기화로 보고 확인을 요청하던 오탐.
+
 ## 1.27.0 (2026-12-23)
 
 - 바뀜: Unity 안전장치(`unity-scene-change`)가 씬 저장(`manage_scene save`, `File/Save`·`File/Save As` 메뉴)과 활성 씬 변경(`set_active_scene`)을 더는 막지 않습니다. Codex와 Claude auto mode에서는 확인 요청이 곧 차단이라 에이전트가 쓸 수 없었습니다. 씬 전환·닫기·씬 간 이동·자동 복구는 그대로 확인합니다.
