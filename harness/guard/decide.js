@@ -1,5 +1,5 @@
 const { ruleOn } = require('./settings');
-const { UNITY_EXT, PS_WRITE, SED_INPLACE, GIT_RISKY, patchPaths, PATCH_REPLACES, isSecret, glueQuoted, readsSecret, scan, dropProse, dropProseKeepPaths, RUNS_GUARD_SWITCH, isHarnessFile, normalize } = require('./shell');
+const { hasOpaqueExec, UNITY_EXT, PS_WRITE, SED_INPLACE, GIT_RISKY, patchPaths, PATCH_REPLACES, isSecret, glueQuoted, readsSecret, scan, dropProse, dropProseKeepPaths, RUNS_GUARD_SWITCH, isHarnessFile, normalize } = require('./shell');
 const { writeTargets, writesUnity, unityTarget, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, findGitPushTargets, scanPushSecrets, discardedChanges } = require('./checks');
 const { maskSecrets } = require('./log');
 // A | inside quotes is regex alternation (rg 'a|AI-CLI-Harness.exe'), not a pipe; nested shells are scanned on their own.
@@ -64,6 +64,8 @@ function decide(input, host = 'claude', opts = {}) {
   }
   if (on('secret-read') && ((n.cmd && scan(n.cmd, readsSecret, glueQuoted)) || (n.readPaths || []).some(isSecret)))
     return [ask, `Harness: reading a secret file (.env, private key, credentials) needs explicit user approval for this specific file.${self}`, 'secret-read'];
+  if (on('opaque-exec') && n.cmd && scan(n.cmd, hasOpaqueExec, (c) => c))
+    return [ask, `Harness: this runs code the guard cannot read (eval/iex of a variable or command output, or a download or decoded stream piped into a shell). Show the exact code first and get explicit user approval for this specific command.${self}`, 'opaque-exec'];
   if (on('external-upload') && n.cmd) {
     let details;
     scan(n.cmd, c => (details = uploadDetails(c)), c => c);
