@@ -11,11 +11,19 @@ param()
 # Window choices -> install.ps1 arguments. Kept separate so tests can dot-source this file without a window.
 # A hashtable, not an array: an array splatted into a script in-process binds '-Rules' as a value, not a name.
 # Every choice is passed, off ones too: install.ps1 keeps any option it is not given from the previous install.
-function Get-InstallArgs([string]$Rules, [string[]]$Blocks, [bool]$Strict, [bool]$NoPlugins = $false, [bool]$Pstack = $false) {
+function Get-InstallArgs([string]$Rules, [string[]]$Blocks, [bool]$Strict, [bool]$NoPlugins = $false, [bool]$Pstack = $false, [bool]$StartMenuShortcut = $true, [bool]$DesktopShortcut = $false) {
     # autonomous is for developer rules only (install.ps1 refuses it with basic).
     $b = @($Blocks | Where-Object { $_ -and -not ($_ -eq 'autonomous' -and $Rules -eq 'basic') })
     # pstack: developer rules only.
-    @{ Rules = $Rules; Add = $b -join ','; Strict = $Strict; NoPlugins = $NoPlugins; Pstack = $Pstack -and $Rules -ne 'basic' }
+    $a = @{ Rules = $Rules; Add = $b -join ','; Strict = $Strict; NoPlugins = $NoPlugins; Pstack = $Pstack -and $Rules -ne 'basic' }
+    # Shortcut choices only when the caller made them: install.ps1 keeps the current state otherwise.
+    foreach ($k in 'StartMenuShortcut', 'DesktopShortcut') { if ($PSBoundParameters.ContainsKey($k)) { $a[$k] = $PSBoundParameters[$k] } }
+    $a
+}
+# A shortcut of ours: the file exists and points at AI-CLI-Harness.exe (a same-named one elsewhere is the user's).
+function Test-HarnessShortcut([string]$Lnk) {
+    if (-not (Test-Path -LiteralPath $Lnk)) { return $false }
+    try { [IO.Path]::GetFileName((New-Object -ComObject WScript.Shell).CreateShortcut($Lnk).TargetPath) -eq 'AI-CLI-Harness.exe' } catch { $false }
 }
 # The current install, so a reinstall starts from it.
 function Get-PreviousChoice([string]$HomeDir) {
@@ -39,6 +47,11 @@ function Get-PreviousChoice([string]$HomeDir) {
     $c.LegacyNoPlugins = -not $c.Fresh -and -not ($j -and $j.PSObject.Properties['noPlugins'])
     if ($c.LegacyNoPlugins) { $c.NoPlugins = $true }
     $c.Strict = Test-Path (Join-Path $HomeDir '.claude\harness-strict.json')
+    $real = (Resolve-Path $HomeDir -ErrorAction SilentlyContinue).Path -eq (Resolve-Path $HOME).Path
+    $programs = if ($real -and [Environment]::GetFolderPath('Programs')) { [Environment]::GetFolderPath('Programs') } else { Join-Path $HomeDir 'AppData\Roaming\Microsoft\Windows\Start Menu\Programs' }
+    $desktop = if ($real -and [Environment]::GetFolderPath('Desktop')) { [Environment]::GetFolderPath('Desktop') } else { Join-Path $HomeDir 'Desktop' }
+    $c.StartMenuShortcut = if ($c.Fresh) { $true } else { Test-HarnessShortcut (Join-Path $programs 'AI CLI Harness.lnk') }
+    $c.DesktopShortcut = if ($c.Fresh) { $false } else { Test-HarnessShortcut (Join-Path $desktop 'AI CLI Harness.lnk') }
     $c
 }
 function Format-InstallArgs($a) {
@@ -123,6 +136,9 @@ try {
     $noPlugins.Add_CheckedChanged($syncPstack)
     if ($autoBox) { $autoBox.Add_CheckedChanged($syncPstack) }
     $flow.Controls.AddRange(@($strict, $noPlugins, $pstackBox))
+    $startBox = New-Object Windows.Forms.CheckBox -Property @{ Text = '시작 메뉴 바로가기'; AutoSize = $true; Checked = $prev.StartMenuShortcut }
+    $deskBox = New-Object Windows.Forms.CheckBox -Property @{ Text = '바탕화면 바로가기'; AutoSize = $true; Checked = $prev.DesktopShortcut }
+    $flow.Controls.AddRange(@($startBox, $deskBox))
 
     $btns = New-Object Windows.Forms.FlowLayoutPanel -Property @{ AutoSize = $true; Margin = '0,16,0,0' }
     $ok = New-Object Windows.Forms.Button -Property @{ Text = '설치'; DialogResult = 'OK'; AutoSize = $true }
@@ -136,7 +152,7 @@ try {
 }
 
 if ($result -ne 'OK') { Write-Host '설치를 취소했습니다.'; exit 0 }
-$installArgs = Get-InstallArgs $(if ($rDev.Checked) { 'dev' } else { 'basic' }) @($boxes | Where-Object Checked | ForEach-Object Tag) $strict.Checked $noPlugins.Checked $pstackBox.Checked
+$installArgs = Get-InstallArgs $(if ($rDev.Checked) { 'dev' } else { 'basic' }) @($boxes | Where-Object Checked | ForEach-Object Tag) $strict.Checked $noPlugins.Checked $pstackBox.Checked $startBox.Checked $deskBox.Checked
 Write-Host "install.ps1 $(Format-InstallArgs $installArgs)"
 if ($WhatIfPreference) { exit 0 }
 & (Join-Path $pkg 'install.ps1') @installArgs
