@@ -94,7 +94,9 @@ function Install2($extra) {
 }
 Check ((Install2 '') -eq 0 -and (Test-Path $s2) -and -not (Test-Path $d2)) 'shortcuts a: first install makes the Start menu one only'
 $sc = $wsh.CreateShortcut($s2); $sc.TargetPath = "$t\old\AI-CLI-Harness.exe"; $sc.Save()
-Check ((Install2 '') -eq 0 -and $wsh.CreateShortcut($s2).TargetPath -eq $exe2 -and -not (Test-Path $d2)) 'shortcuts d: plain reinstall retargets the Start menu one, no desktop one'
+$r = Install2 ''
+"  [diag] exit=$r target=$($wsh.CreateShortcut($s2).TargetPath) exe2=$exe2 desk=$(Test-Path $d2)"
+Check ($r -eq 0 -and $wsh.CreateShortcut($s2).TargetPath -eq $exe2 -and -not (Test-Path $d2)) 'shortcuts d: plain reinstall retargets the Start menu one, no desktop one'
 Check ((Install2 '-DesktopShortcut') -eq 0 -and $wsh.CreateShortcut($d2).TargetPath -eq $exe2 -and (Test-Path $s2)) 'shortcuts b: -DesktopShortcut creates the desktop one'
 Check ((Install2 '-StartMenuShortcut:$false -DesktopShortcut:$false') -eq 0 -and -not (Test-Path $s2) -and -not (Test-Path $d2)) 'shortcuts c: both off removes ours'
 Check ((Install2 '') -eq 0 -and -not (Test-Path $s2) -and -not (Test-Path $d2)) 'shortcuts: plain reinstall after removal creates nothing'
