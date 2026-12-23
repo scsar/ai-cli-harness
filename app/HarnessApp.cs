@@ -81,7 +81,7 @@ namespace Harness
     {
         public string Rules;
         public string[] Blocks, Plugins;
-        public bool Strict, Pstack, NoPlugins, Fresh;
+        public bool Strict, Pstack, NoPlugins, Fresh, StartMenuShortcut, DesktopShortcut;
     }
 
     // Runs the harness ps1 scripts in this process. Install logic stays in the scripts.
@@ -219,14 +219,15 @@ namespace Harness
             return new Choice
             {
                 Rules = (string)table["Rules"], Blocks = Strings(table["Blocks"]), Plugins = Strings(table["Plugins"]),
-                Strict = Flag(table["Strict"]), Pstack = Flag(table["Pstack"]), NoPlugins = Flag(table["NoPlugins"]), Fresh = Flag(table["Fresh"])
+                Strict = Flag(table["Strict"]), Pstack = Flag(table["Pstack"]), NoPlugins = Flag(table["NoPlugins"]), Fresh = Flag(table["Fresh"]),
+                StartMenuShortcut = Flag(table["StartMenuShortcut"]), DesktopShortcut = Flag(table["DesktopShortcut"])
             };
         }
 
-        public Hashtable InstallArgs(string rules, string[] blocks, bool strict, bool noPlugins, bool pstack)
+        public Hashtable InstallArgs(string rules, string[] blocks, bool strict, bool noPlugins, bool pstack, bool startMenuShortcut, bool desktopShortcut)
         {
             var table = (IDictionary)Query(ps => ps.AddCommand("Get-InstallArgs").AddArgument(rules).AddArgument(blocks)
-                .AddArgument(strict).AddArgument(noPlugins).AddArgument(pstack))[0].BaseObject;
+                .AddArgument(strict).AddArgument(noPlugins).AddArgument(pstack).AddArgument(startMenuShortcut).AddArgument(desktopShortcut))[0].BaseObject;
             return new Hashtable(table);
         }
 
@@ -296,7 +297,7 @@ namespace Harness
         public string UpdateNoticeText { get { return updateLabel.Text; } }
         private readonly Button firstRecoveryButton;
         private readonly TextBox log;
-        private readonly CheckBox nodeSetup, claudeSetup, strict, keep, caveman, ponytail, pstack;
+        private readonly CheckBox nodeSetup, claudeSetup, strict, keep, startMenu, desktopLink, caveman, ponytail, pstack;
         private readonly ComboBox profile, backups;
         private readonly ListBox foldersList;
         private readonly Dictionary<string, CheckBox> blockBoxes = new Dictionary<string, CheckBox>();
@@ -396,6 +397,8 @@ namespace Harness
             profile.SelectedIndexChanged += (s, e) => { if (profile.SelectedIndex == 1 && !meetingTouched) blockBoxes["meeting"].Checked = true; };
             strict = Box(install, "엄격 모드 · Claude의 비밀 파일 읽기와 강제 push 등 차단", previous.Strict);
             keep = Box(install, "기존 CLAUDE.md의 개인 규칙을 계속 적용", true);
+            startMenu = Box(install, "시작 메뉴에 바로가기 만들기", previous.StartMenuShortcut);
+            desktopLink = Box(install, "바탕화면에 바로가기 만들기", previous.DesktopShortcut);
             Heading(install, "선택 플러그인");
             AddText(install, "선택한 플러그인은 Claude Code와 Codex에 다운로드합니다. Antigravity CLI(agy)에는 공통 규칙과 안전 훅만 적용합니다.");
             var pluginRow = Row(install);
@@ -456,7 +459,7 @@ namespace Harness
 
             tabs.SelectedIndexChanged += (s, e) => { ClearPreview(); installPreview.Visible = tabs.SelectedIndex == 0; };
             profile.SelectedIndexChanged += (s, e) => ClearPreview();
-            foreach (var box in blockBoxes.Values.Concat(new[] { strict, keep, caveman, ponytail, pstack }))
+            foreach (var box in blockBoxes.Values.Concat(new[] { strict, keep, startMenu, desktopLink, caveman, ponytail, pstack }))
                 box.CheckedChanged += (s, e) => { ClearPreview(); RefreshPlannedRules(); };
             nodeSetup.CheckedChanged += (s, e) => { ClearPreview(); RefreshPrerequisites(); };
             claudeSetup.CheckedChanged += (s, e) => { ClearPreview(); RefreshPrerequisites(); };
@@ -594,7 +597,7 @@ namespace Harness
             string rules = profile.SelectedIndex == 1 ? "dev" : "basic";
             bool withPstack = pstack.Checked && rules != "basic";
             var blocks = domainOrder.Where(d => blockBoxes[d].Checked).ToArray();
-            var args = engine.InstallArgs(rules, blocks, strict.Checked, !(selected.Count > 0 || withPstack), withPstack);
+            var args = engine.InstallArgs(rules, blocks, strict.Checked, !(selected.Count > 0 || withPstack), withPstack, startMenu.Checked, desktopLink.Checked);
             args["Yes"] = true;
             args["KeepExistingRules"] = keep.Checked;
             args["Plugins"] = string.Join(",", selected);

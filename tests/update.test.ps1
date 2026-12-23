@@ -56,6 +56,8 @@ $startLnk = "$h\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\AI CLI Har
 $wsh = New-Object -ComObject WScript.Shell
 New-Item -ItemType Directory -Force "$h\Desktop" | Out-Null
 $sc = $wsh.CreateShortcut($deskLnk); $sc.TargetPath = "$t\old\AI-CLI-Harness.exe"; $sc.Save()
+New-Item -ItemType Directory -Force (Split-Path $startLnk) | Out-Null  # the first install above had no exe, so no Start menu shortcut; an update only retargets an existing one
+$sc = $wsh.CreateShortcut($startLnk); $sc.TargetPath = "$t\old\AI-CLI-Harness.exe"; $sc.Save()
 
 # Like the app: no console (a child powershell then writes the OEM code page, even from a UTF-8 terminal) and UTF-8 decoding
 # (HarnessApp sets the private field). The match runs in that host and only ASCII comes back, so this side cannot garble it.
@@ -81,6 +83,24 @@ Check (@($bj.blocks) -contains 'web' -and $bj.noPlugins -eq $true) 'block web an
 Check ((& $stamp) -match 'rules=dev') 'rules dev kept'
 Check (@(Get-ChildItem "$h\.claude\backups" -Directory -Filter 'harness-install-*').Count -ge 2) 'update made a new install backup'
 Check (Test-Path $upd) 'update-harness.ps1 still installed'
+
+# Shortcut options: install.ps1 from the package copy (it has the dummy exe) into a second temp home.
+$h2 = "$t\home2"; New-Item -ItemType Directory -Force "$h2\.claude" | Out-Null
+$s2 = "$h2\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\AI CLI Harness.lnk"; $d2 = "$h2\Desktop\AI CLI Harness.lnk"
+$exe2 = "*\src\ai-cli-harness-9.9.9\AI-CLI-Harness.exe"  # -like: a runner TEMP can be 8.3 (RUNNER~1); WScript gives the long path
+function Install2($extra) {
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "& '$src\install.ps1' -HomeDir '$h2' -Rules dev -Yes -NoPlugins $extra" | Out-Null
+    $LASTEXITCODE
+}
+Check ((Install2 '') -eq 0 -and (Test-Path $s2) -and -not (Test-Path $d2)) 'shortcuts a: first install makes the Start menu one only'
+$sc = $wsh.CreateShortcut($s2); $sc.TargetPath = "$t\old\AI-CLI-Harness.exe"; $sc.Save()
+Check ((Install2 '') -eq 0 -and $wsh.CreateShortcut($s2).TargetPath -like $exe2 -and -not (Test-Path $d2)) 'shortcuts d: plain reinstall retargets the Start menu one, no desktop one'
+Check ((Install2 '-DesktopShortcut') -eq 0 -and $wsh.CreateShortcut($d2).TargetPath -like $exe2 -and (Test-Path $s2)) 'shortcuts b: -DesktopShortcut creates the desktop one'
+Check ((Install2 '-StartMenuShortcut:$false -DesktopShortcut:$false') -eq 0 -and -not (Test-Path $s2) -and -not (Test-Path $d2)) 'shortcuts c: both off removes ours'
+Check ((Install2 '') -eq 0 -and -not (Test-Path $s2) -and -not (Test-Path $d2)) 'shortcuts: plain reinstall after removal creates nothing'
+$sc = $wsh.CreateShortcut($d2); $sc.TargetPath = "$t\other.exe"; $sc.Save()
+Check ((Install2 '-DesktopShortcut:$false') -eq 0 -and (Test-Path $d2) -and $wsh.CreateShortcut($d2).TargetPath -eq "$t\other.exe") 'shortcuts c2: a same-named shortcut to another program is kept'
+Check ((Install2 '-DesktopShortcut') -eq 0 -and $wsh.CreateShortcut($d2).TargetPath -eq "$t\other.exe") 'shortcuts c3: -DesktopShortcut does not take over a same-named shortcut'
 
 if ($fail) { "temp folder kept for inspection: $t"; "$fail check(s) failed"; exit 1 }
 Remove-Item -Recurse -Force $t

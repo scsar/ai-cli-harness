@@ -12,6 +12,7 @@
   .\install.ps1 -NoPlugins     # skip caveman + ponytail and the update check (no GitHub access)
   .\install.ps1 -Strict        # also add Claude's own deny rules (secrets, Unity files, force push) + agy sandbox defaults
   .\install.ps1 -Rules dev -Pstack   # pstack plugin (default for fresh dev/unity unless -NoPlugins; -Pstack:`$false to skip; -Add autonomous always includes it)
+  .\install.ps1 -DesktopShortcut     # also a desktop shortcut (Start menu one: first install only, or -StartMenuShortcut; -StartMenuShortcut:`$false / -DesktopShortcut:`$false remove ours)
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -27,7 +28,9 @@ param(
     [switch]$InstallMissingNode,
     [switch]$InstallMissingClaude,
     [string]$Plugins = 'caveman,ponytail',
-    [switch]$Pstack
+    [switch]$Pstack,
+    [switch]$StartMenuShortcut,
+    [switch]$DesktopShortcut
 )
 $ErrorActionPreference = 'Stop'
 $backupReady = $false
@@ -56,6 +59,7 @@ $prev = $null; $prevBlocks = @(); $prevVer = $null; $prevRules = $null
 $bj = Join-Path $HomeDir '.claude\harness-blocks.json'
 if (Test-Path $bj) { try { $prev = [IO.File]::ReadAllText($bj) | ConvertFrom-Json; $prevBlocks = @($prev.blocks) } catch { } }
 $bm = Join-Path $HomeDir '.claude\CLAUDE.base.md'
+$firstInstall = -not (Test-Path $bm)
 if (Test-Path $bm) {
     $first = [IO.File]::ReadAllText($bm) -split "`n" | Select-Object -First 1
     if ($first -match 'ai-cli-harness v(\S+)') { $v = $null; if ([version]::TryParse($Matches[1], [ref]$v)) { $prevVer = $v } }
@@ -437,19 +441,37 @@ Save-CreatedFiles
 
 # Shortcuts: the app lives deep in harness-package\<version>; keep a Start menu entry on the newest one.
 $appExe = Join-Path $pkg 'AI-CLI-Harness.exe'
-if (Test-Path -LiteralPath $appExe) {
+if (Test-Path -LiteralPath $pkg) {
     $name = 'AI CLI Harness.lnk'  # ASCII: WScript.Shell cannot save a name outside the ANSI code page (non-Korean Windows)
     # The real home asks Windows: the desktop may be redirected (OneDrive). A temp home (tests) uses its own folders.
     $programs = Join-Path $HomeDir 'AppData\Roaming\Microsoft\Windows\Start Menu\Programs'
     $desktop = Join-Path $HomeDir 'Desktop'
     if ($realHome -and [Environment]::GetFolderPath('Programs')) { $programs = [Environment]::GetFolderPath('Programs') }
     if ($realHome -and [Environment]::GetFolderPath('Desktop')) { $desktop = [Environment]::GetFolderPath('Desktop') }
-    $links = @(Join-Path $programs $name)
-    $desk = Join-Path $desktop $name
-    # Retarget only one of ours; never create one on the desktop, never take over a user's own shortcut.
-    $deskTarget = if (Test-Path -LiteralPath $desk) { try { (New-Object -ComObject WScript.Shell).CreateShortcut($desk).TargetPath } catch { '' } }
-    if ($deskTarget -and [IO.Path]::GetFileName($deskTarget) -eq 'AI-CLI-Harness.exe') { $links += $desk }
-    foreach ($lnk in $links) {
+    # Given: create/retarget (true) or remove ours (false). Not given: retarget an existing one of ours; the Start menu
+    # one is also created on a first install. Never take over or remove a user's own shortcut.
+    $wanted = @(
+        @{ Lnk = Join-Path $programs $name; Param = 'StartMenuShortcut'; Default = $firstInstall }
+        @{ Lnk = Join-Path $desktop $name; Param = 'DesktopShortcut'; Default = $false }
+    )
+    foreach ($w in $wanted) {
+        $lnk = $w.Lnk
+        $ours = $false
+        if (Test-Path -LiteralPath $lnk) {
+            $t = try { (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath } catch { '' }
+            $ours = [bool]$t -and [IO.Path]::GetFileName($t) -eq 'AI-CLI-Harness.exe'
+        }
+        $given = $PSBoundParameters.ContainsKey($w.Param)
+        $want = if ($given) { [bool]$PSBoundParameters[$w.Param] } else { $ours -or $w.Default }
+        if (-not $want) {
+            if ($given -and $ours) {
+                if (-not $PSCmdlet.ShouldProcess($lnk, 'remove shortcut')) { "  바로가기 제거할 곳: $lnk"; continue }
+                try { Remove-Item -LiteralPath $lnk -Force -ErrorAction Stop; "  바로가기 제거: $lnk" } catch { Write-Warning "바로가기를 지우지 못했습니다 ($lnk): $($_.Exception.Message)" }
+            }
+            continue
+        }
+        if ((Test-Path -LiteralPath $lnk) -and -not $ours) { Write-Warning "같은 이름의 다른 바로가기가 있어 그대로 둡니다: $lnk"; continue }
+        if (-not (Test-Path -LiteralPath $appExe)) { continue }  # a source checkout has no exe; removing above still applies
         if (-not $PSCmdlet.ShouldProcess($lnk, "shortcut to $appExe")) { "  바로가기 만들 곳: $lnk"; continue }
         try {
             New-Item -ItemType Directory -Force (Split-Path $lnk) | Out-Null
