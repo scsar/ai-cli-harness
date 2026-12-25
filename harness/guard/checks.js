@@ -434,7 +434,7 @@ const COMMIT_SECRET_PATTERNS = [
   ['aws-key', /\bAKIA[0-9A-Z]{16}\b/],
   ['google-api-key', /\bAIza[0-9A-Za-z_-]{35}\b/],
   ['jwt', /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/],
-  ['url-credentials', /[a-z][a-z0-9+.-]*:\/\/[^\s/:@"'`]+:[^\s/@"'`]+@/i],
+  ['url-credentials', /[a-z][a-z0-9+.-]*:\/\/[^\s/:@"'`]+:[^\s/@"'`]{4,}@/i],
 ];
 
 function hasGitRepo(dir) {

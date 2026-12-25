@@ -1211,6 +1211,18 @@ for (const [menu, protectedCall] of [['File/Save', false], ['File/Save As...', f
       // A key in a commit message only.
       git('commit', '-q', '--allow-empty', '-m', `token ${fakeKey}`);
       assert.match(push('git push')?.[1] || '', /commit message \(aws-key\)/);
+      git('push', '-q', 'origin', 'HEAD:main');
+      // URL credentials: a password under 4 characters is a test placeholder, a longer one counts.
+      const commitUrl = (password) => {
+        fs.writeFileSync(path.join(repo, 'a.js'), `proxy = "http://u:${password}` + '@proxy:8080"\n');
+        git('add', '.');
+        const staged = push('git commit -m proxy');
+        git('commit', '-qm', 'proxy');
+        return [staged, push('git push origin HEAD')];
+      };
+      assert.deepStrictEqual(commitUrl('p'), [null, null], 'placeholder password');
+      assert.deepStrictEqual(commitUrl('abc'), [null, null], '3-character password');
+      for (const res of commitUrl('abcd')) assert.match(res?.[1] || '', /a\.js \(url-credentials\)/);
       assert.strictEqual(push('git push', base), null, 'outside a repo: cannot decide, allowed');
     } finally {
       fs.rmSync(base, { recursive: true, force: true });
