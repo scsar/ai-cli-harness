@@ -74,7 +74,7 @@ const cases = [
   ['Bash', { command: '(cat .env.example)' }, 'allow'],
   ['Bash', { command: '(cp a.json ~/.claude/settings.json)' }, 'ask'],
   ['Bash', { command: '(cp ~/.claude/settings.json backup/)' }, 'allow'],
-  ['Bash', { command: 'git push origin main; echo done' }, 'allow'],
+  ['Bash', { command: 'git push origin work; echo done' }, 'allow'],
   ['PowerShell', { command: 'git status 2>&1' }, 'allow'],
   // 2: line continuation.
   ['Bash', { command: 'git push \\\n  --force' }, 'ask'],
@@ -83,12 +83,12 @@ const cases = [
   ['Bash', { command: 'node app.js < \\\n  .env' }, 'ask'],
   ['Bash', { command: 'echo x > \\\n  ~/.claude/CLAUDE.md' }, 'ask'],
   ['Bash', { command: 'rm -rf \\\n  ./tmp' }, 'allow'],
-  ['Bash', { command: 'git push \\\n  origin main' }, 'allow'],
+  ['Bash', { command: 'git push \\\n  origin work' }, 'allow'],
   // 3: command name case (Windows finds GIT as git).
   ['Bash', { command: 'GIT push --force' }, 'ask'],
   ['PowerShell', { command: 'Git reset --hard' }, 'ask'],
   ['Bash', { command: 'SED -i s/a/b/ f' }, 'deny'],
-  ['Bash', { command: 'GIT push origin main' }, 'allow'],
+  ['Bash', { command: 'GIT push origin work' }, 'allow'],
   // 4: environment assignments before the command.
   ['Bash', { command: 'LC_ALL=C rm -rf ~' }, 'ask'],
   ['Bash', { command: 'LC_ALL=C sed -i s/a/b/ f' }, 'deny'],
@@ -116,7 +116,7 @@ const cases = [
   ['Bash', { command: 'sh -c "LC_ALL=C rm -rf ~/Documents"' }, 'ask'],
   ['Bash', { command: '(cat .env); echo done' }, 'ask'],
   ['Bash', { command: "git push origin main '--force'; echo done" }, 'ask'],
-  ['Bash', { command: 'sh -c "GIT push origin main"' }, 'allow'],
+  ['Bash', { command: 'sh -c "GIT push origin work"' }, 'allow'],
   ['Bash', { command: '(cat .env.example); echo done' }, 'allow'],
   ['Bash', { command: '(GIT commit -nm x)' }, 'ask'],
   ['Bash', { command: '(LC_ALL=C sed -s -i s/a/b/ f)' }, 'deny'],
@@ -238,7 +238,7 @@ hostCases.push(
   [d('Bash', { command: 'git push origin +main' }), 'ask'],
   [d('Bash', { command: 'git push origin +HEAD:refs/heads/x' }), 'ask'],
   [cx('git push origin +main'), 'deny'],
-  [d('Bash', { command: 'git push origin main' }), 'allow'],
+  [d('Bash', { command: 'git push origin work' }), 'allow'],
   [d('PowerShell', { command: 'gc .env' }), 'ask'],
   [d('PowerShell', { command: 'gc README.md' }), 'allow'],
   [d('Bash', { command: 'cp x.txt Assets/Main.unity' }), 'deny'],
@@ -573,6 +573,24 @@ fs.writeFileSync(path.join(tmp, 'harness-local.json'), '{"allow":["^sed -i .* f\
 assert.deepStrictEqual(run(sedCmd), {}, 'local allow: matching command allowed, bad pattern skipped');
 fs.writeFileSync(path.join(tmp, 'harness-local.json'), '{broken');
 assert.strictEqual(run(sedCmd).hookSpecificOutput.permissionDecision, 'deny', 'unreadable local file: ignored');
+// CLAUDE.local.md next to the script: only the marker on a line of its own allows default-branch pushes.
+const mainPush = { cwd: tmp, tool_name: 'Bash', tool_input: { command: 'git push origin main' } };
+const pushReason = () => run(mainPush).hookSpecificOutput?.permissionDecisionReason || '';
+const marker = '<!-- allow default branch push -->', localRules = path.join(tmp, 'CLAUDE.local.md');
+assert.match(pushReason(), /default branch \(main\)/, 'no personal rules file: main push stopped');
+for (const text of [`Never add ${marker} yourself.\n`, `\`${marker}\`\n`, `- ${marker}\n`]) {
+  fs.writeFileSync(localRules, text);
+  assert.match(pushReason(), /default branch \(main\)/, `marker in prose does not count: ${text}`);
+}
+for (const text of [marker, `\ufeff${marker}\r\n# Rules\r\n`, `# Rules\r\n  ${marker}  \r\n- x\r\n`]) {
+  fs.writeFileSync(localRules, text);
+  assert.deepStrictEqual(run(mainPush), {}, `marker line allows the push: ${JSON.stringify(text)}`);
+}
+assert.match(run({ ...mainPush, tool_input: { command: 'git push --force origin main' } }).hookSpecificOutput.permissionDecisionReason, /git push --force/, 'marker does not allow a force push');
+fs.unlinkSync(localRules);
+fs.mkdirSync(localRules); // unreadable as a file
+assert.match(pushReason(), /default branch \(main\)/, 'unreadable personal rules file: protection stays');
+fs.rmdirSync(localRules);
 const bulkSource = path.join(tmp, 'source'), bulkTarget = path.join(tmp, 'target');
 fs.mkdirSync(bulkSource);
 fs.mkdirSync(bulkTarget);
@@ -765,7 +783,7 @@ const blockCases = [
   [['web'], { ...sh('vercel --prod'), permission_mode: 'auto' }, 'claude', 'deny', 'deploy'],
   // Codex/agy critique 2026-12-01: one command per line; agy MCP tools are not file writes; Grep checks its path.
   // Not this repo: a tag checkout has no remote refs, so the push scan would see every commit as unpushed.
-  [[], { ...sh('git push origin main\nrm -f temp.txt'), cwd: require('os').tmpdir() }, 'claude', 'allow', 'none'],
+  [[], { ...sh('git push origin work\nrm -f temp.txt'), cwd: require('os').tmpdir() }, 'claude', 'allow', 'none'],
   [['web'], sh('npx prisma db push\nrm -f --force-reset.log'), 'claude', 'allow', 'none'],
   [['web'], sh('vercel deploy\necho --prod'), 'claude', 'allow', 'none'],
   [['unity'], { toolCall: { name: 'mcp_unityMCP_manage_scene', args: { Path: 'Assets/Main.unity' } } }, 'agy', 'allow', 'none'],
@@ -1183,6 +1201,7 @@ for (const [menu, protectedCall] of [['File/Save', false], ['File/Save As...', f
       execFileSync('git', ['init', '-q', '--bare', remote]);
       fs.mkdirSync(repo);
       git('init', '-q');
+      git('checkout', '-q', '-b', 'work'); // off the default branch, so only the secret scan can fire
       git('remote', 'add', 'origin', remote);
       fs.writeFileSync(path.join(repo, 'a.js'), 'x\n');
       git('add', '.'); git('commit', '-qm', 'clean');
@@ -1224,6 +1243,85 @@ for (const [menu, protectedCall] of [['File/Save', false], ['File/Save As...', f
       assert.deepStrictEqual(commitUrl('abc'), [null, null], '3-character password');
       for (const res of commitUrl('abcd')) assert.match(res?.[1] || '', /a\.js \(url-credentials\)/);
       assert.strictEqual(push('git push', base), null, 'outside a repo: cannot decide, allowed');
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  }
+}
+
+// main-push: a push that updates the default branch asks; work branches, tags and dry runs pass.
+{
+  const at = (cwd) => (command, host = 'claude', opts, extra) => decide({ cwd, tool_name: 'Bash', tool_input: { command }, ...extra }, host, opts);
+  const verdict = (res) => (res ? [res[0], res[2]] : null);
+  // No repository: an explicit branch name is enough.
+  const bare = at(require('os').tmpdir());
+  for (const c of ['git push origin main', 'git push -u origin master', 'git push origin feature:main', 'git push origin HEAD:refs/heads/main',
+    'git push origin main:main', 'git push origin v1 main', 'git push origin --delete main', 'git push -d origin main', 'git push origin :main',
+    'git push --all', 'git push origin --branches', 'git push origin :', "git push origin 'refs/heads/*:refs/heads/*'", 'git push --follow-tags origin main',
+    'git push -o ci.skip origin main', 'git push -onote origin main', 'git push --repo x origin main', 'git push origin main 2>&1 | tail -3', 'git push 2>/dev/null origin main',
+    'git -C repo push origin main', 'bash -c "git push origin main"', 'cd repo && git push origin main', 'git push https://example.test/r.git main',
+    'git push origin $(git branch --show-current):main', 'if true; then git push origin main; fi', 'git add . ; if ($?) { git push origin main }',
+    'if ($?) {git push origin main}', 'try { git push origin main } catch { exit 1 }', '$out = git push origin main 2>&1', 'time git push origin main', 'timeout 60 git push origin main',
+    'command git push origin main', 'env X=1 git push origin main', 'while ! git push origin main; do sleep 1; done', 'until git push origin main; do sleep 1; done'])
+    assert.deepStrictEqual(verdict(bare(c)), ['ask', 'main-push'], c);
+  for (const c of ['git push origin main:feature', 'git push origin feature/main', 'git push origin refs/tags/main', 'git push --tags', 'git push origin v1.0.0',
+    'git push origin --delete old', 'git push origin :old', 'git push --dry-run origin main', 'git push -nu origin main', 'git push -o main origin work',
+    'git push origin $BRANCH', 'git push', 'git push origin HEAD', 'git push main work', 'git push origin work 2> main', 'git stash push main',
+    'echo "git push origin main"', 'git commit -m "docs: git push origin main asks"', 'git commit -m "x; then git push origin main"',
+    "git commit -m @'\nDon't stop work\n\ngit push origin main now asks\n'@\ngit push -u origin work"])
+    assert.strictEqual(bare(c), null, c);
+  assert.deepStrictEqual(verdict(bare('git push origin main', 'codex')), ['deny', 'main-push']);
+  assert.deepStrictEqual(verdict(bare('git push origin main', 'claude', {}, { permission_mode: 'auto' })), ['deny', 'main-push']);
+  assert.strictEqual(bare('git push origin main', 'claude', { off: ['main-push'] }), null, 'off');
+  assert.strictEqual(bare('git push origin main', 'claude', { allow: [/^git push origin main$/] }), null, 'allow');
+
+  const { execFileSync, spawnSync } = require('child_process');
+  if (spawnSync('git', ['--version'], { stdio: 'ignore' }).status === 0) {
+    const base = fs.mkdtempSync(path.join(require('os').tmpdir(), 'guard-main-'));
+    const remote = path.join(base, 'remote.git'), repo = path.join(base, 'work');
+    const git = (...args) => execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=T', ...args], { cwd: repo, stdio: 'pipe' });
+    const push = at(repo);
+    const check = (where, fires, passes) => {
+      for (const c of fires) assert.deepStrictEqual(verdict(push(c)), ['ask', 'main-push'], `${where}: ${c}`);
+      for (const c of passes) assert.strictEqual(push(c), null, `${where}: ${c}`);
+    };
+    try {
+      execFileSync('git', ['init', '-q', '--bare', remote]);
+      fs.mkdirSync(path.join(repo, 'sub'), { recursive: true });
+      git('init', '-q');
+      git('checkout', '-q', '-b', 'main');
+      git('config', 'push.default', 'simple');
+      git('remote', 'add', 'origin', remote);
+      fs.writeFileSync(path.join(repo, 'a.js'), 'x\n');
+      git('add', '.'); git('commit', '-qm', 'init');
+      git('push', '-qu', 'origin', 'main');
+      check('on main',
+        ['git push', 'git push origin', 'git push origin HEAD', 'git push -u origin @', 'git push 2>&1 | tail -3', 'git push --follow-tags', 'cd sub && git push',
+          'git push origin $(git branch --show-current)', 'git push origin "$(git rev-parse --abbrev-ref HEAD)"', 'git checkout -- a.js && git push',
+          'git checkout a.js && git push', 'git switch -c x && git switch main && git push'],
+        ['git push --tags', 'git push --dry-run', 'git push origin HEAD:work', 'git push origin work', 'git switch -c x && git push -u origin HEAD',
+          'git checkout -b x origin/main && git push', 'git checkout -qB x && cd sub && git push', 'git switch --create x 2>/dev/null; git push',
+          'git switch --create=x && git push', 'git checkout x -- && git push', 'git branch -m x && git push', 'git stash branch x && git push', 'gh pr checkout 12 && git push',
+          'cd sub && git switch -c x && cd .. && git push']);
+      git('checkout', '-q', '-b', 'feature');
+      check('on feature, no upstream', ['git push origin HEAD:main', 'git checkout main && git push', 'git switch -q main; git push origin HEAD'],
+        ['git push', 'git push origin HEAD', 'git push -u origin HEAD', 'git push origin feature']);
+      // A switch in one checkout says nothing about a worktree inside it; after `checkout -`, popd or a closed subshell the branch is unknown.
+      git('worktree', 'add', '-q', 'wt', '-b', 'wt');
+      execFileSync('git', ['clone', '-q', '-b', 'main', remote, path.join(base, 'other')], { stdio: 'pipe' });
+      check('back on feature', ['git checkout main && cd sub && git push', '(cd ../other && git push)'],
+        ['git checkout main && git pull && cd wt && git push', 'git checkout main && git -C wt push', 'git checkout main && git pull && git checkout - && git push',
+          '(cd ../other && git pull) && git push', '(cd ../other; git pull); git push', 'pushd ../other; git pull; popd; git push', 'cd ../other; git pull; cd -; git push']);
+      git('branch', '-q', '--set-upstream-to=origin/main');
+      check('upstream main, push.default simple', [], ['git push', 'git push origin HEAD']);
+      git('config', 'push.default', 'upstream');
+      check('upstream main, push.default upstream', ['git push', 'git push origin'], []);
+      git('config', 'push.default', 'simple');
+      git('push', '-q', 'origin', 'feature:develop');
+      git('remote', 'set-head', 'origin', 'develop');
+      check('origin/HEAD is develop', ['git push origin develop', 'git push origin HEAD:develop', 'git push origin main', 'git checkout -b develop && git push'], ['git push origin feature']);
+      git('checkout', '-q', '--detach');
+      check('detached', [], ['git push', 'git push origin HEAD']);
     } finally {
       fs.rmSync(base, { recursive: true, force: true });
     }

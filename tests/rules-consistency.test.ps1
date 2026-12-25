@@ -37,6 +37,12 @@ foreach ($p in $consent.Keys) {
     }
 }
 
+# Work-branch pushes are free, the default branch is not; body and reminder agree.
+foreach ($f in 'CLAUDE.dev.md', 'harness-reminder.dev.md') {
+    Check ($src[$f] -match 'without asking' -and $src[$f] -match 'work branch' -and $src[$f] -notmatch 'Commit or push only when') "$f : work branches push freely"
+}
+Check ($src['CLAUDE.dev.md'] -match 'Ask first for the default branch') 'CLAUDE.dev.md : the default branch asks first'
+
 # Collaborative dev with pstack still delegates code work like poteto-mode; body and reminder both say so.
 foreach ($f in 'CLAUDE.dev.md', 'harness-reminder.dev.md') {
     Check ($src[$f] -match 'poteto-mode` playbook' -and $src[$f] -match 'pstack:poteto-agent') "$f : pstack delegation in collaborative mode"

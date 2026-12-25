@@ -12,7 +12,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
 | AI가 PowerShell `>`나 `Set-Content`로 파일을 써서 **한글 주석이 깨지는** 경우 | 실행 전에 막고, 편집 도구로 다시 쓰도록 안내합니다 |
 | Git Bash `sed -i`가 **CRLF를 LF로 바꿔서** diff가 파일 전체로 번지는 경우 | 실행 전에 막습니다 |
 | AI가 Unity `.prefab`, `.meta`를 직접 고쳐 **에셋 참조가 깨지는** 경우 | `unity` 분야를 설치하면 실행 전에 막습니다 |
-| 묻지도 않고 `git push --force`, `reset --hard`를 실행하는 경우 | 확인 창을 띄우거나 막습니다 |
+| 묻지도 않고 `main`에 push하거나 `git push --force`, `reset --hard`를 실행하는 경우 | 확인 창을 띄우거나 막습니다 |
 | AI가 `.env`나 SSH 키를 읽어서 **비밀번호가 대화에 그대로 드러나는** 경우 | 읽기 전에 확인 창을 띄우거나 막습니다 |
 | AI가 훅 설정이나 규칙 파일을 고쳐 **안전 훅을 스스로 꺼 버리는** 경우 | 확인 창을 띄우거나 막습니다 |
 
@@ -47,7 +47,7 @@ Claude Code, Codex, Antigravity CLI(agy) 세 도구에 **같은 작업 규칙**�
    | `web` | 웹 개발 | 비밀 값을 브라우저에 노출되는 환경 변수에 넣지 않습니다. DB 작업 전에는 어느 DB에 연결되어 있는지 먼저 확인하고, 이미 적용된 마이그레이션은 고치지 않습니다. 수정한 뒤에는 실행 중인 앱에서 직접 확인합니다 | DB 초기화나 `DROP TABLE`, 운영 배포나 패키지 배포 전에 확인을 받습니다 |
    | `data` | 데이터 분석, 머신러닝 | 원본 데이터는 읽기만 하고, 분석 전에 데이터 형태부터 확인합니다. 데이터를 합치기 전후로 행 수를 비교하고, 전처리 전에 학습용과 검증용 데이터를 나눕니다. 노트북은 새 커널에서 처음부터 다시 실행해 봅니다 | 기존 CSV·TSV·Parquet에 결과를 덮어쓰기 전에 확인합니다(`data-overwrite`) |
    | `unity` | Unity 개발 | 씬과 프리팹은 직접 고치지 않고, unityMCP를 쓰는 방법 등을 따릅니다 | `.unity`, `.prefab`, `.asset`, `.meta`를 직접 고치려고 하면 막습니다 |
-   | `autonomous` | 자율형 진행 (개발자용만) | 되돌릴 수 있는 로컬 작업은 먼저 하고 결과를 보여줍니다. 지우기, 배포, 외부 전송, 훅·권한 변경은 그대로 먼저 묻습니다. 계획 승인 규칙 대신 들어갑니다. 검토 지적은 확인해서 바로 고치고, 막힌 일은 기록한 뒤 다음 일로 넘어가며, 질문은 마지막 보고에 모읍니다. 커밋은 작업 브랜치에만 하고 push·PR은 먼저 묻습니다. 안전 훅이 막으면 다른 방법으로 우회하지 않고 '막힘'으로 기록합니다. 고르면 `meeting`은 자동으로 켜지지 않고, pstack 플러그인이 함께 설치됩니다(Claude만) | 없음 (안전 훅은 그대로) |
+   | `autonomous` | 자율형 진행 (개발자용만) | 되돌릴 수 있는 로컬 작업은 먼저 하고 결과를 보여줍니다. 지우기, 배포, 외부 전송, 훅·권한 변경은 그대로 먼저 묻습니다. 계획 승인 규칙 대신 들어갑니다. 검토 지적은 확인해서 바로 고치고, 막힌 일은 기록한 뒤 다음 일로 넘어가며, 질문은 마지막 보고에 모읍니다. 커밋과 push는 작업 브랜치에만 하고 `main` push·PR·머지는 먼저 묻습니다. 안전 훅이 막으면 다른 방법으로 우회하지 않고 '막힘'으로 기록합니다. 고르면 `meeting`은 자동으로 켜지지 않고, pstack 플러그인이 함께 설치됩니다(Claude만) | 없음 (안전 훅은 그대로) |
    | `meeting` | 긴 작업 (개발자용을 고르면 자동으로 체크) | 대화가 길어지거나 방향이 바뀔 때 멈추고 목표, 한 일, 남은 결정을 짧게 정리해 묻습니다("회의") | 없음 |
 
 3. **Strict 모드**: Claude 자체 차단 규칙을 한 겹 더 겁니다(아래 "엄격 모드" 참고).
@@ -135,9 +135,10 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
 | AI의 말투나 일하는 방식을 바꾸고 싶다 (예: "회의는 하지 마", "답은 더 자세히") | Claude에게 **"내 규칙에 ○○ 추가해줘"**라고 말한 뒤, `점검하기.bat`을 더블클릭합니다 |
 | 매번 상기시킬 말을 넣고 싶다 | Claude에게 **"매번 알려주는 규칙에 ○○ 추가해줘"**라고 말합니다. 다음 질문부터 적용됩니다 |
 | 안전장치가 내 일을 자꾸 막는다 | `안전장치-설정하기.bat`을 더블클릭하고, 끌 안전장치의 번호를 고릅니다. 최근 7일 동안 몇 번 막았는지도 보여줍니다 |
+| 혼자 개발해서 `main`에 바로 push하고 싶다 | Claude에게 **"`main` push 허용해줘"**라고 말합니다. `CLAUDE.local.md`에 `<!-- allow default branch push -->` 줄과 허용 규칙을 추가하며, 그 줄을 지우면 다시 막습니다 |
 | 원래대로 돌리고 싶다 | Claude에게 "내 규칙에서 ○○ 지워줘"라고 하거나, `안전장치-설정하기.bat`에서 다시 켭니다 |
 
-> **안전장치는 본인이 끄는 것을 전제로 합니다.** AI가 스스로 안전장치를 끄지 못하도록, `안전장치-설정하기.bat`·`AI-CLI-Harness.exe`와 그 설정 파일은 AI가 실행하거나 고치려고 하면 막힙니다. 다만 안전 훅이 알아보는 명령과 경로만 막으므로 완전한 잠금은 아닙니다. 끈 안전장치는 더 이상 막아 주지 않으니, 무엇을 막는지 모르겠다면 끄지 마세요.
+> **안전장치는 본인이 끄는 것을 전제로 합니다.** AI가 스스로 안전장치를 끄지 못하도록, `안전장치-설정하기.bat`·`AI-CLI-Harness.exe`와 그 설정 파일은 AI가 실행하거나 고치려고 하면 막힙니다. 예외는 `main-push`입니다. AI도 고칠 수 있는 `CLAUDE.local.md`로 풀며, 사용자가 요청할 때만 추가하도록 규칙으로 정해 두었습니다. 다만 안전 훅이 알아보는 명령과 경로만 막으므로 완전한 잠금은 아닙니다. 끈 안전장치는 더 이상 막아 주지 않으니, 무엇을 막는지 모르겠다면 끄지 마세요.
 
 #### 고급: 직접 파일로 바꾸기
 
@@ -181,6 +182,7 @@ Claude에게 말로 부탁하는 것이 가장 쉽습니다. 예를 들어 "작�
 | 훅 | 확인하는 상황과 추천 분야 |
 |---|---|
 | `git-risky` | 공통. 강제 push, `reset --hard`, 커밋하지 않은 작업을 버리는 명령(`clean -f`, `stash drop`, `branch -D` 등) 같은 되돌리기 어려운 Git 작업 전에 확인합니다. |
+| `main-push` | 공통. `main`, `master`나 원격의 기본 브랜치로 push하기 전에 확인합니다. 작업 브랜치와 태그 push는 통과합니다. 확인 창이 없는 Claude auto mode와 Codex, agy에서는 거부하므로, 혼자 개발하며 `main`에 바로 올린다면 Claude에게 "`main` push 허용해줘"라고 말하세요. 설정 메뉴에는 없고 `CLAUDE.local.md`로 풉니다. |
 | `unity-file` | Unity 분야. 씬·프리팹·메타 파일 직접 편집을 차단합니다. `Assets` 밖의 임시·`_ai`·백업 폴더로 복사해 두는 것은 막지 않습니다. |
 | `unity-scene-change` | Unity 분야. Unity MCP에서 씬 전환·닫기, 씬 간 오브젝트 이동, 자동 복구 전에 확인합니다. 계층 조회, 씬 화면 확인, additive 로드, 저장, 활성 씬 변경은 통과합니다. |
 | `db-destructive`, `deploy` | 웹 분야. DB 초기화, 테이블 제거, 운영 배포, 패키지 게시 전에 확인합니다. |
@@ -252,6 +254,7 @@ powershell -ExecutionPolicy Bypass -File $HOME\.claude\sync-harness.ps1 -Rebuild
 | DB를 초기화하거나 지우는 명령: `prisma migrate reset`, `db push --force-reset`, `supabase db reset`, `manage.py flush`, `rails db:drop`, `alembic downgrade base`, `dropdb`, 그리고 DB 프로그램(`psql`, `mysql`, `sqlite3` 등)으로 실행하는 `DROP TABLE`·`TRUNCATE TABLE`(독립된 `--dry-run` 플래그는 허용합니다). **`web` 분야를 골랐을 때만** | 데이터가 사라집니다 | 확인 창 | 거부 |
 | 운영 배포나 공개: `vercel --prod`, `netlify deploy --prod`, `wrangler deploy`, `fly deploy`, `firebase deploy`, `npm publish`, `terraform apply`·`destroy`, `cdk deploy` 등(독립된 `--dry-run` 플래그는 허용합니다). 큰따옴표 안의 `"$(vercel --prod)"`나 `x=$(npm publish)`처럼 실제로 실행되는 경우도 확인합니다. **`web` 분야를 골랐을 때만** | 되돌리기 어렵고 외부에 바로 반영됩니다 | 확인 창 | 거부 |
 | `git push --force`(`+브랜치` 형태 포함), `reset --hard`, `--no-verify`, `--no-gpg-sign` | 되돌리기 어렵습니다 | 확인 창 | 거부 |
+| 기본 브랜치(`main`, `master`, 원격의 기본 브랜치)로 가는 `git push`. `HEAD:main`, `--all`, `main`에서 인자 없이 실행한 `git push`, 기본 브랜치 삭제도 포함합니다(작업 브랜치, 태그, `--dry-run`은 허용) | 검토 없이 공용 브랜치가 바뀝니다 | 확인 창 | 거부 |
 | 커밋하지 않은 작업을 버리는 Git 명령: `git clean -f`, `git stash drop/clear`, `git branch -D`, `git checkout/switch -f`, `git worktree remove --force`, 변경이 있는 파일의 `git restore`·`git checkout -- <경로>` (변경 없는 파일과 `--staged`만은 허용) | 저장하지 않은 작업이 사라집니다 | 확인 창 | 거부 |
 | 하네스 자신의 파일을 고치거나 지우는 것: 훅 설정(`.claude/settings*.json`(프로젝트 폴더 포함), `.codex/hooks.json`·`config.toml`, `.gemini/config/hooks.json`, `.gemini/antigravity-cli/settings.json`), 사용자 폴더의 `guard-hook.js`·`harness-reminder.*`·`update-harness.ps1`·`CLAUDE.md`·`AGENTS.md`·`GEMINI.md` 등. 편집 도구와 `>`·`cp`·`mv`·`rm`·`Remove-Item`이 대상이며, 읽기와 밖으로 백업 복사는 괜찮습니다. 내 규칙(`CLAUDE.local.md`)은 막지 않습니다 | AI가 훅을 끄거나 규칙을 지우면 나머지 보호가 모두 사라집니다 | 확인 창 | 거부 |
 | 비밀 파일 읽기 (`.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `credentials*.json`, `.npmrc`, `.pypirc`) | 키나 비밀번호가 대화에 드러납니다 | 확인 창 | 거부 |

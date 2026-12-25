@@ -667,4 +667,66 @@ function scanPushSecrets(dir) {
   return { status: findings.length ? 'findings' : 'clean', findings, rules: ruleCount };
 }
 
-module.exports = { writeTargets, writesUnity, unityTarget, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, findGitPushTargets, scanPushSecrets, discardedChanges };
+// The default branch a `git push` would update, or ''. What it cannot tell (no repo, detached HEAD, $var) passes: it prevents accidents, it is no sandbox.
+// shortcut: remote.<name>.push, push.default=matching, `git subtree push` and a switch outside a nested shell are not followed.
+function defaultBranchPush(command, paths) {
+  const text = command
+    .replace(/@(['"])\r?\n[\s\S]*?\n\1@/g, '""') // PowerShell here-string: an apostrophe inside would end the quote early
+    .replace(/"?\$?\(\s*git\s+(?:branch\s+--show-current|rev-parse\s+--abbrev-ref\s+HEAD)\s*[;)]"?/g, 'HEAD')
+    // gitCalls wants git at the start of a command: `then git push`, `if ($?) { git push }`, `timeout 60 git push`.
+    .replace(/\{(?=git\s)/g, '{ ')
+    .replace(/(^|[;&|\n]\s*)(?:(?:[{!]|then|else|do|try|while|until|if|time|command|sudo|nohup|timeout\s+\S+|env(?:\s+\w+=\S+)*|\$\w+\s*=)\s+)+(?=git\s)/g, '$1').replace(/\s?\}(?=\s|$)/g, ' ;');
+  // After these the folder or branch is unknown, and unknown passes. The guard's normalizer turns the `)` of a subshell into ` ;`.
+  const lost = /\bgh\s+pr\s+checkout\b|\bpopd\b|\bPop-Location\b|\b(?:cd|sl|Set-Location)\s+-(?=[\s;&|]|$)|\(\s*(?:cd|pushd)\s[^()]*\s;\s*(?:&&|\|\||;|\n)\s*git\b/i.test(text);
+  const switches = []; // branches earlier calls in this command switch to, latest first
+  for (const { dir, args, i } of gitCalls(text, paths)) {
+    const sub = args[i];
+    const rest = args.slice(i + 1).filter((a, k, all) => !/^[\d*]*[<>]/.test(a) && !/^[\d*]*[<>]+$/.test(all[k - 1] || '')); // no redirects
+    if (sub === 'switch' || sub === 'checkout') {
+      const create = rest.findIndex(a => /^(?:-[a-zA-Z]*[cCbB]|--create|--force-create)$/.test(a));
+      const attached = rest.map(a => a.match(/^--(?:force-)?create=(.+)$/)?.[1]).find(Boolean);
+      const plain = rest.filter(a => !a.startsWith('-'));
+      const hasPaths = rest.includes('--') && rest.indexOf('--') < rest.length - 1;
+      if (attached || rest.includes('-')) switches.unshift({ dir, branch: attached || '' });
+      else if (create >= 0) switches.unshift({ dir, branch: rest[create + 1] || '' });
+      else if (plain.length === 1 && !hasPaths && (sub === 'switch' || !stat(paths.path.resolve(dir, plain[0])))) switches.unshift({ dir, branch: plain[0] });
+      continue;
+    }
+    if ((sub === 'branch' && rest.some(a => /^(?:-[mM]|--move)$/.test(a))) || (sub === 'stash' && rest[0] === 'branch')) switches.unshift({ dir, branch: '' });
+    if (sub !== 'push' || rest.some(a => a === '--dry-run' || /^-[^-o]*n/.test(a))) continue;
+    const named = [];
+    for (let j = 0; j < rest.length; j++) {
+      if (/^(?:-o|--push-option|--receive-pack|--exec|--repo)$/.test(rest[j])) j++;
+      else if (!rest[j].startsWith('-')) named.push(rest[j]);
+    }
+    const [remote = 'origin', ...refspecs] = named;
+    if (rest.some(a => /^--(?:all|branches|mirror)$/.test(a))) return 'all branches';
+    if (!refspecs.length && rest.includes('--tags')) continue;
+    const gitIn = (cwd, ...gitArgs) => {
+      if (!hasGitRepo(cwd)) return '';
+      try { return execFileSync('git', gitArgs, { cwd, encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; }
+    };
+    const git = (...gitArgs) => gitIn(dir, ...gitArgs);
+    const sameCheckout = other => other === dir || gitIn(other, 'rev-parse', '--show-toplevel') === git('rev-parse', '--show-toplevel');
+    const current = () => (lost ? '' : (switches.find(s => sameCheckout(s.dir)) || { branch: git('branch', '--show-current') }).branch);
+    const destination = refspec => {
+      const ref = refspec.replace(/^\+/, '');
+      if (ref === ':') return '*';
+      const name = ref.slice(ref.indexOf(':') + 1).replace(/^(?:refs\/)?heads\//, '');
+      return name === 'HEAD' || name === '@' ? current() : name;
+    };
+    const implicit = () => {
+      const branch = current();
+      return branch && (git('rev-parse', '--abbrev-ref', `${branch}@{push}`).replace(/^[^/]+\//, '') || branch);
+    };
+    const names = (refspecs.length ? refspecs.map(destination) : [implicit()]).filter(Boolean);
+    if (names.some(n => n === '*' || n === 'refs/*')) return 'all branches';
+    const found = names.find(n => n === 'main' || n === 'master');
+    if (found) return found;
+    const head = names.length ? git('symbolic-ref', '--short', `refs/remotes/${remote}/HEAD`).slice(remote.length + 1) : '';
+    if (head && names.includes(head)) return head;
+  }
+  return '';
+}
+
+module.exports = { writeTargets, writesUnity, unityTarget, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, findGitPushTargets, scanPushSecrets, discardedChanges, defaultBranchPush };

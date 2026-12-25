@@ -14,6 +14,7 @@ It installs one shared set of working rules into all three tools, and enforces t
 | Git Bash `sed -i` **turns CRLF into LF**, so the diff covers the whole file | Blocks it |
 | The AI hand-edits Unity `.prefab` / `.meta` files and **breaks asset references** | Blocks it when the `unity` block is installed |
 | `git push --force`, `reset --hard` or `--no-verify` without asking | Claude asks you first; Codex and agy block it |
+| `git push` to `main`, `master` or the remote's default branch without asking (work branches and tags pass) | Claude asks you first; Codex and agy block it |
 | Git commands that **throw away uncommitted work** (`clean -f`, `stash drop`, `branch -D`, `checkout -f`, `restore` on a changed file) | Claude asks you first; Codex and agy block it |
 | A key or password **lands in Git history** (staged at commit, or in commits a `git push` would publish, messages included) | Claude asks you first; Codex and agy block it |
 | The AI edits or deletes the harness's own hook settings or rule files and **switches the guard off** | Claude asks you first; Codex and agy block it |
@@ -30,7 +31,7 @@ Pick `basic` (non-developers) or `dev` (developers), then add domain blocks; eac
 | `web` | Web apps. Keep secrets out of browser-exposed env vars, print the target DB before touching it, never edit an applied migration | Asks before DB resets, `DROP TABLE` through a DB client, and production deploys or publishes (a standalone `--dry-run` flag is fine for both) |
 | `data` | Analysis and ML. Treat inputs as read-only, inspect data before analysis, compare row counts around joins, split before preprocessing | Asks before overwriting an existing CSV, TSV or Parquet file (`data-overwrite`) |
 | `unity` | Unity. Never hand-edit scenes or prefabs; use unityMCP | Blocks writing `.unity`, `.prefab`, `.asset`, `.meta` |
-| `autonomous` | Developer rules only. Reversible local work proceeds, then is reported; verified review findings are fixed without asking, a stuck item is recorded as blocked and work moves on, questions wait for the final report; commits go to a work branch, push and PR ask first; deletes, deploys, external sends and hook changes still ask first. No automatic `meeting`; installs the pstack plugin (Claude only). Without pstack (e.g. `-NoPlugins`) it still installs with a warning; larger work then goes to one writer subagent instead of `poteto-agent` | None (guard unchanged) |
+| `autonomous` | Developer rules only. Reversible local work proceeds, then is reported; verified review findings are fixed without asking, a stuck item is recorded as blocked and work moves on, questions wait for the final report; commits and pushes go to a work branch, a push to `main`, PR and merge ask first; deletes, deploys, external sends and hook changes still ask first. No automatic `meeting`; installs the pstack plugin (Claude only). Without pstack (e.g. `-NoPlugins`) it still installs with a warning; larger work then goes to one writer subagent instead of `poteto-agent` | None (guard unchanged) |
 | `meeting` | Long sessions (pre-checked for `dev` in the install window). Stop at a safe point and review goal, progress and open decisions with the user. | None |
 
 Blocks you do not pick are turned off, both their rules and their guard checks.
@@ -132,6 +133,8 @@ uninstall never touch them (all in `%USERPROFILE%\.claude\`):
 
 - `CLAUDE.local.md`: appended after the harness rules, and **wins on conflict**. With `<!-- replace harness rules -->`
   as its first line it replaces the harness rules entirely. Run `점검하기.bat` after editing.
+  A line `<!-- allow default branch push -->` turns off the `main-push` guard rule, for solo work straight on `main`. Ask the AI to
+  allow it and it adds the line; unlike the other guard rules, this file is one an agent can edit.
 - `harness-reminder.local.md`: appended to the full reminder (the full reminder runs on a session's first prompt,
   after compaction, and every 10th prompt; in between, Claude and Codex get a one-line notice plus items 1 and 3;
   change the cadence in `harness-reminder.json` `{"every": N}`, `1` for every turn; agy always gets the full text).

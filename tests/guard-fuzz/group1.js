@@ -117,4 +117,16 @@ module.exports = [
       'sed --version', "sed -E 's/i/j/' f",
     ],
   },
+  {
+    rule: 'main-push', verdict: 'ask',
+    fire: [
+      'git push origin main', 'git push -u origin main', 'git push origin master', 'git push origin feature:main', 'git push origin HEAD:refs/heads/main',
+      'git push origin --delete main', 'git push origin :main', 'git push --all origin', 'git -C repo push origin main', 'git push -o ci.skip origin main',
+    ],
+    pass: [
+      'git push', 'git push -u origin feature', 'git push origin main:feature', 'git push origin feature-main', 'git push --tags',
+      'git push origin refs/tags/v1', 'git push origin --delete feature', 'git push --dry-run origin main', 'git push -n origin main',
+      'git pull origin main', 'git log origin/main', 'git commit -m "git push origin main"', 'echo git push origin main',
+    ],
+  },
 ];

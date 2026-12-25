@@ -81,6 +81,10 @@ if (require.main === module && process.argv.includes('--scan-staged')) {
       }
     } catch (e) { if (e.code !== 'ENOENT') process.stderr.write(`guard-hook: harness-local.json unreadable, ignored: ${e.message}
 `); }
+    // The user's personal rules can allow default-branch pushes: the marker alone on a line, so a sentence about it does not count.
+    try {
+      if (fs.readFileSync(here('CLAUDE.local.md'), 'utf8').split('\n').some((l) => l.trim() === '<!-- allow default branch push -->')) off.push('main-push');
+    } catch (e) { if (e.code !== 'ENOENT') process.stderr.write(`guard-hook: CLAUDE.local.md unreadable, ignored: ${e.message}\n`); }
     const d = input ? decide(input, host, { strict: fs.existsSync(here('harness-strict.json')), blocks, off, on, allow, protectedFolders }) : null;
     if (d) {
       try { appendLog(logEntry(input, host, d)); } catch (e) { process.stderr.write(`guard-hook: log failed: ${e.message}\n`); } // never let logging change the decision

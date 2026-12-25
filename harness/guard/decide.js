@@ -1,6 +1,6 @@
 const { ruleOn } = require('./settings');
 const { hasOpaqueExec, UNITY_EXT, PS_WRITE, SED_INPLACE, GIT_RISKY, patchPaths, PATCH_REPLACES, isSecret, glueQuoted, readsSecret, scan, dropProse, dropProseKeepPaths, RUNS_GUARD_SWITCH, isHarnessFile, normalize } = require('./shell');
-const { writeTargets, writesUnity, unityTarget, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, findGitPushTargets, scanPushSecrets, discardedChanges } = require('./checks');
+const { writeTargets, writesUnity, unityTarget, OFFICE_BINARY, dbWipe, deploys, blockOn, deletesRoot, guardPaths, uploadDetails, stat, robocopyPurgeTarget, copyWrites, shellWrites, DATA_OUTPUT, OFFICE_OUTPUT, outputFiles, pathInside, unitySceneChange, findGitCommitTargets, scanStagedSecrets, findGitPushTargets, scanPushSecrets, discardedChanges, defaultBranchPush } = require('./checks');
 const { maskSecrets } = require('./log');
 // A | inside quotes is regex alternation (rg 'a|AI-CLI-Harness.exe'), not a pipe; nested shells are scanned on their own.
 const quotedPipesOff = (c) => c.replace(/(["'])(?:(?!\1).)*\1/g, (m) => m.replace(/\|/g, ' '));
@@ -131,6 +131,12 @@ function decide(input, host = 'claude', opts = {}) {
         return [ask, `Harness: possible secret in commits this push would publish: ${list}${more}. Remove it from history before pushing or confirm this push explicitly.${self}`, 'secret-commit'];
       }
     }
+  }
+  if (on('main-push') && n.cmd && /\bgit\b/i.test(n.cmd)) {
+    const paths = guardPaths(input);
+    let found = '';
+    scan(n.cmd, c => { found = found || defaultBranchPush(c, paths); return false; }, c => c);
+    if (found) return [ask, maskSecrets(`Harness: this push updates the default branch (${found}). Push a work branch and open a pull request instead, or get explicit user approval for this specific push.${self} Only if the user asks to allow this permanently, add the line \`<!-- allow default branch push -->\` to ~/.claude/CLAUDE.local.md; never add it on your own initiative.`), 'main-push'];
   }
   return null;
 }
